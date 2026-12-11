@@ -156,10 +156,44 @@
     flex: 1; overflow-y: auto; background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
     padding: 14px; display: flex; flex-direction: column; gap: 12px;
   }
-  .chat-msg { padding: 10px 13px; border-radius: 9px; line-height: 1.75; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; }
+  .chat-msg { padding: 10px 13px; border-radius: 9px; line-height: 1.75; font-size: 13.5px; word-break: break-word; }
   .chat-msg.user { align-self: flex-end; max-width: 86%; background: rgba(108,140,255,0.16); border: 1px solid rgba(108,140,255,0.42); color: #eef3fb; }
   .chat-msg.assistant { align-self: flex-start; max-width: 94%; background: var(--panel-2); border: 1px solid var(--border); color: #e6edf7; }
   .chat-role { font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 4px; display: flex; justify-content: space-between; }
+
+  /* Rich Markdown Renderer */
+  .md-render { white-space: normal; word-break: break-word; line-height: 1.82; }
+  .md-render > :first-child { margin-top: 0; }
+  .md-render > :last-child { margin-bottom: 0; }
+  .md-render h1, .md-render h2, .md-render h3, .md-render h4 { color: #dbe6ff; margin: 0.85em 0 0.4em; line-height: 1.38; font-weight: 700; }
+  .md-render h1 { font-size: 1.25em; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+  .md-render h2 { font-size: 1.12em; border-bottom: 1px solid rgba(40,50,70,0.65); padding-bottom: 3px; }
+  .md-render h3 { font-size: 1.03em; color: #b8ceff; }
+  .md-render h4 { font-size: 0.98em; color: #9cb2ff; }
+  .md-render p { margin: 0.45em 0; }
+  .md-render ul, .md-render ol { margin: 0.4em 0; padding-left: 1.45em; }
+  .md-render li { margin: 0.22em 0; }
+  .md-render strong { color: #fff; }
+  .md-render em { color: #d0dcf5; }
+  .md-render hr { border: none; border-top: 1px solid var(--border); margin: 0.85em 0; }
+  .md-render blockquote {
+    margin: 0.55em 0; padding: 6px 12px; border-left: 3px solid var(--accent);
+    background: rgba(108,140,255,0.08); border-radius: 0 6px 6px 0; color: #c7d5f0;
+  }
+  .md-render code {
+    background: rgba(108,140,255,0.14); color: #c6d6ff; padding: 1px 5px;
+    border-radius: 4px; font-family: Consolas, "Courier New", monospace; font-size: 0.9em;
+  }
+  .md-render pre {
+    background: #090c12; border: 1px solid var(--border); border-radius: 7px;
+    padding: 10px 12px; overflow-x: auto; margin: 0.6em 0;
+  }
+  .md-render pre code { background: transparent; padding: 0; color: #dce7fa; font-size: 12.5px; line-height: 1.55; }
+  .md-render table { width: 100%; border-collapse: collapse; margin: 0.65em 0; font-size: 0.92em; }
+  .md-render th, .md-render td { border: 1px solid var(--border); padding: 6px 9px; text-align: left; vertical-align: top; }
+  .md-render th { background: rgba(108,140,255,0.14); color: #e8f0ff; font-weight: 700; }
+  .md-render tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+  .md-render a { color: #8aa4ff; text-decoration: underline; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .ctx-ok { color: var(--green); }
   .ctx-warn { color: var(--amber); }
@@ -334,6 +368,7 @@
     <div class="col-right">
       <div class="tabs">
         <button id="tabFinal" class="active" onclick="switchOutTab('final')">✨ 润色定稿</button>
+        <button id="tabPreview" onclick="switchOutTab('preview')">👁️ 排版预览</button>
         <button id="tabDiff" onclick="switchOutTab('diff')">🔍 润色对比 Diff</button>
         <button id="tabDraft" onclick="switchOutTab('draft')">📝 初稿原文</button>
         <div style="flex:1"></div>
@@ -462,7 +497,7 @@
           <span id="bcLiveChars"></span>
         </div>
 
-        <div id="bibleCheckOutput" class="output-box" style="flex:1;font-size:13px;line-height:1.75;min-height:200px;">选择上方按钮执行检查：
+        <div id="bibleCheckOutput" class="output-box md-render" style="flex:1;font-size:13px;line-height:1.75;min-height:200px;">选择上方按钮执行检查：
 •「🔍 全书圣经三表自检」：交叉体检《00_设定圣经》《01_全书总纲》《02_记忆追踪表》，揪出规则漏洞、三表打架与纯状态续写盲区。
 •「📑 查写作台正文防吃书」/「🔎 查该章吃书」：严格对照圣经与记忆状态表，揪出吃书、时间线/伤势穿帮与人设 OOC。</div>
 
@@ -504,11 +539,13 @@
         <button id="btChapters" onclick="switchBookDocTab('chapters')">📑 分卷与正文章节库</button>
       </div>
 
-      <div id="bookDocEditorWrap" style="flex:1;display:flex;flex-direction:column;gap:10px;">
+      <div id="bookDocEditorWrap" style="flex:1;display:flex;flex-direction:column;gap:10px;overflow:hidden;">
         <textarea id="bookDocTextarea" style="flex:1;min-height:420px;font-family:Consolas,'PingFang SC',monospace;font-size:13.5px;"></textarea>
+        <div id="bookDocPreview" class="output-box md-render" style="display:none;flex:1;font-size:13.5px;"></div>
         <div class="row" style="flex:0;">
           <span id="bookDocHint" style="font-size:12px;color:var(--muted);">修改后点击保存，写作台会自动实时读取最新内容。</span>
-          <button id="btnSaveBookDoc" class="btn btn-primary" style="flex:0 0 180px;" onclick="saveActiveBookDoc()">💾 保存当前文档</button>
+          <button id="btnToggleBookDocPreview" class="btn" style="flex:0 0 132px;" onclick="toggleBookDocPreview()">👁️ 富文本预览</button>
+          <button id="btnSaveBookDoc" class="btn btn-primary" style="flex:0 0 160px;" onclick="saveActiveBookDoc()">💾 保存当前文档</button>
         </div>
       </div>
 
@@ -1085,7 +1122,211 @@ function escapeHtml(s) {
     .replace(/'/g, "&#39;");
 }
 
+function normalizeHardcodedEntitiesOnly(text) {
+  if (!text) return "";
+  return String(text)
+    // LaTeX arrows & math symbols (with or without $...$)
+    .replace(/\$\s*\\(?:long)?rightarrow\s*\$/gi, "→")
+    .replace(/\$\s*\\to\s*\$/g, "→")
+    .replace(/\$\s*\\(?:Long)?Rightarrow\s*\$/g, "⇒")
+    .replace(/\$\s*\\(?:long)?leftarrow\s*\$/gi, "←")
+    .replace(/\$\s*\\(?:Long)?Leftarrow\s*\$/g, "⇐")
+    .replace(/\$\s*\\(?:long)?leftrightarrow\s*\$/gi, "↔")
+    .replace(/\$\s*\\(?:Long)?Leftrightarrow\s*\$/g, "⇔")
+    .replace(/\$\s*\\uparrow\s*\$/gi, "↑")
+    .replace(/\$\s*\\downarrow\s*\$/gi, "↓")
+    .replace(/\$\s*\\times\s*\$/gi, "×")
+    .replace(/\$\s*\\approx\s*\$/gi, "≈")
+    .replace(/\$\s*\\neq\s*\$/gi, "≠")
+    .replace(/\$\s*\\leq?\s*\$/gi, "≤")
+    .replace(/\$\s*\\geq?\s*\$/gi, "≥")
+    .replace(/\$\s*\\cdot\s*\$/gi, "·")
+    .replace(/\\(?:long)?rightarrow(?![A-Za-z])/gi, "→")
+    .replace(/\\(?:Long)?Rightarrow(?![A-Za-z])/g, "⇒")
+    .replace(/\\(?:long)?leftarrow(?![A-Za-z])/gi, "←")
+    .replace(/\\(?:Long)?Leftarrow(?![A-Za-z])/g, "⇐")
+    .replace(/\\(?:long)?leftrightarrow(?![A-Za-z])/gi, "↔")
+    .replace(/\\(?:Long)?Leftrightarrow(?![A-Za-z])/g, "⇔")
+    .replace(/\\to(?![A-Za-z])/g, "→")
+    .replace(/\\uparrow(?![A-Za-z])/gi, "↑")
+    .replace(/\\downarrow(?![A-Za-z])/gi, "↓")
+    // HTML entities (named & numeric)
+    .replace(/&(?:rarr|rightarrow|#8594|#x2192);/gi, "→")
+    .replace(/&(?:larr|leftarrow|#8592|#x2190);/gi, "←")
+    .replace(/&(?:harr|leftrightarrow|#8596|#x2194);/gi, "↔")
+    .replace(/&(?:rArr|Rightarrow|#8658|#x21D2);/g, "⇒")
+    .replace(/&(?:lArr|Leftarrow|#8656|#x21D0);/g, "⇐")
+    .replace(/&(?:hArr|Leftrightarrow|#8660|#x21D4);/g, "⇔")
+    .replace(/&(?:uarr|#8593|#x2191);/gi, "↑")
+    .replace(/&(?:darr|#8595|#x2193);/gi, "↓")
+    .replace(/&(?:mdash|#8212);/gi, "—")
+    .replace(/&(?:ndash|#8211);/gi, "–")
+    .replace(/&(?:hellip|#8230);/gi, "…")
+    .replace(/&(?:nbsp|#160);/gi, " ")
+    .replace(/&(?:middot|#183);/gi, "·")
+    .replace(/&(?:times|#215);/gi, "×")
+    .replace(/&(?:ldquo|#8220);/gi, "“")
+    .replace(/&(?:rdquo|#8221);/gi, "”")
+    .replace(/&(?:lsquo|#8216);/gi, "‘")
+    .replace(/&(?:rsquo|#8217);/gi, "’")
+    .replace(/&(?:bull|#8226);/gi, "•")
+    // Emoji / shortcode arrows
+    .replace(/:(?:right_arrow|arrow_right):/gi, "→")
+    .replace(/:(?:left_arrow|arrow_left):/gi, "←")
+    .replace(/:left_right_arrow:/gi, "↔");
+}
+
+function normalizeRichSymbols(text) {
+  return normalizeHardcodedEntitiesOnly(text)
+    .replace(/<-->|<->/g, "↔")
+    .replace(/-->|->/g, "→")
+    .replace(/<--/g, "←")
+    .replace(/==>|=>/g, "⇒");
+}
+
+function renderInlineMarkdown(line) {
+  const codeSlots = [];
+  let s = String(line ?? "").replace(/`([^`\n]+)`/g, (_, code) => {
+    const idx = codeSlots.length;
+    codeSlots.push(`<code>${escapeHtml(code)}</code>`);
+    return `\u0000CODE${idx}\u0000`;
+  });
+  s = normalizeRichSymbols(s);
+  s = s.replace(/<br\s*\/?>/gi, "\u0000BR\u0000");
+  s = escapeHtml(s);
+  s = s
+    .replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/__([^_\n]+?)__/g, "<strong>$1</strong>")
+    .replace(/~~([^~\n]+?)~~/g, "<del>$1</del>")
+    .replace(/(^|[^\w*])\*([^*\n]+?)\*(?!\*)/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  s = s.replace(/\u0000BR\u0000/g, "<br />");
+  s = s.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeSlots[Number(idx)] || "");
+  return s;
+}
+
+function renderMarkdownHtml(rawText) {
+  if (!rawText) return "";
+  let src = String(rawText).replace(/\r\n?/g, "\n");
+  const fenceSlots = [];
+  // Extract closed fenced code blocks
+  src = src.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, body) => {
+    const idx = fenceSlots.length;
+    fenceSlots.push(`<pre><code>${escapeHtml(body.replace(/\n$/, ""))}</code></pre>`);
+    return `\n\u0000FENCE${idx}\u0000\n`;
+  });
+  // Handle unclosed trailing fence cleanly during live streaming
+  src = src.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*)$/, (_, lang, body) => {
+    const idx = fenceSlots.length;
+    fenceSlots.push(`<pre><code>${escapeHtml(body)}</code></pre>`);
+    return `\n\u0000FENCE${idx}\u0000\n`;
+  });
+
+  const lines = src.split("\n");
+  const out = [];
+  let i = 0;
+
+  const isTableSep = (ln) => /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/.test(ln || "");
+  const splitTableRow = (ln) => ln.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed) { i++; continue; }
+
+    const fenceMatch = trimmed.match(/^\u0000FENCE(\d+)\u0000$/);
+    if (fenceMatch) {
+      out.push(fenceSlots[Number(fenceMatch[1])] || "");
+      i++;
+      continue;
+    }
+
+    const headMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (headMatch) {
+      const lvl = headMatch[1].length;
+      out.push(`<h${lvl}>${renderInlineMarkdown(headMatch[2])}</h${lvl}>`);
+      i++;
+      continue;
+    }
+
+    if (/^(?:---+|\*\*\*+|___+)$/.test(trimmed)) {
+      out.push("<hr />");
+      i++;
+      continue;
+    }
+
+    // Markdown Table
+    if (trimmed.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      const headers = splitTableRow(line);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+        rows.push(splitTableRow(lines[i]));
+        i++;
+      }
+      const thead = `<thead><tr>${headers.map(h => `<th>${renderInlineMarkdown(h)}</th>`).join("")}</tr></thead>`;
+      const tbody = rows.length
+        ? `<tbody>${rows.map(r => `<tr>${headers.map((_, ci) => `<td>${renderInlineMarkdown(r[ci] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody>`
+        : "";
+      out.push(`<table>${thead}${tbody}</table>`);
+      continue;
+    }
+
+    // Blockquote
+    if (/^>\s?/.test(trimmed)) {
+      const qLines = [];
+      while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+        qLines.push(renderInlineMarkdown(lines[i].trim().replace(/^>\s?/, "")));
+        i++;
+      }
+      out.push(`<blockquote>${qLines.join("<br />")}</blockquote>`);
+      continue;
+    }
+
+    // Unordered list
+    if (/^[-*+]\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
+        let itemTxt = lines[i].trim().replace(/^[-*+]\s+/, "");
+        itemTxt = itemTxt.replace(/^\[ \]\s+/, "☐ ").replace(/^\[[xX]\]\s+/, "☑ ");
+        items.push(`<li>${renderInlineMarkdown(itemTxt)}</li>`);
+        i++;
+      }
+      out.push(`<ul>${items.join("")}</ul>`);
+      continue;
+    }
+
+    // Ordered list
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+        const itemTxt = lines[i].trim().replace(/^\d+\.\s+/, "");
+        items.push(`<li>${renderInlineMarkdown(itemTxt)}</li>`);
+        i++;
+      }
+      out.push(`<ol>${items.join("")}</ol>`);
+      continue;
+    }
+
+    // Paragraph (consecutive plain lines)
+    const pLines = [];
+    while (i < lines.length) {
+      const cur = lines[i];
+      const ct = cur.trim();
+      if (!ct || /^\u0000FENCE\d+\u0000$/.test(ct) || /^#{1,4}\s+/.test(ct) || /^(?:---+|\*\*\*+|___+)$/.test(ct) || /^>\s?/.test(ct) || /^[-*+]\s+/.test(ct) || /^\d+\.\s+/.test(ct) || (ct.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1]))) {
+        break;
+      }
+      pLines.push(renderInlineMarkdown(cur));
+      i++;
+    }
+    if (pLines.length) out.push(`<p>${pLines.join("<br />")}</p>`);
+  }
+  return out.join("\n");
+}
+
 function computeChineseDiffHtml(oldText, newText) {
+  oldText = normalizeHardcodedEntitiesOnly(oldText || "");
+  newText = normalizeHardcodedEntitiesOnly(newText || "");
   if (!oldText) return escapeHtml(newText || "");
   if (!newText || oldText === newText) return escapeHtml(newText || oldText);
   const tok = s => s.match(/[\u4e00-\u9fa5]{1,2}|[A-Za-z0-9]+|\n|./g) || [];
@@ -1440,12 +1681,35 @@ function switchBookDocTab(tab) {
   renderBookEditorContent();
 }
 
+let bookDocPreviewMode = false;
+
+function toggleBookDocPreview(forceMode = null) {
+  bookDocPreviewMode = forceMode !== null ? !!forceMode : !bookDocPreviewMode;
+  const ta = document.getElementById("bookDocTextarea");
+  const pv = document.getElementById("bookDocPreview");
+  const btn = document.getElementById("btnToggleBookDocPreview");
+  if (!ta || !pv || !btn) return;
+  if (bookDocPreviewMode) {
+    pv.innerHTML = renderMarkdownHtml(ta.value || "（暂无内容）");
+    ta.style.display = "none";
+    pv.style.display = "block";
+    btn.textContent = "✏️ 返回编辑源码";
+  } else {
+    pv.style.display = "none";
+    ta.style.display = "block";
+    btn.textContent = "👁️ 富文本预览";
+  }
+}
+
 function renderBookEditorContent() {
   if (!ACTIVE_BOOK) return;
   if (activeBookDocTab === "chars") {
     renderBookCharsManager();
   } else if (activeBookDocTab !== "chapters") {
     document.getElementById("bookDocTextarea").value = ACTIVE_BOOK[activeBookDocTab] || "";
+    if (bookDocPreviewMode) {
+      document.getElementById("bookDocPreview").innerHTML = renderMarkdownHtml(ACTIVE_BOOK[activeBookDocTab] || "（暂无内容）");
+    }
   } else {
     const tree = document.getElementById("bookVolumeTree");
     tree.innerHTML = ACTIVE_BOOK.volumes.map(v => `
@@ -2143,11 +2407,11 @@ async function runStream(polishOnly) {
           }
         }
       } else if (state.curEvent === "done") {
-        lastResult.draft = data.draft;
-        lastResult.final = data.final;
+        lastResult.draft = normalizeHardcodedEntitiesOnly(data.draft || "");
+        lastResult.final = normalizeHardcodedEntitiesOnly(data.final || "");
         statusText.textContent = pol
-          ? "✅ 生成完毕！可切回「✨ 润色定稿」微调修字，再点「💾 落盘入卷」"
-          : "✅ 初稿生成完毕（可直接在下方文本框修字）";
+          ? "✅ 生成完毕！可切回「✨ 润色定稿」微调修字或「👁️ 排版预览」，再点「💾 落盘入卷」"
+          : "✅ 初稿生成完毕（可直接在下方文本框修字或切「👁️ 排版预览」）";
         liveChars.textContent = (lastResult.final || lastResult.draft).length + " 字";
         switchOutTab(pol ? "diff" : "final");
         saveWorkspaceDraft();
@@ -2236,6 +2500,7 @@ async function runStream(polishOnly) {
 function switchOutTab(tab) {
   outTab = tab;
   document.getElementById("tabFinal").classList.toggle("active", tab === "final");
+  document.getElementById("tabPreview").classList.toggle("active", tab === "preview");
   document.getElementById("tabDiff").classList.toggle("active", tab === "diff");
   document.getElementById("tabDraft").classList.toggle("active", tab === "draft");
   const editor = document.getElementById("outputEditor");
@@ -2246,6 +2511,7 @@ function switchOutTab(tab) {
     legend.style.display = "flex";
     editor.style.display = "none";
     diffBox.style.display = "block";
+    diffBox.classList.remove("md-render");
     if (!lastResult.draft || !lastResult.final) {
       diffBox.textContent = "开启二轮润色并生成后，此处将红绿高亮展示逐字删改差异。如需手动修改文字，请切换至「✨ 润色定稿」或「📝 初稿原文」标签页。";
       document.getElementById("outCount").textContent = "0 字";
@@ -2253,9 +2519,18 @@ function switchOutTab(tab) {
       diffBox.innerHTML = computeChineseDiffHtml(lastResult.draft, lastResult.final);
       document.getElementById("outCount").textContent = `初稿 ${lastResult.draft.length} 字 → 定稿 ${lastResult.final.length} 字`;
     }
+  } else if (tab === "preview") {
+    legend.style.display = "none";
+    editor.style.display = "none";
+    diffBox.style.display = "block";
+    diffBox.classList.add("md-render");
+    const txt = (lastResult.final || lastResult.draft || "").trim();
+    diffBox.innerHTML = txt ? renderMarkdownHtml(txt) : "<p style='color:var(--muted);'>暂无正文可预览。</p>";
+    document.getElementById("outCount").textContent = txt.length + " 字";
   } else {
     legend.style.display = "none";
     diffBox.style.display = "none";
+    diffBox.classList.remove("md-render");
     editor.style.display = "block";
     const txt = tab === "final" ? lastResult.final : lastResult.draft;
     editor.value = txt || "";
@@ -2605,7 +2880,7 @@ function renderWorldbuildChat() {
       <div class="chat-role">
         <span>${m.role === "user" ? "🧑‍💻 作者" : "🧭 世界观架构师"}</span>
       </div>
-      <div class="chat-body">${escapeHtml(m.content || "")}</div>
+      <div class="chat-body md-render">${renderMarkdownHtml(m.content || "")}</div>
     </div>
   `).join("");
   box.scrollTop = box.scrollHeight;
@@ -2703,7 +2978,7 @@ async function sendWorldbuildChat() {
     const feed = document.getElementById("wbChatMessages");
     const bodyEl = feed.querySelector(`.chat-msg[data-msg-idx="${assistantIdx}"] .chat-body`);
     if (bodyEl) {
-      bodyEl.textContent = content;
+      bodyEl.innerHTML = renderMarkdownHtml(content);
       feed.scrollTop = feed.scrollHeight;
     } else {
       renderWorldbuildChat();
@@ -2867,7 +3142,7 @@ function stopBibleCheck() {
 }
 
 function copyBibleReport() {
-  const txt = document.getElementById("bibleCheckOutput").textContent;
+  const txt = lastBibleAuditReport || document.getElementById("bibleCheckOutput").textContent;
   if (!txt) return;
   navigator.clipboard.writeText(txt);
   toast("已复制圣经检查报告");
@@ -2956,12 +3231,12 @@ async function runBibleCheck(mode, overrideMeta = null) {
           statusText.textContent = `🧠 圣经检查深度推理中（已思考 ${data.chars} 字）...`;
         } else if (curEvent === "delta") {
           lastBibleAuditReport += data.text;
-          outBox.textContent = lastBibleAuditReport;
+          outBox.innerHTML = renderMarkdownHtml(lastBibleAuditReport);
           outBox.scrollTop = outBox.scrollHeight;
           liveChars.textContent = lastBibleAuditReport.length + " 字";
         } else if (curEvent === "done") {
-          lastBibleAuditReport = data.report || lastBibleAuditReport;
-          outBox.textContent = lastBibleAuditReport;
+          lastBibleAuditReport = normalizeHardcodedEntitiesOnly(data.report || lastBibleAuditReport);
+          outBox.innerHTML = renderMarkdownHtml(lastBibleAuditReport);
           statusText.textContent = "✅ 圣经检查完成！";
           liveChars.textContent = lastBibleAuditReport.length + " 字";
           if (!ACTIVE_BOOK.archived) {
