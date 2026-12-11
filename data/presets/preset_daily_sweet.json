@@ -1,12 +1,17 @@
 {
-  "id": "preset_daily_sweet",
-  "name": "日常番外·无声亲密甜宠组合",
-  "description": "适配纯日常撒糖、婚后/同居细节描写，去冲突、重烟火气与温柔呼吸感。",
-  "style_id": "soft_domestic",
-  "rule_ids": ["01_anti_ai_slop", "02_human_speech", "04_sensory_replace_abstract", "07_adult_tension_boundary", "08_cut_filler_dialogue"],
-  "character_ids": ["chen_zong", "chen_xi"],
-  "polisher_id": "light_flow_polish",
-  "model": "deepseek-chat",
-  "draft_temp": 0.85,
-  "polish_temp": 0.6
+    "id":  "preset_daily_sweet",
+    "name":  "日常番外·无声亲密甜宠组合",
+    "description":  "适配纯日常撒糖、婚后/同居细节描写，去冲突、重烟火气与温柔呼吸感。",
+    "style_id":  "soft_domestic",
+    "rule_ids":  [
+                     "01_anti_ai_slop",
+                     "02_human_speech",
+                     "04_sensory_replace_abstract",
+                     "07_adult_tension_boundary",
+                     "08_cut_filler_dialogue"
+                 ],
+    "polisher_id":  "light_flow_polish",
+    "model":  "deepseek-chat",
+    "draft_temp":  0.85,
+    "polish_temp":  0.6
 }

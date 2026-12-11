@@ -320,6 +320,35 @@ function Resolve-SafeChapterPath {
     throw "未找到章节文件: $resolvedVol/$rawFn"
 }
 
+function Resolve-SafeVolumeDir {
+    param(
+        [string]$BookDir,
+        [string]$Volume,
+        [bool]$CreateIfMissing = $false
+    )
+    $chapRoot = Join-Path $BookDir "chapters"
+    $rawVol = ([string]$Volume).Trim()
+    if (-not $rawVol) { throw "分卷名不能为空" }
+    if (Test-SafeLeafSegment $rawVol) {
+        $exactDir = Join-Path $chapRoot $rawVol
+        if (Test-Path $exactDir -PathType Container) {
+            return @{ Dir = $exactDir; Name = $rawVol }
+        }
+    }
+    $sVol = Sanitize-Id $rawVol
+    $sanDir = Join-Path $chapRoot $sVol
+    if (Test-Path $sanDir -PathType Container) {
+        return @{ Dir = $sanDir; Name = $sVol }
+    }
+    if ($CreateIfMissing) {
+        $newName = if (Test-SafeLeafSegment $rawVol) { $rawVol } else { $sVol }
+        $newDir = Join-Path $chapRoot $newName
+        New-Item -ItemType Directory -Path $newDir -Force | Out-Null
+        return @{ Dir = $newDir; Name = $newName }
+    }
+    throw "未找到分卷目录: $rawVol"
+}
+
 function Sanitize-Id {
     param([string]$Id)
     $clean = ($Id -replace '[^a-zA-Z0-9_\-\u4e00-\u9fa5]', '_')
@@ -327,11 +356,18 @@ function Sanitize-Id {
     return $clean
 }
 
+function Strip-ThinkTags {
+    param([string]$Text)
+    if (-not $Text) { return "" }
+    $cleaned = [regex]::Replace($Text, '(?is)<think>.*?</think>\s*', '')
+    return $cleaned.Trim()
+}
+
 function Clean-MarkdownFence {
     param([string]$Text)
     if (-not $Text) { return "" }
-    $t = $Text.Trim()
-    if ($t -match '(?s)^```(?:markdown|md)?\s*\r?\n(.*?)\r?\n```\s*$') {
+    $t = Strip-ThinkTags $Text
+    if ($t -match '(?s)^```(?:markdown|md|json|text)?\s*\r?\n(.*?)\r?\n```\s*$') {
         return $Matches[1].Trim()
     }
     return $t
@@ -868,8 +904,6 @@ function Get-CharactersContextText {
         } catch {
             $allChars = @()
         }
-    } else {
-        $allChars = @(Read-JsonDir (Join-Path $DataDir "characters"))
     }
     if ($allChars.Count -eq 0) { return "" }
 
@@ -1190,51 +1224,18 @@ function Invoke-HttpRequest {
                 $bDir = Join-Path $ProjectsDir $id
                 if (Test-Path $bDir) { throw "作品目录已存在: $id" }
                 New-Item -ItemType Directory -Path (Join-Path $bDir "chapters\01_第一卷") -Force | Out-Null
-                New-Item -ItemType Directory -Path (Join-Path $bDir "characters") -Force | Out-Null
-
-                $charIds = @()
-                if ($null -ne $body.character_ids) {
-                    foreach ($cid in @($body.character_ids)) {
-                        if ($cid) { $charIds += [string]$cid }
-                    }
-                }
 
                 $meta = [ordered]@{
-                    id            = $id
-                    title         = $title
-                    genre         = [string]$body.genre
-                    preset_id     = [string]$body.preset_id
-                    character_ids = $charIds
-                    created_at    = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+                    id         = $id
+                    title      = $title
+                    genre      = [string]$body.genre
+                    preset_id  = [string]$body.preset_id
+                    created_at = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
                 }
                 Write-JsonFile (Join-Path $bDir "book.json") $meta
 
-                $allChars = @(Read-JsonDir (Join-Path $DataDir "characters"))
-                $charRows = @()
-                $bibleCharLines = @()
-                foreach ($cid in $charIds) {
-                    $cObj = $allChars | Where-Object { $_.id -eq $cid } | Select-Object -First 1
-                    if ($cObj) {
-                        $shortName = ([string]$cObj.name -split '[（\(]')[0].Trim()
-                        if (-not $shortName) { $shortName = [string]$cObj.name }
-                        $charRows += "| **$shortName** |  |  |  |"
-                        $roleLabel = if ($cObj.role) { [string]$cObj.role } else { "核心角色" }
-                        $bibleCharLines += "* ${roleLabel}（$shortName）："
-                    }
-                }
-                if ($charRows.Count -eq 0) {
-                    $charRows = @(
-                        "| **主角A** |  |  |  |",
-                        "| **主角B** |  |  |  |"
-                    )
-                    $bibleCharLines = @(
-                        "* 主角A：",
-                        "* 主角B："
-                    )
-                }
-
                 $defaultBible = if ($body.bible) { [string]$body.bible } else {
-                    "# 00_设定圣经（$title）`n`n## 1. 核心基调与世界观`n* 题材：$($body.genre)`n* 核心冲突：`n`n## 2. 核心角色设定`n$($bibleCharLines -join "`n")`n`n## 3. 核心红线与伏笔规则`n* `n"
+                    "# 00_设定圣经（$title）`n`n## 1. 核心基调与世界观规则`n* **题材**：$($body.genre)`n* **核心压迫源 / 底层规则**：`n`n## 2. 核心角色恒定锚点（只写不变底色、外貌与声纹，动态年龄/伤势归入追踪表）`n* **主角A**：`n* **主角B**：`n`n## 3. 防吃书核心红线`n* 随时间跨度变化的角色年龄、伤势、位置、关系进度，一律以《02_记忆与状态追踪表.md》最新状态为准。`n"
                 }
                 $defaultOutline = if ($body.outline) { [string]$body.outline } else {
                     "# 01_全书总纲与分卷计划（$title）`n`n> 本文件保持轻薄，只记录全书主线终局与各卷卷旨/钩子；每卷的逐章细纲请写在「📋 分卷细纲」中按卷独立维护与挂载。`n`n## 全书核心主线与终局`n* 主线目标：`n* 终局收束：`n`n## 第一卷：`n* 本卷舞台与核心冲突：`n* 卷末大钩子：`n`n## 第二卷：`n* 本卷舞台与核心冲突：`n* 卷末大钩子：`n"
@@ -1243,7 +1244,7 @@ function Invoke-HttpRequest {
                     "# 本卷细纲（01_第一卷）`n`n## 本卷核心目标与压迫源`n* `n`n## 逐章细纲`n* **第001章**：`n* **第002章**：`n* **第003章**：`n`n## 卷末高潮与下卷过渡钩子`n* `n"
                 }
                 $defaultTracker = if ($body.tracker) { [string]$body.tracker } else {
-                    "# 02_记忆与状态追踪表（$title）`n`n## 1. 当前时间线与进度`n* **当前卷**：第一卷（尚未开篇）`n* **当前时间**：`n* **核心关系状态**：`n`n## 2. 角色状态追踪`n| 角色 | 当前位置/身份 | 情感与关系状态 | 关键伏笔 |`n| :--- | :--- | :--- | :--- |`n$($charRows -join "`n")`n`n## 3. 未回收伏笔与关键物品`n* `n`n## 4. 上章定格与下章承接锚点（纯状态摘要）`n* **上一章收尾定格**：尚未开篇`n* **下章紧接动作/情绪余波**：`n"
+                    "# 02_记忆与状态追踪表（$title）`n`n## 1. 当前时间线与进度`n* **当前卷**：第一卷（尚未开篇）`n* **当前时间 / 时间跨度**：`n* **核心关系状态**：`n`n## 2. 角色动态状态追踪（随时间推进同步更新年龄/伤势/物品）`n| 角色 | 年龄/阶段 | 当前位置/身份 | 情感与关系状态 | 持有物品 / 伤势 / 伏笔 |`n| :--- | :--- | :--- | :--- | :--- |`n| **主角A** |  |  |  |  |`n| **主角B** |  |  |  |  |`n`n## 3. 未回收伏笔与关键物品`n* `n`n## 4. 上章定格与下章承接锚点（纯状态摘要）`n* **上一章收尾定格**：尚未开篇`n* **下章紧接动作/情绪余波**：`n"
                 }
 
                 Write-TextSafe (Join-Path $bDir "00_设定圣经.md") $defaultBible
@@ -1257,30 +1258,19 @@ function Invoke-HttpRequest {
 
             if ($method -eq "POST" -and $path -eq "/api/projects/update_meta") {
                 $body = Read-RequestJson $req
-                $id = Sanitize-Id ([string]$body.book_id)
-                $bDir = Join-Path $ProjectsDir $id
-                if (-not (Test-Path $bDir)) { throw "未找到连载中作品（归档作品只读）: $id" }
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                $id = $loc.Id
+                $bDir = $loc.Dir
                 $metaPath = Join-Path $bDir "book.json"
                 $oldMeta = if (Test-Path $metaPath) { (Read-TextSafe $metaPath) | ConvertFrom-Json } else { @{ id = $id; title = $id; genre = ""; created_at = "" } }
 
-                $charIds = @()
-                if ($null -ne $body.character_ids) {
-                    foreach ($cid in @($body.character_ids)) {
-                        if ($cid) { $charIds += [string]$cid }
-                    }
-                } elseif ($null -ne $oldMeta.character_ids) {
-                    foreach ($cid in @($oldMeta.character_ids)) {
-                        if ($cid) { $charIds += [string]$cid }
-                    }
-                }
-
                 $newMeta = [ordered]@{
-                    id            = $id
-                    title         = if ($body.title) { [string]$body.title } else { [string]$oldMeta.title }
-                    genre         = if ($null -ne $body.genre) { [string]$body.genre } else { [string]$oldMeta.genre }
-                    preset_id     = if ($null -ne $body.preset_id) { [string]$body.preset_id } else { [string]$oldMeta.preset_id }
-                    character_ids = $charIds
-                    created_at    = if ($oldMeta.created_at) { [string]$oldMeta.created_at } else { (Get-Date).ToString("yyyy-MM-dd HH:mm:ss") }
+                    id         = $id
+                    title      = if ($body.title) { [string]$body.title } else { [string]$oldMeta.title }
+                    genre      = if ($null -ne $body.genre) { [string]$body.genre } else { [string]$oldMeta.genre }
+                    preset_id  = if ($null -ne $body.preset_id) { [string]$body.preset_id } else { [string]$oldMeta.preset_id }
+                    created_at = if ($oldMeta.created_at) { [string]$oldMeta.created_at } else { (Get-Date).ToString("yyyy-MM-dd HH:mm:ss") }
                 }
                 Write-JsonFile $metaPath $newMeta
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; meta = $newMeta } | ConvertTo-Json -Depth 6)
@@ -1299,9 +1289,9 @@ function Invoke-HttpRequest {
 
             if ($method -eq "POST" -and $path -eq "/api/projects/save_doc") {
                 $body = Read-RequestJson $req
-                $id = Sanitize-Id ([string]$body.book_id)
-                $bDir = Join-Path $ProjectsDir $id
-                if (-not (Test-Path $bDir)) { throw "未找到连载中作品（归档作品需先恢复才能修改）: $id" }
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读（归档作品需先恢复才能修改）: $($loc.Id)" }
+                $bDir = $loc.Dir
                 $docMap = @{
                     "bible"   = "00_设定圣经.md"
                     "outline" = "01_全书总纲与分卷计划.md"
@@ -1329,17 +1319,43 @@ function Invoke-HttpRequest {
                 continue
             }
 
+            if ($method -eq "POST" -and $path -eq "/api/projects/migrate_legacy_characters") {
+                $body = Read-RequestJson $req
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读，请先恢复连载后再合并旧角色卡: $($loc.Id)" }
+                $cDir = Join-Path $loc.Dir "characters"
+                $legacyChars = @(Read-JsonDir $cDir)
+                if ($legacyChars.Count -eq 0) {
+                    Send-Response $req $res 200 "application/json" (@{ ok = $true; count = 0 } | ConvertTo-Json)
+                    continue
+                }
+                $oldBible = Read-TextSafe (Join-Path $loc.Dir "00_设定圣经.md")
+                $charBlocks = @()
+                foreach ($c in $legacyChars) {
+                    $cName = if ($c.name) { [string]$c.name } else { [string]$c.id }
+                    $cRole = if ($c.role) { "（$($c.role)）" } else { "" }
+                    $cBody = ([string]$c.content).Trim()
+                    $charBlocks += "### $cName$cRole`n$cBody"
+                }
+                $mergedBible = ($oldBible.TrimEnd() + "`n`n## 附：历史角色卡归档锚点（建议剔除动态年龄/临时位置，仅保留恒定人设与声纹）`n`n" + ($charBlocks -join "`n`n")).Trim() + "`n"
+                Write-TextSafe (Join-Path $loc.Dir "00_设定圣经.md") $mergedBible
+
+                $bakCharDir = Join-Path $loc.Dir ("_backups\legacy_characters_" + (Get-Date -Format "yyyyMMdd_HHmmss"))
+                New-Item -ItemType Directory -Path $bakCharDir -Force | Out-Null
+                Get-ChildItem -Path $cDir -Filter "*.json" -ErrorAction SilentlyContinue | ForEach-Object {
+                    Move-Item -Path $_.FullName -Destination (Join-Path $bakCharDir $_.Name) -Force
+                }
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; count = $legacyChars.Count; bible = $mergedBible } | ConvertTo-Json -Depth 4)
+                continue
+            }
+
             if ($method -eq "POST" -and $path -eq "/api/projects/add_volume") {
                 $body = Read-RequestJson $req
-                $id = Sanitize-Id ([string]$body.book_id)
-                $bDir = Join-Path $ProjectsDir $id
-                if (-not (Test-Path $bDir)) { throw "未找到连载中作品: $id" }
-                $rawVol = ([string]$body.volume_name).Trim()
-                if (-not $rawVol) { throw "分卷名不能为空" }
-                $vName = Sanitize-Id $rawVol
-                $vDir = Join-Path $bDir "chapters\$vName"
-                New-Item -ItemType Directory -Path $vDir -Force | Out-Null
-                $voPath = Join-Path $vDir "_volume_outline.md"
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                $volResolved = Resolve-SafeVolumeDir -BookDir $loc.Dir -Volume ([string]$body.volume_name) -CreateIfMissing $true
+                $vName = $volResolved.Name
+                $voPath = Join-Path $volResolved.Dir "_volume_outline.md"
                 if (-not (Test-Path $voPath)) {
                     $voTpl = "# 本卷细纲（$vName）`n`n## 本卷核心目标与压迫源`n* `n`n## 逐章细纲`n* **本章节点1**：`n* **本章节点2**：`n`n## 卷末高潮与下卷过渡钩子`n* `n"
                     Write-TextSafe $voPath $voTpl
@@ -1350,16 +1366,11 @@ function Invoke-HttpRequest {
 
             if ($method -eq "POST" -and $path -eq "/api/projects/save_volume_outline") {
                 $body = Read-RequestJson $req
-                $id = Sanitize-Id ([string]$body.book_id)
-                $bDir = Join-Path $ProjectsDir $id
-                if (-not (Test-Path $bDir)) { throw "未找到连载中作品（归档作品需先恢复才能修改）: $id" }
-                $rawVol = ([string]$body.volume).Trim()
-                if (-not $rawVol) { throw "分卷名不能为空" }
-                $vName = Sanitize-Id $rawVol
-                $vDir = Join-Path $bDir "chapters\$vName"
-                if (-not (Test-Path $vDir)) { New-Item -ItemType Directory -Path $vDir -Force | Out-Null }
-                Write-TextSafe (Join-Path $vDir "_volume_outline.md") ([string]$body.content)
-                Send-Response $req $res 200 "application/json" (@{ ok = $true; volume = $vName } | ConvertTo-Json)
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读（归档作品需先恢复才能修改）: $($loc.Id)" }
+                $volResolved = Resolve-SafeVolumeDir -BookDir $loc.Dir -Volume ([string]$body.volume) -CreateIfMissing $true
+                Write-TextSafe (Join-Path $volResolved.Dir "_volume_outline.md") ([string]$body.content)
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; volume = $volResolved.Name } | ConvertTo-Json)
                 continue
             }
 
@@ -1455,9 +1466,10 @@ function Invoke-HttpRequest {
 
             if ($method -eq "POST" -and $path -eq "/api/projects/archive") {
                 $body = Read-RequestJson $req
-                $id = Sanitize-Id ([string]$body.book_id)
-                $src = Join-Path $ProjectsDir $id
-                if (-not (Test-Path $src)) { throw "未找到作品: $id" }
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "该作品已处于归档状态: $($loc.Id)" }
+                $id = $loc.Id
+                $src = $loc.Dir
                 $metaPath = Join-Path $src "book.json"
                 if (Test-Path $metaPath) {
                     try {
@@ -1475,15 +1487,18 @@ function Invoke-HttpRequest {
 
             if ($method -eq "POST" -and $path -eq "/api/projects/unarchive") {
                 $body = Read-RequestJson $req
-                $id = Sanitize-Id ([string]$body.book_id)
-                $src = Join-Path $ArchiveDir $id
-                if (-not (Test-Path $src)) { throw "未找到归档作品: $id" }
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $true
+                if (-not $loc.Archived) { throw "未找到归档作品: $([string]$body.book_id)" }
+                $id = $loc.Id
+                $src = $loc.Dir
                 $metaPath = Join-Path $src "book.json"
                 $baseId = ($id -replace '_\d{8}_\d{4,6}$', '')
                 if (Test-Path $metaPath) {
                     try {
                         $m = (Read-TextSafe $metaPath) | ConvertFrom-Json
-                        if ($m.original_id) { $baseId = Sanitize-Id ([string]$m.original_id) }
+                        if ($m.original_id -and (Test-SafeLeafSegment ([string]$m.original_id))) {
+                            $baseId = [string]$m.original_id
+                        }
                     } catch {}
                 }
                 if (-not $baseId) { $baseId = $id }
@@ -1528,7 +1543,8 @@ function Invoke-HttpRequest {
                 if ($mountPrev -and $detail.last_chapter_tail) { $usrParts += "=== 上一章结尾参考 ===`n$($detail.last_chapter_tail)" }
                 $usrParts += "=== 作者对本章的意图 ===`n$([string]$body.idea)"
                 $usr = $usrParts -join "`n`n"
-                $card = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.7 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
+                $rawCard = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.7 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
+                $card = Clean-MarkdownFence $rawCard
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; scene_card = $card } | ConvertTo-Json -Depth 4)
                 continue
             }
@@ -1540,9 +1556,12 @@ function Invoke-HttpRequest {
                 $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
 
                 $detail = Get-ProjectDetail -BookId ([string]$body.book_id)
-                $sys = "你是严谨的小说连载记忆管理员。后续写作新章时，模型不会读取前文正文，而是完全依赖这份《02_记忆与状态追踪表.md》与《00_设定圣经.md》进行续写。`n请对比【旧版《02_记忆与状态追踪表.md》】与【刚写完的最新章节正文】，输出更新后的完整版《02_记忆与状态追踪表.md》。`n要求：`n1. 严格保留原有 Markdown 标题和表格结构；`n2. 精准更新当前卷、最新章节号、时间线、角色位置/伤势/持有物品/情感关系变化、新埋下或已回收的伏笔；`n3. 务必维护或补充『## 4. 上章定格与下章承接锚点（纯状态摘要）』，用100~200字精炼交代本章结尾停在哪个动作/位置/情绪与下一章紧接的悬念（严禁照抄大段原文，确保下一章不读前文也能无缝衔接）；`n4. 绝不遗漏原有尚未回收的重要伏笔，整体保持精炼控制上下文长度；`n5. 只输出更新后的完整 Markdown 内容，不要加代码块包裹或多余解释。"
-                $usr = "=== 旧版记忆与状态追踪表 ===`n$($detail.tracker)`n`n=== 最新章节标题：$([string]$body.chapter_title) ===`n$([string]$body.chapter_content)"
-                $rawProposed = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.3 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
+                $sys = "你是严谨的小说连载记忆管理员。后续写作新章时，模型不会读取前文正文，而是完全依赖这份《02_记忆与状态追踪表.md》与《00_设定圣经.md》进行续写。`n请对比【旧版《02_记忆与状态追踪表.md》】与【刚写完的最新章节正文】，输出更新后的完整版《02_记忆与状态追踪表.md》。`n要求：`n1. 严格保留原有 Markdown 标题和表格结构（推荐角色表列：角色 | 年龄/阶段 | 当前位置/身份 | 情感与状态 | 持有物品/伤势/伏笔）；`n2. 精准更新当前卷、最新章节号、时间线与时间跨度——**若本章存在时间跳跃/跨年/成长进阶，务必同步更新对应角色的年龄与成长阶段**，以及位置/伤势/持有物/情感关系变化；`n3. 务必维护或补充『## 4. 上章定格与下章承接锚点（纯状态摘要）』，用100~200字精炼交代本章结尾停在哪个动作/位置/情绪与下一章紧接的悬念（严禁照抄大段原文，确保下一章不读前文也能无缝衔接）；`n4. 绝不遗漏原有尚未回收的重要伏笔，整体保持精炼控制上下文长度；`n5. 只输出更新后的完整 Markdown 内容，不要加代码块包裹或多余解释。"
+                $usrParts = @()
+                if ($detail.bible) { $usrParts += "=== 本书《00_设定圣经》（角色恒定底座参考） ===`n$($detail.bible)" }
+                $usrParts += "=== 旧版《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
+                $usrParts += "=== 最新章节标题：$([string]$body.chapter_title) ===`n$([string]$body.chapter_content)"
+                $rawProposed = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.3 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
                 $proposed = Clean-MarkdownFence $rawProposed
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; old_tracker = $detail.tracker; proposed_tracker = $proposed } | ConvertTo-Json -Depth 4)
                 continue
@@ -1688,7 +1707,7 @@ function Invoke-HttpRequest {
                 $titleHint = if ($detail) { [string]$detail.meta.title } elseif ($body.title) { [string]$body.title } else { "未命名新书" }
 
                 if ($docType -eq "all") {
-                    $sys = "你是资深小说架构师。请根据下方【世界观问答实录】，将作者敲定的全部设定系统化整理为新书的标准建书包（书名、题材、00_设定圣经、01_全书总纲与分卷计划、02_记忆与状态追踪表）。`n【输出格式铁律】必须严格按以下五个标记分段输出，不要加外层代码块，不要输出任何额外寒暄：`n<<<TITLE>>>`n（简短精准的书名）`n<<<GENRE>>>`n（题材与核心基调，如：无限流规则怪谈 / 赛博废土）`n<<<BIBLE>>>`n（完整结构化的《00_设定圣经.md》，含：1.世界观底层规则与核心压迫源 2.核心角色设定与关系红线 3.势力/力量/代价体系 4.全书核心禁忌与防吃书红线）`n<<<OUTLINE>>>`n（完整结构化的《01_全书总纲与分卷计划.md》，含主线终局与分卷/关键章节规划）`n<<<TRACKER>>>`n（完整结构化的《02_记忆与状态追踪表.md》，必须包含：1.当前时间线与进度 2.角色状态追踪Markdown表格 3.未回收伏笔与关键物品 4.上章定格与下章承接锚点）"
+                    $sys = "你是资深小说架构师。请根据下方【世界观问答实录】，将作者敲定的全部设定系统化整理为新书的标准建书包（书名、题材、00_设定圣经、01_全书总纲与分卷计划、02_记忆与状态追踪表）。`n【输出格式铁律】必须严格按以下五个标记分段输出，不要加外层代码块，不要输出任何额外寒暄：`n<<<TITLE>>>`n（简短精准的书名）`n<<<GENRE>>>`n（题材与核心基调，如：无限流规则怪谈 / 赛博废土）`n<<<BIBLE>>>`n（完整结构化的《00_设定圣经.md》，含：1.世界观底层规则与核心压迫源 2.核心角色恒定锚点[出身底色/性格/说话声纹/外貌锚点/关系红线——切勿写死会随剧情变化的当前年龄或临时伤势] 3.势力/力量/代价体系 4.全书核心禁忌与防吃书红线）`n<<<OUTLINE>>>`n（轻薄精炼的《01_全书总纲与分卷计划.md》，只含全书主线终局与各卷卷旨/钩子）`n<<<TRACKER>>>`n（完整结构化的《02_记忆与状态追踪表.md》，必须包含：1.当前时间线与进度 2.角色动态状态追踪Markdown表格[含：角色 | 年龄/阶段 | 当前位置/身份 | 情感与关系状态 | 持有物/伤势/伏笔] 3.未回收伏笔与关键物品 4.上章定格与下章承接锚点）"
                     $usr = "=== 世界观问答实录 ===`n$transcript"
                     if ($charsTxt) { $usr += "`n`n=== 参考角色卡 ===`n$charsTxt" }
                     $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.4 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id)
@@ -1729,8 +1748,8 @@ function Invoke-HttpRequest {
                 $docInstruction = switch ($docType) {
                     "outline"     { "目标文档：《01_全书总纲与分卷计划.md》（《$titleHint》的全书轻总纲）。请保持篇幅精炼：只记录全书核心主线/终局，以及每一卷的舞台定位、核心矛盾与卷末大钩子（不要堆砌逐章细纲，逐章细纲由各卷独立细纲承载）；如提供了旧版总纲，保留未被推翻的有效内容并与新设定无缝融合。" }
                     "vol_outline" { "目标文档：当前分卷《$targetVolName》的独立【本卷逐章细纲】（《$titleHint》）。请把问答中敲定的本卷舞台、核心反派、逐章事件推进（6~15章）、反转与伏笔节点及卷末过渡钩子整理为结构清晰的本卷细纲（只聚焦本卷，不越界写其他卷）。" }
-                    "tracker"     { "目标文档：《02_记忆与状态追踪表.md》（《$titleHint》）。请把问答中敲定的开篇时间线、角色初始位置/身份/物品/关系状态表、初始未回收伏笔池，以及『## 4. 上章定格与下章承接锚点（纯状态摘要）』整理为结构紧凑的 Markdown（后续写新章时不读前文，完全靠圣经+本表续写）。" }
-                    default       { "目标文档：《00_设定圣经.md》（《$titleHint》）。请把问答中敲定的世界观底层规则、核心压迫源、力量/金手指与代价、核心角色外貌/性格/关系锚点、势力设定以及不可逾越的防吃书红线，整理为清晰、可执行、无废话的 Markdown 圣经；如提供了旧版圣经，请保留未被推翻的有效设定并整合新增或修订的内容。" }
+                    "tracker"     { "目标文档：《02_记忆与状态追踪表.md》（《$titleHint》）。请把问答中敲定的开篇时间线、角色动态状态表（列：角色 | 年龄/阶段 | 当前位置/身份 | 情感与关系状态 | 持有物/伤势/伏笔）、初始未回收伏笔池，以及『## 4. 上章定格与下章承接锚点（纯状态摘要）』整理为结构紧凑的 Markdown（后续写新章时不读前文，完全靠圣经+本表动态追踪年龄与状态续写）。" }
+                    default       { "目标文档：《00_设定圣经.md》（《$titleHint》）。请把问答中敲定的世界观底层规则、核心压迫源、力量/金手指与代价、核心角色恒定锚点（出身底色、外貌特征、说话声纹/口癖、关系红线——注意：会随时间线增长的当前年龄、临时伤势与位置请归入追踪表，切勿在圣经里写死导致后期吃书）、势力设定与核心禁忌，整理为清晰、可执行、无废话的 Markdown 圣经；如提供了旧版圣经，请保留未被推翻的有效设定并整合新增或修订的内容。" }
                 }
 
                 $sys = "你是严谨的长篇小说总策划与设定编辑。$docInstruction`n【严格要求】`n1. 只以作者在问答中确认的事实与原有文档为准，禁止自行编造与作者决定冲突的设定；`n2. 排版清晰、条目精炼（适配 128k 上下文预算，方便后续直接挂载写章）；`n3. 只输出最终完整 Markdown 正文，严禁使用 Markdown 代码块围栏包裹或添加任何额外解释。"
@@ -2350,16 +2369,18 @@ function Invoke-HttpRequest {
                 try {
                     $draft = ""
                     if ($body.polish_only -and $body.existing_draft) {
-                        $draft = [string]$body.existing_draft
+                        $draft = Strip-ThinkTags ([string]$body.existing_draft)
                     } else {
                         Write-SseEvent $outStream "stage" @{ stage = "draft"; message = "正在使用 [$provider / $model] 流式生成初稿..." }
-                        $draft = Invoke-LLMStream -System ([string]$body.system_prompt) -User ([string]$body.scene_card) -Model $model -Temp $draftTemp -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -Stage "draft" -OutStream $outStream
+                        $rawDraft = Invoke-LLMStream -System ([string]$body.system_prompt) -User ([string]$body.scene_card) -Model $model -Temp $draftTemp -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -Stage "draft" -OutStream $outStream
+                        $draft = Strip-ThinkTags $rawDraft
                     }
 
                     $final = $draft
                     if ($body.enable_polish -and $body.polisher_prompt) {
                         Write-SseEvent $outStream "stage" @{ stage = "polish"; message = "初稿完成，主编正在使用 [$polishProvider / $polishModel] 逐句流式润色..." }
-                        $final = Invoke-LLMStream -System ([string]$body.polisher_prompt) -User ("请润色以下初稿：`n`n" + $draft) -Model $polishModel -Temp $polishTemp -ApiBase $polishCfg.ApiBase -ApiKey $polishCfg.ApiKey -RequiresKey $polishCfg.RequiresKey -Provider $polishProvider -Stage "polish" -OutStream $outStream
+                        $rawFinal = Invoke-LLMStream -System ([string]$body.polisher_prompt) -User ("请润色以下初稿：`n`n" + $draft) -Model $polishModel -Temp $polishTemp -ApiBase $polishCfg.ApiBase -ApiKey $polishCfg.ApiKey -RequiresKey $polishCfg.RequiresKey -Provider $polishProvider -Stage "polish" -OutStream $outStream
+                        $final = Strip-ThinkTags $rawFinal
                     }
 
                     $savedPath = ""
