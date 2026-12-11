@@ -1244,7 +1244,7 @@ function Invoke-HttpRequest {
                     "# 本卷细纲（01_第一卷）`n`n## 本卷核心目标与压迫源`n* `n`n## 逐章细纲`n* **第001章**：`n* **第002章**：`n* **第003章**：`n`n## 卷末高潮与下卷过渡钩子`n* `n"
                 }
                 $defaultTracker = if ($body.tracker) { [string]$body.tracker } else {
-                    "# 02_记忆与状态追踪表（$title）`n`n## 1. 当前时间线与进度`n* **当前卷**：第一卷（尚未开篇）`n* **当前时间 / 时间跨度**：`n* **核心关系状态**：`n`n## 2. 角色动态状态追踪（随时间推进同步更新年龄/伤势/物品）`n| 角色 | 年龄/阶段 | 当前位置/身份 | 情感与关系状态 | 持有物品 / 伤势 / 伏笔 |`n| :--- | :--- | :--- | :--- | :--- |`n| **主角A** |  |  |  |  |`n| **主角B** |  |  |  |  |`n`n## 3. 未回收伏笔与关键物品`n* `n`n## 4. 上章定格与下章承接锚点（纯状态摘要）`n* **上一章收尾定格**：尚未开篇`n* **下章紧接动作/情绪余波**：`n"
+                    "# 02_记忆与状态追踪表（$title）`n`n## 1. 当前时间线与进度`n* **当前卷**：第一卷（尚未开篇）`n* **当前时间 / 时间跨度**：`n* **当前卷纲进度**：尚未开篇（待推进第001章节点）`n* **核心关系状态**：`n`n## 2. 角色动态状态追踪（随时间推进同步更新年龄/伤势/物品）`n| 角色 | 年龄/阶段 | 当前位置/身份 | 情感与关系状态 | 持有物品 / 伤势 / 伏笔 |`n| :--- | :--- | :--- | :--- | :--- |`n| **主角A** |  |  |  |  |`n| **主角B** |  |  |  |  |`n`n## 3. 未回收伏笔与关键物品`n* `n`n## 4. 上章定格与下章承接推进锚点（纯事实摘要，防失真防原地打转）`n* **上一章收尾定格**：尚未开篇`n* **下一章推进目标**：按当前卷细纲展开第001章开篇冲突`n"
                 }
 
                 Write-TextSafe (Join-Path $bDir "00_设定圣经.md") $defaultBible
@@ -1534,16 +1534,16 @@ function Invoke-HttpRequest {
 
                 $detail = Get-ProjectDetail -BookId ([string]$body.book_id)
                 $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
-                $sys = "你是专业的小说分章策划导演。请仅根据给出的《设定圣经》、《全书轻总纲》、《当前卷逐章细纲》、《当前记忆与状态追踪表》以及作者的本章简短意图，输出一份结构极其清晰、可直接喂给写作模型的【场景导演卡】。`n必须包含：1. 章节标题建议 2. 空间与外部压迫/氛围 3. 角色当前状态与心理暗流（严格承接记忆追踪表中的当前位置、伤势、物品与上章定格） 4. 3~4个必写的电影级微动作与潜台词钩子 5. 伏笔衔接点与目标字数（1600~2500字）。禁止直接写正文，只输出精炼的场景导演卡。"
+                $sys = "你是专业的小说分章策划导演。本系统写新章时默认不读前文正文，请严格依据《00_设定圣经》（不变底色）、《01_全书轻总纲》（宏观方向）、《当前卷逐章细纲》（本章节点）与《02_记忆与状态追踪表》（当前动态存档与推进锚点），结合[作者对本章的意图]，输出一份结构清晰、可直接喂给正文写作模型的【场景导演卡】。`n【承接与推进铁律】`n1. 无缝承接不吃书：开篇时空、角色年龄/伤势/持有物、情绪余波必须 100% 顺接《记忆追踪表》中的『上一章收尾定格』与角色状态表；`n2. 严禁原地踏步或重复旧戏：核对《记忆追踪表》已完成的『当前卷纲进度』，严禁把上一章已发生过的冲突再演一遍，必须紧扣『下一章推进目标』与《当前卷细纲》把剧情实质推向下一个节点！`n3. 导演卡必须包含：1. 章节标题建议 2. 开场承接与空间外部压迫/氛围 3. 角色当前状态与心理暗流 4. 本章实质推进的 3~4 个情节阶梯（含电影级微动作与潜台词钩子） 5. 本章收尾悬念/伏笔衔接点与目标字数（1600~2500字）。`n禁止直接写小说正文，只输出精炼高密度的场景导演卡。"
                 $usrParts = @()
                 if ($mountBible -and $detail.bible) { $usrParts += "=== 设定圣经 ===`n$($detail.bible)" }
                 if ($mountOutline -and $detail.outline) { $usrParts += "=== 全书轻总纲 ===`n$($detail.outline)" }
-                if ($mountVolOutline -and $vInfo.Content) { $usrParts += "=== 当前卷《$($vInfo.Name)》细纲（本章核心依据） ===`n$($vInfo.Content)" }
-                if ($mountTracker -and $detail.tracker) { $usrParts += "=== 当前记忆与状态追踪表（严格承接状态与定格锚点） ===`n$($detail.tracker)" }
+                if ($mountVolOutline -and $vInfo.Content) { $usrParts += "=== 当前卷《$($vInfo.Name)》细纲（本章核心推进依据） ===`n$($vInfo.Content)" }
+                if ($mountTracker -and $detail.tracker) { $usrParts += "=== 当前记忆与状态追踪表（严格承接已完成进度、收尾定格与下章推进目标） ===`n$($detail.tracker)" }
                 if ($mountPrev -and $detail.last_chapter_tail) { $usrParts += "=== 上一章结尾参考 ===`n$($detail.last_chapter_tail)" }
                 $usrParts += "=== 作者对本章的意图 ===`n$([string]$body.idea)"
                 $usr = $usrParts -join "`n`n"
-                $rawCard = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.7 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
+                $rawCard = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.55 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
                 $card = Clean-MarkdownFence $rawCard
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; scene_card = $card } | ConvertTo-Json -Depth 4)
                 continue
@@ -1556,12 +1556,14 @@ function Invoke-HttpRequest {
                 $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
 
                 $detail = Get-ProjectDetail -BookId ([string]$body.book_id)
-                $sys = "你是严谨的小说连载记忆管理员。后续写作新章时，模型不会读取前文正文，而是完全依赖这份《02_记忆与状态追踪表.md》与《00_设定圣经.md》进行续写。`n请对比【旧版《02_记忆与状态追踪表.md》】与【刚写完的最新章节正文】，输出更新后的完整版《02_记忆与状态追踪表.md》。`n要求：`n1. 严格保留原有 Markdown 标题和表格结构（推荐角色表列：角色 | 年龄/阶段 | 当前位置/身份 | 情感与状态 | 持有物品/伤势/伏笔）；`n2. 精准更新当前卷、最新章节号、时间线与时间跨度——**若本章存在时间跳跃/跨年/成长进阶，务必同步更新对应角色的年龄与成长阶段**，以及位置/伤势/持有物/情感关系变化；`n3. 务必维护或补充『## 4. 上章定格与下章承接锚点（纯状态摘要）』，用100~200字精炼交代本章结尾停在哪个动作/位置/情绪与下一章紧接的悬念（严禁照抄大段原文，确保下一章不读前文也能无缝衔接）；`n4. 绝不遗漏原有尚未回收的重要伏笔，整体保持精炼控制上下文长度；`n5. 只输出更新后的完整 Markdown 内容，不要加代码块包裹或多余解释。"
+                $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
+                $sys = "你是极其严谨的小说连载记忆状态提取与进度承接管理员。本系统采用 128k 纯状态续写架构——后续写新章时【默认不读取前面章节正文】，完全依赖这份《02_记忆与状态追踪表.md》承上启下、推动剧情发展。`n请严格对比【旧版《02_记忆与状态追踪表.md》】、【当前卷逐章细纲】与【刚写完的最新章节正文】，输出更新后的完整版《02_记忆与状态追踪表.md》。`n【核心防失真与承接铁律】`n1. 零脑补防失真：所有新增或变更的状态（时间推进、角色年龄/阶段、具体位置、伤势/体力、物品消耗或获得、关系实质突破、伏笔埋设或回收）必须 100% 忠于【最新章节正文已实际发生的事实】！正文没写到的绝不臆测脑补，更不得用笼统空话模糊关键事实细节。`n2. 增量合并防丢记忆：旧版追踪表中未被本章推翻的既有状态与【尚未回收的伏笔/关键物品】必须完整保留；本章已明确解决或回收的伏笔，请移出待回收列表或标注『已于本章回收』，保持全表精炼高信息密度。`n3. 卷纲进度定位（防原地打转）：在『## 1. 当前时间线与进度』中明确维护『* **当前卷纲进度**：』，对照当前卷细纲标注本章实际推进到了哪个节点（若本章只写完某节点上半段也如实标注）。`n4. 严格保留四节 Markdown 结构：`n   - ## 1. 当前时间线与进度（当前卷与最新章、当前时间/跨度、当前卷纲进度、核心关系状态）`n   - ## 2. 角色动态状态追踪（表格列：角色 | 年龄/阶段 | 当前位置/身份 | 情感与关系状态 | 持有物品 / 伤势 / 伏笔；若有时间跨度务必同步年龄/阶段）`n   - ## 3. 未回收伏笔与关键物品`n   - ## 4. 上章定格与下章承接推进锚点（必须拆成两条具体锚点，驱动剧情向前发展而非原地重复：`n     * **上一章收尾定格**：精确到本章结尾最后一幕的人物具体位置、动作定格、情绪张力与未解悬念（80~140字纯事实摘要，禁抄大段原文）；`n     * **下一章推进目标**：紧接上述定格，对照《当前卷细纲》指出下一章必须向前推进的下一个具体冲突/事件增量，明确区分『已写完不可重复』与『下章待展开』。）`n5. 只输出更新后的完整 Markdown 正文，严禁包裹代码块围栏或附加任何解释寒暄。"
                 $usrParts = @()
-                if ($detail.bible) { $usrParts += "=== 本书《00_设定圣经》（角色恒定底座参考） ===`n$($detail.bible)" }
-                $usrParts += "=== 旧版《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
-                $usrParts += "=== 最新章节标题：$([string]$body.chapter_title) ===`n$([string]$body.chapter_content)"
-                $rawProposed = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.3 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
+                if ($detail.bible) { $usrParts += "=== 本书《00_设定圣经》（角色恒定底座参考，勿改动圣经本身） ===`n$($detail.bible)" }
+                if ($vInfo.Content) { $usrParts += "=== 当前卷《$($vInfo.Name)》逐章细纲（用于核对本章已完成到哪个节点，并锚定下一章推进目标） ===`n$($vInfo.Content)" }
+                $usrParts += "=== 旧版《02_记忆与状态追踪表》（未被本章推翻的既有事实与未回收伏笔必须完整保留） ===`n$($detail.tracker)"
+                $usrParts += "=== 刚写完的最新章节正文【$([string]$body.chapter_title)】（唯一事实增量来源，严禁脑补未发生情节） ===`n$([string]$body.chapter_content)"
+                $rawProposed = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.2 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
                 $proposed = Clean-MarkdownFence $rawProposed
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; old_tracker = $detail.tracker; proposed_tracker = $proposed } | ConvertTo-Json -Depth 4)
                 continue
@@ -1748,7 +1750,7 @@ function Invoke-HttpRequest {
                 $docInstruction = switch ($docType) {
                     "outline"     { "目标文档：《01_全书总纲与分卷计划.md》（《$titleHint》的全书轻总纲）。请保持篇幅精炼：只记录全书核心主线/终局，以及每一卷的舞台定位、核心矛盾与卷末大钩子（不要堆砌逐章细纲，逐章细纲由各卷独立细纲承载）；如提供了旧版总纲，保留未被推翻的有效内容并与新设定无缝融合。" }
                     "vol_outline" { "目标文档：当前分卷《$targetVolName》的独立【本卷逐章细纲】（《$titleHint》）。请把问答中敲定的本卷舞台、核心反派、逐章事件推进（6~15章）、反转与伏笔节点及卷末过渡钩子整理为结构清晰的本卷细纲（只聚焦本卷，不越界写其他卷）。" }
-                    "tracker"     { "目标文档：《02_记忆与状态追踪表.md》（《$titleHint》）。请把问答中敲定的开篇时间线、角色动态状态表（列：角色 | 年龄/阶段 | 当前位置/身份 | 情感与关系状态 | 持有物/伤势/伏笔）、初始未回收伏笔池，以及『## 4. 上章定格与下章承接锚点（纯状态摘要）』整理为结构紧凑的 Markdown（后续写新章时不读前文，完全靠圣经+本表动态追踪年龄与状态续写）。" }
+                    "tracker"     { "目标文档：《02_记忆与状态追踪表.md》（《$titleHint》）。请把问答中敲定的开篇时间线与当前卷纲进度、角色动态状态表（列：角色 | 年龄/阶段 | 当前位置/身份 | 情感与关系状态 | 持有物/伤势/伏笔）、初始未回收伏笔池，以及『## 4. 上章定格与下章承接推进锚点（含：上一章收尾定格 / 下一章推进目标）』整理为结构紧凑的 Markdown（后续写新章时不读前文，完全靠圣经+本表动态追踪年龄、状态与卷纲进度续写）。" }
                     default       { "目标文档：《00_设定圣经.md》（《$titleHint》）。请把问答中敲定的世界观底层规则、核心压迫源、力量/金手指与代价、核心角色恒定锚点（出身底色、外貌特征、说话声纹/口癖、关系红线——注意：会随时间线增长的当前年龄、临时伤势与位置请归入追踪表，切勿在圣经里写死导致后期吃书）、势力设定与核心禁忌，整理为清晰、可执行、无废话的 Markdown 圣经；如提供了旧版圣经，请保留未被推翻的有效设定并整合新增或修订的内容。" }
                 }
 

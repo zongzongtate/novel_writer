@@ -348,9 +348,17 @@
           <label class="check-item"><input type="checkbox" id="chkMountBible" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">00_设定圣经.md</div><div class="check-desc">恒定底座：世界观规则、红线与角色固定人设/声纹</div></div></label>
           <label class="check-item"><input type="checkbox" id="chkMountOutline" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">01_全书轻总纲.md</div><div class="check-desc">保持轻薄：锚定全书主线与各卷卷旨</div></div></label>
           <label class="check-item"><input type="checkbox" id="chkMountVolOutline" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">📋 当前卷细纲 <span id="mountedVolOutlineTag" class="tag">未选卷</span></div><div class="check-desc" id="volOutlineStatusLabel">仅挂载当前卷逐章细纲（不带其他卷，省上下文防剧透）</div></div></label>
-          <label class="check-item"><input type="checkbox" id="chkMountTracker" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">02_记忆与状态追踪表.md</div><div class="check-desc">动态引擎：实时追踪年龄/时间跨度、伤势、伏笔与上章定格</div></div></label>
+          <label class="check-item"><input type="checkbox" id="chkMountTracker" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">02_记忆与状态追踪表.md</div><div class="check-desc">动态接力棒：追踪年龄/伤势/伏笔、卷纲进度与下章推进锚点</div></div></label>
           <label class="check-item"><input type="checkbox" id="chkMountPrev" onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">可选：附带上一章结尾（默认关闭）</div><div class="check-desc" id="prevChapLabel">默认不读前文正文，仅按设定与记忆状态续写</div></div></label>
         </div>
+        <details style="margin-top:8px;padding:7px 9px;border-radius:7px;background:rgba(108,140,255,0.07);border:1px dashed rgba(108,140,255,0.35);font-size:11.5px;line-height:1.58;color:var(--text);">
+          <summary style="cursor:pointer;font-weight:700;color:#9cb2ff;">💡 圣经 / 大纲 / 记忆表分别放什么？（防吃书与承接必读）</summary>
+          <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px;">
+            <div>📖 <b>00_设定圣经（不变宪法）</b>：只写全书恒定规则、力量代价、角色固定底色/外貌标志/说话声纹与禁忌红线。<span style="color:var(--amber);">切勿写死当前年龄、临时伤势或位置</span>。</div>
+            <div>🗺️ <b>三级大纲（分层路线图）</b>：<b>全书轻总纲</b>只定主线终局与各卷卷旨（保持轻薄）；<b>当前卷细纲</b>按卷拆解逐章冲突（仅挂当前卷防膨胀）；<b>场景导演卡</b>只管当下一章镜头施工。</div>
+            <div>🧠 <b>02_记忆追踪表（动态存档 & 推进接力棒）</b>：因写新章<b>默认不读前文正文</b>，全靠本表承上启下——实时记录动态年龄/伤势/物品、未回收伏笔、<b>当前卷纲已完成节点</b>，以及<b>「上一章收尾定格 + 下一章推进目标」</b>，推着剧情往前走不原地打转。</div>
+          </div>
+        </details>
       </div>
 
       <div class="card">
@@ -381,38 +389,77 @@
         <div id="studioRulesList" class="check-list"></div>
       </div>
 
-      <div class="card">
-        <div class="card-title"><span>🔌 模型平台与二轮润色参数</span></div>
-        <select id="providerSelect" onchange="onProviderChange()">
-          <option value="deepseek">DeepSeek 官方 (deepseek-chat)</option>
-          <option value="minimax">MiniMax (RP/中文情感强推)</option>
-          <option value="venice">Venice AI (无审查 128k RP)</option>
-          <option value="openrouter">OpenRouter 聚合网关</option>
-          <option value="qwen">Qwen 通义千问 (DashScope)</option>
-          <option value="custom">自定义兼容接口 (Ollama / LM Studio)</option>
-        </select>
-        <div style="margin-top:8px;">
-          <label>主模型（初稿 / 问答 / AI 创造共用）</label>
-          <div class="row">
+      <div class="card" style="border-color: rgba(56,211,159,0.35);">
+        <div class="card-title">
+          <span>🔌 模型分工配置（写作 vs 总结提取）</span>
+        </div>
+
+        <!-- Role 1: Prose Writing Model -->
+        <div style="padding:8px;border-radius:8px;background:rgba(108,140,255,0.07);border:1px solid rgba(108,140,255,0.28);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+            <span style="font-size:12px;font-weight:700;color:#c8d6ff;">✍️ 1. 正文写作模型</span>
+            <span class="tag" style="font-size:10.5px;">负责小说初稿正文</span>
+          </div>
+          <select id="providerSelect" onchange="onProviderChange()">
+            <option value="deepseek">DeepSeek 官方 (deepseek-chat)</option>
+            <option value="minimax">MiniMax (RP/中文情感强推)</option>
+            <option value="venice">Venice AI (无审查 128k RP)</option>
+            <option value="openrouter">OpenRouter 聚合网关</option>
+            <option value="qwen">Qwen 通义千问 (DashScope)</option>
+            <option value="custom">自定义兼容接口 (Ollama / LM Studio)</option>
+          </select>
+          <div class="row" style="margin-top:6px;">
             <select id="modelSelect" style="flex:1;" onchange="onStudioModelSelectChange()"></select>
-            <button class="btn btn-sm" style="flex:0 0 34px;padding:6px 4px;" title="从当前平台在线拉取最新可用模型列表" onclick="fetchModelsForProvider(document.getElementById('providerSelect').value, false)">🔄</button>
+            <button class="btn btn-sm" style="flex:0 0 34px;padding:6px 4px;" title="从当前写作平台在线拉取最新可用模型列表" onclick="fetchModelsForProvider(document.getElementById('providerSelect').value, false)">🔄</button>
           </div>
           <input type="hidden" id="modelInput" value="deepseek-chat" />
+          <details id="advancedApiDetails" style="margin-top:6px;font-size:11.5px;color:var(--muted);">
+            <summary style="cursor:pointer;">写作模型自定义 API 地址 / 临时 Key</summary>
+            <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px;">
+              <input type="text" id="customApiBase" placeholder="如：http://127.0.0.1:11434/v1/chat/completions" oninput="saveWorkspaceDraft()" />
+              <input type="password" id="customApiKey" placeholder="临时 Key（本地 Ollama 可留空）" oninput="updateKeyBadge()" />
+            </div>
+          </details>
         </div>
-        <div class="row" style="margin-top:8px;">
+
+        <!-- Role 2: Extraction, Memory Sync & Planning Model -->
+        <div style="margin-top:9px;padding:8px;border-radius:8px;background:rgba(56,211,159,0.06);border:1px solid rgba(56,211,159,0.32);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:4px;">
+            <span style="font-size:12px;font-weight:700;color:#8ef0cb;">🧠 2. 总结提取 / 规划模型</span>
+            <div style="display:flex;align-items:center;gap:4px;">
+              <span id="extractModelModeTag" class="tag" style="font-size:10.5px;">跟随写作</span>
+              <button id="btnResetExtractModel" class="btn btn-sm" style="display:none;padding:2px 6px;font-size:10.5px;" title="恢复与上方正文写作模型保持一致" onclick="resetExtractModelToWriting()">跟随写作</button>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);line-height:1.45;margin-bottom:6px;">
+            负责：<b>记忆追踪表提取</b>、<b>下章导演卡规划</b>、卷纲/圣经提炼与防吃书抽检（建议选逻辑强、指令遵循严谨的模型，防记忆失真）
+          </div>
+          <div class="row">
+            <select id="extractProviderSelect" style="flex:0 0 112px;font-size:12px;padding:5px 6px;" onchange="onExtractProviderChange()"></select>
+            <select id="extractModelSelect" style="flex:1;font-size:12px;padding:5px 6px;" onchange="onExtractModelSelectChange()"></select>
+            <button class="btn btn-sm" style="flex:0 0 30px;padding:5px 4px;" title="在线拉取总结提取平台可用模型列表" onclick="fetchModelsForProvider(wbProviderVal, false)">🔄</button>
+          </div>
+          <div id="extractCustomApiWrap" style="display:none;margin-top:6px;flex-direction:column;gap:5px;">
+            <input type="text" id="extractCustomApiBase" placeholder="提取模型自定义 API 地址（留空默认 Ollama）" oninput="syncExtractCustomInputs('studio')" />
+            <input type="password" id="extractCustomApiKey" placeholder="提取模型临时 Key（本地可留空）" oninput="syncExtractCustomInputs('studio')" />
+          </div>
+        </div>
+
+        <!-- Role 3: Temperatures & Optional Stage-2 Polish Model -->
+        <div class="row" style="margin-top:9px;">
           <div><label>初稿温度 T</label><input type="number" id="draftTemp" step="0.05" min="0.1" max="1.5" value="0.85" onchange="saveWorkspaceDraft()" /></div>
           <div><label>润色温度 T</label><input type="number" id="polishTemp" step="0.05" min="0.1" max="1.5" value="0.65" onchange="saveWorkspaceDraft()" /></div>
         </div>
         <div style="margin-top:8px;">
-          <label>二轮去油润色器</label>
+          <label>✨ 3. 二轮去油润色器</label>
           <select id="polisherSelect" onchange="onPolisherChange()"></select>
         </div>
-        <label style="display:flex;align-items:center;gap:6px;margin-top:9px;cursor:pointer;color:var(--text);font-size:12px;">
+        <label style="display:flex;align-items:center;gap:6px;margin-top:8px;cursor:pointer;color:var(--text);font-size:12px;">
           <input type="checkbox" id="chkSeparatePolishModel" style="width:auto;" onchange="onToggleSeparatePolishModel()" />
-          <span>🔀 二轮润色使用独立模型（双模型分工）</span>
+          <span>🔀 二轮润色另设独立模型（三模型精细分工）</span>
         </label>
         <div id="separatePolishModelWrap" style="display:none;margin-top:6px;padding:8px;border-radius:7px;background:var(--bg);border:1px solid var(--border);flex-direction:column;gap:6px;">
-          <div style="font-size:11px;color:var(--muted);">例如：Venice/MiniMax 写高张力初稿 → DeepSeek/Qwen 精修润色</div>
+          <div style="font-size:11px;color:var(--muted);">例如：RP 模型写高张力初稿 → 文学模型精修去油 → 逻辑模型提取记忆表</div>
           <div class="row">
             <select id="polishProviderSelect" style="flex:0 0 112px;font-size:12px;padding:5px 6px;" onchange="onPolishProviderChange()"></select>
             <select id="polishModelSelect" style="flex:1;font-size:12px;padding:5px 6px;" onchange="onPolishModelSelectChange()"></select>
@@ -423,13 +470,6 @@
             <input type="password" id="polishCustomApiKey" placeholder="润色临时 Key（本地模型可留空）" />
           </div>
         </div>
-        <details id="advancedApiDetails" style="margin-top:8px;font-size:11.5px;color:var(--muted);">
-          <summary style="cursor:pointer;">高级：自定义 API 地址 / 临时 Key</summary>
-          <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px;">
-            <input type="text" id="customApiBase" placeholder="如：http://127.0.0.1:11434/v1/chat/completions" oninput="saveWorkspaceDraft()" />
-            <input type="password" id="customApiKey" placeholder="临时 Key（本地 Ollama 可留空）" oninput="updateKeyBadge()" />
-          </div>
-        </details>
       </div>
     </div>
 
@@ -438,7 +478,7 @@
         <div class="card-title">
           <span>🎬 场景导演卡（本章剧情与微动作）</span>
           <div class="row" style="flex:0;gap:5px;">
-            <button id="aiCardBtn" class="btn btn-sm btn-warn" onclick="aiGenerateSceneCard()">✨ AI按卷纲生成导演卡</button>
+            <button id="aiCardBtn" class="btn btn-sm btn-warn" title="使用左侧「🧠 总结提取/规划模型」读取圣经+当前卷细纲+记忆表生成本章导演卡" onclick="aiGenerateSceneCard()">✨ AI按卷纲生成导演卡</button>
             <button class="btn btn-sm" onclick="fillSampleCard('infinite')">无限流示例</button>
             <button class="btn btn-sm" onclick="fillSampleCard('apocalypse')">末世示例</button>
             <button class="btn btn-sm" onclick="clearSceneCard()">清空</button>
@@ -541,7 +581,7 @@
           <input type="text" id="saveChapFilename" placeholder="如：第001章_规则盲区" oninput="saveWorkspaceDraft()" />
           <button class="btn btn-sm" style="flex:0 0 74px;padding:7px 6px;" title="推进到下一章序号并清空旧场景导演卡" onclick="advanceNextChapterName()">➡️ 准备下章</button>
           <button id="saveChapBtn" class="btn btn-success" style="flex:0 0 102px;" onclick="saveToBookChapter()">💾 落盘入卷</button>
-          <button id="syncTrackerBtn" class="btn btn-warn" style="flex:0 0 128px;" onclick="proposeTrackerSync()">🔄 AI同步追踪表</button>
+          <button id="syncTrackerBtn" class="btn btn-warn" style="flex:0 0 128px;" title="使用左侧「🧠 总结提取/规划模型」对照当前卷细纲与本章正文提取记忆增量" onclick="proposeTrackerSync()">🔄 AI同步追踪表</button>
         </div>
       </div>
     </div>
@@ -566,11 +606,11 @@
           <span id="wbActiveSessionBadge" class="tag" style="background:rgba(56,211,159,0.14);color:var(--green);max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">新对话</span>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex:0;flex-wrap:wrap;">
-          <span class="inline-model-picker" title="世界观问答、三件套沉淀与圣经检查专用独立模型（修改不影响写作台正文模型）">
-            <span style="font-size:11px;color:var(--muted);white-space:nowrap;">🧠 架构模型:</span>
+          <span class="inline-model-picker" title="与写作台左侧「🧠 2. 总结提取 / 规划模型」实时双向同步（修改不影响正文写作模型）">
+            <span style="font-size:11px;color:var(--muted);white-space:nowrap;">🧠 提取/规划模型:</span>
             <select id="wbProviderSelect" class="sync-provider-sel" onchange="onWbProviderChange()"></select>
             <select id="wbModelSelect" class="sync-model-sel" onchange="onWbModelSelectChange()"></select>
-            <button class="btn btn-sm sync-refresh-btn" title="拉取当前架构平台在线模型列表" onclick="fetchModelsForProvider(wbProviderVal, false)">🔄</button>
+            <button class="btn btn-sm sync-refresh-btn" title="拉取当前提取/规划平台在线模型列表" onclick="fetchModelsForProvider(wbProviderVal, false)">🔄</button>
           </span>
           <select id="wbFocusSelect" style="width:154px;padding:4px 7px;font-size:11.5px;">
             <option value="worldbuild">🧭 全流程世界观访谈</option>
@@ -584,8 +624,8 @@
         </div>
       </div>
       <div id="wbCustomApiWrap" class="row" style="display:none;flex:0;">
-        <input type="text" id="wbCustomApiBase" style="font-size:12px;padding:5px 8px;" placeholder="架构模型自定义 API 地址（留空默认 Ollama：http://127.0.0.1:11434/v1/chat/completions）" oninput="saveWorkspaceDraft()" />
-        <input type="password" id="wbCustomApiKey" style="flex:0 0 210px;font-size:12px;padding:5px 8px;" placeholder="临时 Key（本地模型可留空）" />
+        <input type="text" id="wbCustomApiBase" style="font-size:12px;padding:5px 8px;" placeholder="提取/规划模型自定义 API 地址（留空默认 Ollama：http://127.0.0.1:11434/v1/chat/completions）" oninput="syncExtractCustomInputs('wb')" />
+        <input type="password" id="wbCustomApiKey" style="flex:0 0 210px;font-size:12px;padding:5px 8px;" placeholder="临时 Key（本地模型可留空）" oninput="syncExtractCustomInputs('wb')" />
       </div>
 
       <div class="wb-chips">
@@ -727,7 +767,7 @@
           <div class="card" style="border-color:rgba(245,185,66,0.4);padding:10px;flex:0;">
             <div class="card-title" style="margin-bottom:6px;flex-wrap:wrap;">
               <span id="volOutlineEditorHeading">✨ AI 按圣经 + 全书轻总纲生成本卷逐章细纲</span>
-              <span style="font-size:11px;color:var(--muted);">使用「🧠 架构模型」，经 Diff 预览确认写入</span>
+              <span style="font-size:11px;color:var(--muted);">使用「🧠 总结提取/规划模型」，经 Diff 预览确认写入</span>
             </div>
             <div class="row">
               <input type="text" id="voAiIdea" placeholder="可输入本卷重点剧情/反转要求（留空则按圣经与全书轻总纲自动拆解本卷逐章细纲）..." />
@@ -980,14 +1020,37 @@ function getWorldbuildModelParams() {
   if (!wbModelCustomized) {
     return studioCfg;
   }
-  const wbBase = document.getElementById("wbCustomApiBase")?.value.trim() || "";
-  const wbKey = document.getElementById("wbCustomApiKey")?.value.trim() || "";
+  const wbBase = document.getElementById("extractCustomApiBase")?.value.trim()
+    || document.getElementById("wbCustomApiBase")?.value.trim()
+    || "";
+  const wbKey = document.getElementById("extractCustomApiKey")?.value.trim()
+    || document.getElementById("wbCustomApiKey")?.value.trim()
+    || "";
   return {
     provider: wbProviderVal || studioCfg.provider,
     api_base: wbBase || (wbProviderVal === studioCfg.provider ? studioCfg.api_base : ""),
     api_key: wbKey || (wbProviderVal === studioCfg.provider ? studioCfg.api_key : ""),
     model: wbModelVal || PROVIDER_DEFAULTS[wbProviderVal] || "deepseek-chat"
   };
+}
+
+function getExtractModelParams() {
+  return getWorldbuildModelParams();
+}
+
+function syncExtractCustomInputs(source = "studio") {
+  const sBase = document.getElementById("extractCustomApiBase");
+  const sKey = document.getElementById("extractCustomApiKey");
+  const wBase = document.getElementById("wbCustomApiBase");
+  const wKey = document.getElementById("wbCustomApiKey");
+  if (source === "studio") {
+    if (wBase && sBase) wBase.value = sBase.value;
+    if (wKey && sKey) wKey.value = sKey.value;
+  } else {
+    if (sBase && wBase) sBase.value = wBase.value;
+    if (sKey && wKey) sKey.value = wKey.value;
+  }
+  saveWorkspaceDraft();
 }
 
 function estimateTokens(text) {
@@ -1056,12 +1119,14 @@ async function fetchModelsForProvider(provider, silent = false) {
   let api_base = provider === curProv ? document.getElementById("customApiBase").value.trim() : "";
   let api_key = provider === curProv ? document.getElementById("customApiKey").value.trim() : "";
   if (provider === "custom") {
+    const exBase = document.getElementById("extractCustomApiBase")?.value.trim() || "";
+    const exKey = document.getElementById("extractCustomApiKey")?.value.trim() || "";
     const wbBase = document.getElementById("wbCustomApiBase")?.value.trim() || "";
     const wbKey = document.getElementById("wbCustomApiKey")?.value.trim() || "";
     const pBase = document.getElementById("polishCustomApiBase")?.value.trim() || "";
     const pKey = document.getElementById("polishCustomApiKey")?.value.trim() || "";
-    if (!api_base) api_base = wbBase || pBase;
-    if (!api_key) api_key = wbKey || pKey;
+    if (!api_base) api_base = exBase || wbBase || pBase;
+    if (!api_key) api_key = exKey || wbKey || pKey;
   }
 
   if (!silent) toast(`🔄 正在从 ${PROVIDER_LABELS[provider] || provider} 拉取在线模型列表...`);
@@ -1197,52 +1262,112 @@ function mountInlineModelPickers() {
   });
 }
 
-function onWbProviderChange() {
+function applyExtractProviderSelection(nextProvider) {
   wbModelCustomized = true;
-  wbProviderVal = document.getElementById("wbProviderSelect").value;
+  wbProviderVal = nextProvider;
   wbModelVal = lastModelByProvider[wbProviderVal] || PROVIDER_DEFAULTS[wbProviderVal] || "deepseek-chat";
+  if (wbProviderVal === "custom") {
+    const defBase = "http://127.0.0.1:11434/v1/chat/completions";
+    const sBase = document.getElementById("extractCustomApiBase");
+    const wBase = document.getElementById("wbCustomApiBase");
+    if (sBase && !sBase.value.trim()) sBase.value = (wBase && wBase.value.trim()) ? wBase.value.trim() : defBase;
+    if (wBase && !wBase.value.trim()) wBase.value = (sBase && sBase.value.trim()) ? sBase.value.trim() : defBase;
+  }
   renderWbModelControls();
   maybeAutoFetchModels(wbProviderVal);
   saveWorkspaceDraft();
 }
 
-function onWbModelSelectChange() {
+function applyExtractModelSelection(rawVal) {
   wbModelCustomized = true;
-  const sel = document.getElementById("wbModelSelect");
-  if (sel.value === CUSTOM_MODEL_SENTINEL) {
+  if (rawVal === CUSTOM_MODEL_SENTINEL) {
     const custom = promptCustomModel(wbProviderVal, wbModelVal);
     if (custom) wbModelVal = custom;
   } else {
-    wbModelVal = sel.value;
+    wbModelVal = rawVal;
   }
   lastModelByProvider[wbProviderVal] = wbModelVal;
   renderWbModelControls();
   saveWorkspaceDraft();
 }
 
+function onExtractProviderChange() {
+  applyExtractProviderSelection(document.getElementById("extractProviderSelect").value);
+}
+
+function onExtractModelSelectChange() {
+  applyExtractModelSelection(document.getElementById("extractModelSelect").value);
+}
+
+function resetExtractModelToWriting() {
+  wbModelCustomized = false;
+  renderWbModelControls();
+  saveWorkspaceDraft();
+  toast("🔗 总结提取/规划模型已恢复跟随正文写作模型");
+}
+
+function onWbProviderChange() {
+  applyExtractProviderSelection(document.getElementById("wbProviderSelect").value);
+}
+
+function onWbModelSelectChange() {
+  applyExtractModelSelection(document.getElementById("wbModelSelect").value);
+}
+
+function updateAutoLoopIdleModelSummary() {
+  if (typeof autoLoopRunning !== "undefined" && autoLoopRunning) return;
+  const prog = document.getElementById("autoLoopProgressText");
+  if (!prog) return;
+  const wCfg = getConfiguredModelParams();
+  const eCfg = getExtractModelParams();
+  const wLabel = `${PROVIDER_LABELS[wCfg.provider] || wCfg.provider}/${wCfg.model}`;
+  const eLabel = `${PROVIDER_LABELS[eCfg.provider] || eCfg.provider}/${eCfg.model}`;
+  prog.textContent = `当前分工 → ✍️写正文: ${wLabel} ｜ 🧠导演卡/同步记忆/抽检: ${eLabel}`;
+}
+
 function renderWbModelControls() {
-  const pSel = document.getElementById("wbProviderSelect");
-  const mSel = document.getElementById("wbModelSelect");
-  if (!pSel || !mSel) return;
+  const studioCfg = getConfiguredModelParams();
   if (!wbModelCustomized) {
-    const studioCfg = getConfiguredModelParams();
     wbProviderVal = studioCfg.provider;
     wbModelVal = studioCfg.model;
   }
   const provOpts = buildProviderOptionsHtml();
-  if (pSel.dataset.optsHtml !== provOpts) {
-    pSel.innerHTML = provOpts;
-    pSel.dataset.optsHtml = provOpts;
-  }
-  pSel.value = wbProviderVal;
   const modelOpts = buildModelOptionsHtml(wbProviderVal, wbModelVal);
-  if (mSel.dataset.optsHtml !== modelOpts) {
-    mSel.innerHTML = modelOpts;
-    mSel.dataset.optsHtml = modelOpts;
+
+  [
+    ["wbProviderSelect", "wbModelSelect", "wbCustomApiWrap"],
+    ["extractProviderSelect", "extractModelSelect", "extractCustomApiWrap"]
+  ].forEach(([pId, mId, wrapId]) => {
+    const pSel = document.getElementById(pId);
+    const mSel = document.getElementById(mId);
+    if (pSel && mSel) {
+      if (pSel.dataset.optsHtml !== provOpts) {
+        pSel.innerHTML = provOpts;
+        pSel.dataset.optsHtml = provOpts;
+      }
+      pSel.value = wbProviderVal;
+      if (mSel.dataset.optsHtml !== modelOpts) {
+        mSel.innerHTML = modelOpts;
+        mSel.dataset.optsHtml = modelOpts;
+      }
+      mSel.value = wbModelVal;
+    }
+    const wrap = document.getElementById(wrapId);
+    if (wrap) wrap.style.display = wbProviderVal === "custom" ? "flex" : "none";
+  });
+
+  const isDiff = wbModelCustomized && (wbProviderVal !== studioCfg.provider || wbModelVal !== studioCfg.model);
+  const modeTag = document.getElementById("extractModelModeTag");
+  const resetBtn = document.getElementById("btnResetExtractModel");
+  if (modeTag) {
+    modeTag.textContent = wbModelCustomized ? (isDiff ? "独立提取模型" : "手动锁定") : "跟随写作";
+    modeTag.style.background = isDiff ? "rgba(56,211,159,0.18)" : "";
+    modeTag.style.color = isDiff ? "var(--green)" : "";
   }
-  mSel.value = wbModelVal;
-  const wrap = document.getElementById("wbCustomApiWrap");
-  if (wrap) wrap.style.display = wbProviderVal === "custom" ? "flex" : "none";
+  if (resetBtn) {
+    resetBtn.style.display = wbModelCustomized ? "inline-block" : "none";
+  }
+  updateAutoLoopIdleModelSummary();
 }
 
 function renderAllModelSelectors() {
@@ -1544,7 +1669,7 @@ function saveWorkspaceDraft() {
       wbProviderVal,
       wbModelVal,
       wbModelCustomized,
-      wbCustomApiBase: document.getElementById("wbCustomApiBase")?.value || "",
+      wbCustomApiBase: document.getElementById("extractCustomApiBase")?.value || document.getElementById("wbCustomApiBase")?.value || "",
       lastModelByProvider,
       customModelsByProvider,
       sceneCard: document.getElementById("sceneCardInput").value,
@@ -2147,6 +2272,15 @@ function renderBookEditorContent() {
     if (bookDocPreviewMode) {
       document.getElementById("bookDocPreview").innerHTML = renderMarkdownHtml(ACTIVE_BOOK[activeBookDocTab] || "（暂无内容）");
     }
+    const hintEl = document.getElementById("bookDocHint");
+    if (hintEl && !ACTIVE_BOOK.archived) {
+      const tabGuides = {
+        bible: "📖 圣经职责（不变宪法）：只放世界观底层规则与角色恒定底色/外貌/声纹；会随剧情变化的年龄、伤势、位置请放入《02_记忆追踪表》以防吃书。",
+        outline: "🗺️ 轻总纲职责（宏观北极星）：保持轻薄！只写全书主线终局与各卷卷旨钩子；每卷具体逐章安排请在「📋 分卷细纲」按卷独立维护。",
+        tracker: "🧠 记忆表职责（动态接力棒）：128k 不读前文续写的核心存档！记录动态年龄/伤势/物品、未回收伏笔、已完成卷纲节点与「上章收尾定格 + 下章推进目标」。"
+      };
+      hintEl.textContent = tabGuides[activeBookDocTab] || "修改后点击保存，写作台会自动实时读取最新内容。";
+    }
   } else {
     const tree = document.getElementById("bookVolumeTree");
     const vols = Array.isArray(ACTIVE_BOOK.volumes) ? ACTIVE_BOOK.volumes : [];
@@ -2395,6 +2529,7 @@ async function aiGenerateSceneCard() {
   btn.disabled = true;
   btn.textContent = "⏳ AI规划中...";
   try {
+    const extCfg = getExtractModelParams();
     const res = await apiTracked("/api/projects/gen_scene_card", {
       book_id: ACTIVE_BOOK.id,
       volume: getActiveVolumeName(),
@@ -2404,9 +2539,9 @@ async function aiGenerateSceneCard() {
       mount_vol_outline: document.getElementById("chkMountVolOutline").checked,
       mount_tracker: document.getElementById("chkMountTracker").checked,
       mount_prev: document.getElementById("chkMountPrev").checked,
-      ...getConfiguredModelParams()
+      ...extCfg
     }, {
-      label: "🎬 AI 按卷纲生成场景导演卡",
+      label: `🎬 AI 按卷纲生成场景导演卡（${extCfg.model}）`,
       onProgress: (p) => {
         btn.textContent = `⏳ ${p.think_chars > 0 && !p.chars ? `思考${p.think_chars}字` : `已生成${p.chars || 0}字`} (${p.elapsedSec}s)`;
       }
@@ -2465,16 +2600,15 @@ async function proposeTrackerSync() {
   btn.disabled = true;
   btn.textContent = "⏳ 分析新章中...";
   try {
+    const extCfg = getExtractModelParams();
     const res = await apiTracked("/api/projects/propose_tracker_sync", {
       book_id: ACTIVE_BOOK.id,
+      volume: getActiveVolumeName(),
       chapter_title: chapterTitle,
       chapter_content: content,
-      provider: document.getElementById("providerSelect").value,
-      api_base: document.getElementById("customApiBase").value.trim(),
-      api_key: document.getElementById("customApiKey").value.trim(),
-      model: document.getElementById("modelInput").value.trim() || "deepseek-chat"
+      ...extCfg
     }, {
-      label: `🔄 AI 同步记忆追踪表（${chapterTitle}）`,
+      label: `🔄 AI 提取并同步记忆追踪表（${extCfg.model} · ${chapterTitle}）`,
       onProgress: (p) => {
         btn.textContent = `⏳ 同步 ${p.chars || 0}字 (${p.elapsedSec}s)`;
       }
@@ -3278,7 +3412,10 @@ async function startAutoLoop() {
   let completedChaps = 0;
   let haltedReason = "";
 
+  const wCfgBoot = getConfiguredModelParams();
+  const eCfgBoot = getExtractModelParams();
   appendAutoLoopLog(`🚀 启动自动连载循环：《${ACTIVE_BOOK.meta.title}》 / 卷「${activeVol}」 | 计划 ${totalChaps} 章 | ${checkEvery > 0 ? `每 ${checkEvery} 章抽检防吃书` : "不启用自动抽检"}`);
+  appendAutoLoopLog(`🔌 模型分工 → ✍️写正文: ${PROVIDER_LABELS[wCfgBoot.provider] || wCfgBoot.provider}/${wCfgBoot.model} ｜ 🧠导演卡/同步记忆/抽检: ${PROVIDER_LABELS[eCfgBoot.provider] || eCfgBoot.provider}/${eCfgBoot.model}`);
 
   try {
     for (let idx = 1; idx <= totalChaps; idx++) {
@@ -3292,7 +3429,7 @@ async function startAutoLoop() {
       updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${pendingPrefix}...`, `步骤 1/5：准备场景导演卡...`);
       updateAutoLoopOverallProgress(idx, totalChaps, 0.05);
 
-      // Step 1: Scene Director Card
+      // Step 1: Scene Director Card (routed to Extraction/Planning Model)
       setAutoLoopStepState(1, "active");
       const existingCard = document.getElementById("sceneCardInput").value.trim();
       if (idx === 1 && useCurrentFirst && existingCard.length >= 20) {
@@ -3301,10 +3438,11 @@ async function startAutoLoop() {
         mirrorAutoLoopToRightPanel(`🤖 自动循环 [${chTag}] ① 沿用已有导演卡，准备流式写章...`, `${existingCard.length} 字`);
         appendAutoLoopLog(`[${chTag}] 1/5 沿用当前已有场景导演卡 (${existingCard.length} 字)`);
       } else {
-        setAutoLoopStatus(chTag, `🎬 ${chTag}：AI 按当前卷细纲与最新记忆表生成导演卡...`);
-        updateAutoLoopBannerDetail(`步骤 1/5：🎬 AI 按当前卷细纲生成场景导演卡...`);
+        const step1Cfg = getExtractModelParams();
+        setAutoLoopStatus(chTag, `🎬 ${chTag}：AI(${step1Cfg.model})按当前卷细纲与最新记忆表生成导演卡...`);
+        updateAutoLoopBannerDetail(`步骤 1/5：🎬 提取/规划模型(${step1Cfg.model})生成场景导演卡...`);
         mirrorAutoLoopToRightPanel(`🤖 自动循环 [${chTag}] ① 正在生成场景导演卡（实时进度见顶部栏）...`, "0 字");
-        appendAutoLoopLog(`[${chTag}] 1/5 AI 生成场景导演卡...`);
+        appendAutoLoopLog(`[${chTag}] 1/5 AI(${step1Cfg.model}) 生成场景导演卡...`);
         const cardRes = await apiTracked("/api/projects/gen_scene_card", {
           book_id: ACTIVE_BOOK.id,
           volume: curVol,
@@ -3312,7 +3450,7 @@ async function startAutoLoop() {
           character_ids: checkedChars,
           mount_vol_outline: document.getElementById("chkMountVolOutline").checked,
           mount_prev: document.getElementById("chkMountPrev").checked,
-          ...getConfiguredModelParams()
+          ...step1Cfg
         }, {
           label: `🤖 自动连载 [${chTag}] ① AI 生成场景导演卡`,
           signal: autoLoopAbortCtrl.signal,
@@ -3403,17 +3541,19 @@ async function startAutoLoop() {
       appendAutoLoopLog(`[${chTag}] 3/5 已落盘 → ${saveRes.rel_path || (curVol + "/" + savedFileName)}`);
       if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
 
-      // Step 4: Auto AI Sync Memory Tracker (with anti-truncation safety guard)
+      // Step 4: Auto AI Sync Memory Tracker (routed to Extraction Model + current volume outline + anti-truncation safety guard)
       setAutoLoopStepState(4, "active");
-      updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${savedBaseName}`, `步骤 4/5：🔄 AI 正在同步记忆追踪表...`);
-      setAutoLoopStatus(chTag, `🔄 ${chTag}：AI 同步记忆与状态追踪表...`);
-      mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ④ AI 正在分析新章并同步记忆追踪表...`, "0 字");
-      appendAutoLoopLog(`[${chTag}] 4/5 AI 同步记忆追踪表...`);
+      const step4Cfg = getExtractModelParams();
+      updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${savedBaseName}`, `步骤 4/5：🔄 提取模型(${step4Cfg.model})正在同步记忆追踪表...`);
+      setAutoLoopStatus(chTag, `🔄 ${chTag}：AI(${step4Cfg.model})同步记忆与状态追踪表...`);
+      mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ④ 提取模型(${step4Cfg.model})正在分析新章并同步记忆追踪表...`, "0 字");
+      appendAutoLoopLog(`[${chTag}] 4/5 AI(${step4Cfg.model}) 同步记忆追踪表...`);
       const syncRes = await apiTracked("/api/projects/propose_tracker_sync", {
         book_id: ACTIVE_BOOK.id,
+        volume: curVol,
         chapter_title: savedBaseName,
         chapter_content: genRes.text,
-        ...getConfiguredModelParams()
+        ...step4Cfg
       }, {
         label: `🤖 自动连载 [${chTag}] ④ AI 同步记忆追踪表`,
         signal: autoLoopAbortCtrl.signal,
@@ -4491,7 +4631,7 @@ async function createBookFromWorldbuild() {
     await selectActiveBook(created.project.id, false);
     switchView("books");
     switchBookDocTab("bible");
-    toast(`🎉 已基于问答一键建书《${title.trim()}》！可切到「👤 本书角色卡」从圣经一键提取角色。`);
+    toast(`🎉 已基于问答一键建书《${title.trim()}》！可切到「📋 分卷细纲」生成首卷逐章细纲后开写。`);
   } catch (e) {
     toast("❌ 一键建书失败：" + e.message);
   } finally {
@@ -4747,7 +4887,11 @@ loadState().then(async () => {
       if (saved.wbProviderVal) wbProviderVal = saved.wbProviderVal;
       if (saved.wbModelVal) wbModelVal = saved.wbModelVal;
     }
-    if (saved.wbCustomApiBase) document.getElementById("wbCustomApiBase").value = saved.wbCustomApiBase;
+    if (saved.wbCustomApiBase) {
+      document.getElementById("wbCustomApiBase").value = saved.wbCustomApiBase;
+      const exBase = document.getElementById("extractCustomApiBase");
+      if (exBase) exBase.value = saved.wbCustomApiBase;
+    }
     if (saved.useSeparatePolishModel) {
       document.getElementById("chkSeparatePolishModel").checked = true;
       document.getElementById("separatePolishModelWrap").style.display = "flex";
@@ -4769,6 +4913,9 @@ loadState().then(async () => {
   }
   syncWorldbuildHeader();
   maybeAutoFetchModels(document.getElementById("providerSelect").value);
+  if (wbModelCustomized) {
+    maybeAutoFetchModels(wbProviderVal);
+  }
   if (document.getElementById("chkSeparatePolishModel").checked) {
     maybeAutoFetchModels(polishProviderVal);
   }
