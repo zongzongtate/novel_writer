@@ -143,6 +143,31 @@
   }
   .modal-body { flex: 1; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-height: 360px; }
 
+  /* Worldbuilding Q&A & Bible Check Layout */
+  .wb-chat-col { flex: 1; min-width: 420px; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-right: 1px solid var(--border); overflow: hidden; }
+  .wb-tools-col { width: 42%; min-width: 360px; background: var(--panel); padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .wb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .wb-chip {
+    background: var(--panel-2); border: 1px solid var(--border); color: #b8c8e6; padding: 4px 9px;
+    border-radius: 999px; font-size: 11.5px; cursor: pointer; transition: all .15s;
+  }
+  .wb-chip:hover { border-color: var(--accent); color: #fff; background: rgba(108,140,255,0.14); }
+  .chat-feed {
+    flex: 1; overflow-y: auto; background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
+    padding: 14px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .chat-msg { padding: 10px 13px; border-radius: 9px; line-height: 1.75; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; }
+  .chat-msg.user { align-self: flex-end; max-width: 86%; background: rgba(108,140,255,0.16); border: 1px solid rgba(108,140,255,0.42); color: #eef3fb; }
+  .chat-msg.assistant { align-self: flex-start; max-width: 94%; background: var(--panel-2); border: 1px solid var(--border); color: #e6edf7; }
+  .chat-role { font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 4px; display: flex; justify-content: space-between; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ctx-ok { color: var(--green); }
+  .ctx-warn { color: var(--amber); }
+  .ctx-danger { color: var(--red); font-weight: 700; }
+  .inline-model-picker { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .inline-model-picker select { width: 142px; padding: 3px 6px; font-size: 11.5px; }
+  .inline-model-picker input { width: 145px; padding: 3px 7px; font-size: 11.5px; }
+
   #toast {
     position: fixed; bottom: 20px; right: 20px; background: #202a3c; border: 1px solid var(--accent);
     color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13px; display: none; z-index: 1100;
@@ -161,11 +186,11 @@
     <select id="globalBookSelect" onchange="onGlobalBookSelectChange(this.value)"></select>
   </div>
   <nav>
-    <button data-view="studio" class="active" onclick="switchView('studio', this)">✍️ 写作与组合台</button>
-    <button data-view="books" onclick="switchView('books', this)">📚 书库 / 圣经 / 卷纲 / 追踪表</button>
-    <button data-view="styles" onclick="switchView('styles', this)">🎨 文风审核台 <span id="pendingCountBadge" class="badge badge-pending">0</span></button>
-    <button data-view="rules" onclick="switchView('rules', this)">🧱 铁律分块</button>
-    <button data-view="chars" onclick="switchView('chars', this)">👤 角色卡</button>
+    <button data-view="studio" class="active" onclick="switchView('studio', this)">✍️ 写作台</button>
+    <button data-view="worldbuild" onclick="switchView('worldbuild', this)">🧭 世界观问答 & 圣经检查</button>
+    <button data-view="books" onclick="switchView('books', this)">📚 书库 / 圣经 / 角色 / 章节</button>
+    <button data-view="styles" onclick="switchView('styles', this)">🎨 文风 <span id="pendingCountBadge" class="badge badge-pending">0</span></button>
+    <button data-view="rules" onclick="switchView('rules', this)">🧱 铁律</button>
     <button data-view="polishers" onclick="switchView('polishers', this)">✨ 润色器</button>
   </nav>
 </header>
@@ -177,14 +202,14 @@
       <!-- Book Context Mount Card -->
       <div class="card" style="border-color: rgba(108,140,255,0.4);">
         <div class="card-title">
-          <span>📚 本书长篇上下文自动挂载</span>
+          <span>📚 纯设定 + 记忆状态挂载（128k 优化）</span>
           <span id="mountedBookTag" class="tag">自由模式</span>
         </div>
         <div id="bookMountControls" class="check-list">
-          <label class="check-item"><input type="checkbox" id="chkMountBible" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">00_设定圣经.md</div><div class="check-desc">防吃书：自动注入世界观与角色关系</div></div></label>
+          <label class="check-item"><input type="checkbox" id="chkMountBible" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">00_设定圣经.md</div><div class="check-desc">防吃书：注入世界观规则、红线与角色关系</div></div></label>
           <label class="check-item"><input type="checkbox" id="chkMountOutline" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">01_全书总纲与分卷计划.md</div><div class="check-desc">锚定当前卷主线与节奏</div></div></label>
-          <label class="check-item"><input type="checkbox" id="chkMountTracker" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">02_记忆与状态追踪表.md</div><div class="check-desc">锁定时间线、人物当前状态与伏笔</div></div></label>
-          <label class="check-item"><input type="checkbox" id="chkMountPrev" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">上一章结尾衔接（1500字）</div><div class="check-desc" id="prevChapLabel">暂无上一章</div></div></label>
+          <label class="check-item"><input type="checkbox" id="chkMountTracker" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">02_记忆与状态追踪表.md</div><div class="check-desc">核心续写引擎：锁定时间线、人物状态、伏笔与上章定格</div></div></label>
+          <label class="check-item"><input type="checkbox" id="chkMountPrev" onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">可选：附带上一章结尾（默认关闭）</div><div class="check-desc" id="prevChapLabel">默认不读前文正文，仅按设定与记忆状态续写</div></div></label>
         </div>
       </div>
 
@@ -218,8 +243,8 @@
 
       <div class="card">
         <div class="card-title">
-          <span>👤 挂载角色卡</span>
-          <button id="btnBindBookChars" class="btn btn-sm" style="display:none;" title="将当前勾选的角色卡与预设绑定到本书 book.json，切换作品自动隔离防串书" onclick="bindCharsToActiveBook()">📌 绑定到本书</button>
+          <span>👤 本书专属角色卡</span>
+          <button id="btnManageBookChars" class="btn btn-sm" style="display:none;" title="在书库中编辑、AI生成或从圣经提取本书角色卡" onclick="openBookCharsManager()">⚙️ 管理/AI生成</button>
         </div>
         <div id="studioCharsList" class="check-list"></div>
       </div>
@@ -289,6 +314,7 @@
         <button id="tabDraft" onclick="switchOutTab('draft')">📝 初稿原文</button>
         <div style="flex:1"></div>
         <span id="outCount" style="font-size:12px;color:var(--muted);">0 字</span>
+        <button class="btn btn-sm btn-warn" title="对照《设定圣经》与《记忆追踪表》检查当前正文是否吃书" onclick="jumpAndCheckStudioChapter()">🛡️ 圣经检查</button>
         <button class="btn btn-sm" onclick="copyOutput()">复制</button>
       </div>
       <div id="streamStatus" class="status-bar">
@@ -299,7 +325,7 @@
         <span><span class="diff-del">红色删除线</span> = 砍掉的AI套话/多余对话</span>
         <span><span class="diff-ins">绿色高亮</span> = 润色重写/新增细节</span>
       </div>
-      <textarea id="outputEditor" class="output-editor" oninput="onOutputEditorInput()" placeholder="选定上方「当前作品」后，系统会自动挂载《设定圣经》《卷纲》《记忆追踪表》与《上一章结尾》。生成后的初稿与定稿均可在此直接手动修字，随后一键落盘入卷并由 AI 自动同步状态追踪表。"></textarea>
+      <textarea id="outputEditor" class="output-editor" oninput="onOutputEditorInput()" placeholder="选定上方「当前作品」后，系统默认纯按《设定圣经》《卷纲》《记忆追踪表》续写（不读取前面章节正文，适配 128k 上下文）。生成后可直接在此修字、点「🛡️ 圣经检查」防吃书，再一键落盘入卷并同步记忆追踪表。"></textarea>
       <div id="outputDisplay" class="output-box" style="display:none;"></div>
 
       <!-- Chapter Save & Auto State Sync Bar -->
@@ -319,6 +345,104 @@
     </div>
   </section>
 
+  <!-- VIEW 1.5: WORLDBUILDING Q&A & BIBLE CHECK -->
+  <section id="view-worldbuild" class="view">
+    <div class="wb-chat-col">
+      <div class="row" style="flex:0;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;align-items:center;gap:8px;flex:0 1 auto;flex-wrap:wrap;">
+          <h3 style="margin:0;font-size:15px;">🧭 世界观问答构思工坊</h3>
+          <span id="wbBookBadge" class="tag">自由构思模式</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex:0;flex-wrap:wrap;">
+          <span class="inline-model-picker" data-model-picker="1"></span>
+          <select id="wbFocusSelect" style="width:162px;padding:4px 7px;font-size:11.5px;">
+            <option value="worldbuild">🧭 全流程世界观访谈</option>
+            <option value="bible">📖 深化《00_设定圣经》</option>
+            <option value="outline">🗺️ 规划《01_全书总纲》</option>
+            <option value="tracker">🧠 梳理《02_记忆追踪表》</option>
+          </select>
+          <button class="btn btn-sm btn-danger" onclick="clearWorldbuildChat()">🗑️ 清空</button>
+        </div>
+      </div>
+
+      <div class="wb-chips">
+        <button class="wb-chip" onclick="useWorldbuildStarter('从零开始通过问答帮我构建一个新世界观和《设定圣经》，请先问我最核心的3个问题。')">🌱 从零开启世界观访谈</button>
+        <button class="wb-chip" onclick="useWorldbuildStarter('基于当前已有设定，帮我深挖世界观的底层规则、力量/金手指代价与潜在漏洞，给我出几道选择题。')">⚙️ 深挖规则与代价体系</button>
+        <button class="wb-chip" onclick="useWorldbuildStarter('帮我通过问答梳理核心主角之间的人物关系、隐藏秘密、反差人设以及绝不能踩的红线。')">👥 打磨人设与关系红线</button>
+        <button class="wb-chip" onclick="useWorldbuildStarter('根据当前圣经，通过问答帮我拆解全书主线终局、各卷舞台与核心高潮节点，准备沉淀成《01_全书总纲》。')">🗺️ 问答规划全书分卷总纲</button>
+      </div>
+
+      <div id="wbChatMessages" class="chat-feed"></div>
+
+      <div id="wbStatusBar" class="status-bar">
+        <span id="wbStatusText">准备就绪</span>
+        <span id="wbLiveChars"></span>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;flex:0;">
+        <textarea id="wbInput" rows="3" onkeydown="onWbInputKeydown(event)" placeholder="输入你的世界观想法，或直接回答模型给出的选择题（如：1选A，2改成规则每天午夜刷新，3主角有……）  Ctrl+Enter 发送"></textarea>
+        <div class="row" style="flex:0;">
+          <span style="font-size:11.5px;color:var(--muted);">使用写作台当前已配置的平台/模型，对话按当前作品自动保存。</span>
+          <button id="wbStopBtn" class="btn btn-danger" style="display:none;flex:0 0 92px;" onclick="stopWorldbuildChat()">⏹️ 停止</button>
+          <button id="wbSendBtn" class="btn btn-primary" style="flex:0 0 132px;" onclick="sendWorldbuildChat()">🚀 发送问答</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="wb-tools-col">
+      <!-- Card 1: Synthesize Q&A into Book Trio -->
+      <div class="card" style="border-color: rgba(108,140,255,0.4);">
+        <div class="card-title">
+          <span>📥 从问答一键沉淀文档（Diff 审核写入）</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;line-height:1.5;">
+          聊完一轮即可将对话沉淀进当前作品的三件套（经红绿 Diff 预览与手动微调后写入），或直接基于本对话一键建新书。
+        </div>
+        <div class="grid-2">
+          <button id="btnSynBible" class="btn btn-primary" onclick="synthesizeWorldbuild('bible')">📜 生成/更新《设定圣经》</button>
+          <button id="btnSynOutline" class="btn" onclick="synthesizeWorldbuild('outline')">🗺️ 生成/更新《全书总纲》</button>
+          <button id="btnSynTracker" class="btn" onclick="synthesizeWorldbuild('tracker')">🧠 生成/更新《记忆追踪表》</button>
+          <button id="btnSynNewBook" class="btn btn-success" onclick="createBookFromWorldbuild()">📚 基于对话一键建新书</button>
+        </div>
+      </div>
+
+      <!-- Card 2: Bible Check Center -->
+      <div class="card" style="flex:1;display:flex;flex-direction:column;gap:8px;min-height:380px;">
+        <div class="card-title" style="margin-bottom:0;">
+          <span>🛡️ AI 圣经检查中心（逻辑自检 & 防吃书）</span>
+          <div style="display:flex;gap:4px;">
+            <button id="bcStopBtn" class="btn btn-sm btn-danger" style="display:none;" onclick="stopBibleCheck()">⏹️ 停止</button>
+            <button class="btn btn-sm" onclick="copyBibleReport()">复制报告</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <button id="btnCheckSelf" class="btn btn-warn" onclick="runBibleCheck('bible_self')">🔍 全书圣经三表自检</button>
+          <button id="btnCheckStudio" class="btn" onclick="runBibleCheck('chapter_studio')">📑 查写作台正文防吃书</button>
+        </div>
+        <div class="row" style="flex:0;">
+          <select id="wbChapterCheckSelect" style="flex:1;font-size:12px;"><option value="">-- 选择已存章节抽检防吃书 --</option></select>
+          <button id="btnCheckSaved" class="btn btn-sm" style="flex:0 0 108px;padding:7px 8px;" onclick="runBibleCheck('chapter_saved')">🔎 查该章吃书</button>
+        </div>
+
+        <div id="bcStatusBar" class="status-bar">
+          <span id="bcStatusText">等待检查</span>
+          <span id="bcLiveChars"></span>
+        </div>
+
+        <div id="bibleCheckOutput" class="output-box" style="flex:1;font-size:13px;line-height:1.75;min-height:200px;">选择上方按钮执行检查：
+•「🔍 全书圣经三表自检」：交叉体检《00_设定圣经》《01_全书总纲》《02_记忆追踪表》，揪出规则漏洞、三表打架与纯状态续写盲区。
+•「📑 查写作台正文防吃书」/「🔎 查该章吃书」：严格对照圣经与记忆状态表，揪出吃书、时间线/伤势穿帮与人设 OOC。</div>
+
+        <div id="bcFixBar" style="display:none;gap:6px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border);">
+          <span style="font-size:11px;color:var(--muted);width:100%;">✨ 根据上方检查报告，一键生成修订提案（经 Diff 预览后写入）：</span>
+          <button class="btn btn-sm btn-success" onclick="proposeBibleFix('bible')">🛠️ AI修订《设定圣经》</button>
+          <button class="btn btn-sm" onclick="proposeBibleFix('outline')">🛠️ AI修订《全书总纲》</button>
+          <button class="btn btn-sm" onclick="proposeBibleFix('tracker')">🛠️ AI修订《记忆追踪表》</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- VIEW 2: BOOKS & FULL PIPELINE -->
   <section id="view-books" class="view">
     <div class="mgr-list">
@@ -329,11 +453,13 @@
       <div id="archivedBooksList" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
     <div class="mgr-editor">
-      <div class="row" style="justify-content:space-between;flex:0;">
+      <div class="row" style="justify-content:space-between;flex:0;flex-wrap:wrap;">
         <h3 style="margin:0;" id="bookEditorHeading">请选择或新建一本作品</h3>
-        <div class="row" style="flex:0;gap:8px;">
-          <button id="btnGoWriteBook" class="btn btn-primary" onclick="goWriteCurrentBook()">✍️ 去写作台开写下一章</button>
-          <button id="btnArchiveBook" class="btn btn-danger" onclick="archiveCurrentBook()">📦 完结并归档此书</button>
+        <div class="row" style="flex:0;gap:6px;">
+          <button id="btnBookWorldbuild" class="btn" onclick="openWorldbuildForCurrentBook()">🧭 问答完善设定</button>
+          <button id="btnBookBibleCheck" class="btn btn-warn" onclick="runBibleSelfCheckFromBooks()">🛡️ AI圣经自检</button>
+          <button id="btnGoWriteBook" class="btn btn-primary" onclick="goWriteCurrentBook()">✍️ 去写作台</button>
+          <button id="btnArchiveBook" class="btn btn-danger" onclick="archiveCurrentBook()">📦 完结归档</button>
           <button id="btnUnarchiveBook" class="btn btn-success" style="display:none;" onclick="unarchiveCurrentBook()">↩️ 恢复至连载中</button>
         </div>
       </div>
@@ -341,6 +467,7 @@
         <button id="btBible" class="active" onclick="switchBookDocTab('bible')">📖 00_设定圣经.md</button>
         <button id="btOutline" onclick="switchBookDocTab('outline')">🗺️ 01_全书总纲与卷纲.md</button>
         <button id="btTracker" onclick="switchBookDocTab('tracker')">🧠 02_记忆与状态追踪表.md</button>
+        <button id="btChars" onclick="switchBookDocTab('chars')">👤 本书角色卡</button>
         <button id="btChapters" onclick="switchBookDocTab('chapters')">📑 分卷与正文章节库</button>
       </div>
 
@@ -349,6 +476,41 @@
         <div class="row" style="flex:0;">
           <span id="bookDocHint" style="font-size:12px;color:var(--muted);">修改后点击保存，写作台会自动实时读取最新内容。</span>
           <button id="btnSaveBookDoc" class="btn btn-primary" style="flex:0 0 180px;" onclick="saveActiveBookDoc()">💾 保存当前文档</button>
+        </div>
+      </div>
+
+      <div id="bookCharsWrap" style="flex:1;display:none;gap:14px;overflow:hidden;">
+        <div style="width:270px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;">
+          <button id="btnNewBookChar" class="btn btn-primary btn-sm" onclick="newBookCharForm()">+ 手动新建本书角色</button>
+          <button id="btnExtractBookChars" class="btn btn-warn btn-sm" onclick="extractBookCharsFromBible()">🪄 从《设定圣经》一键提取角色</button>
+          <div class="section-label">👤 本书角色列表（仅归属当前作品）</div>
+          <div id="bookCharsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:10px;overflow-y:auto;">
+          <div class="card" style="border-color:rgba(245,185,66,0.4);padding:10px;">
+            <div class="card-title" style="margin-bottom:6px;flex-wrap:wrap;">
+              <span>✨ AI 结合本书圣经填写/深化角色卡</span>
+              <span class="inline-model-picker" data-model-picker="1"></span>
+            </div>
+            <div class="row">
+              <input type="text" id="bchAiIdea" placeholder="输入一句话设想（如：表面温柔实则冷血的医院副院长，掌握副本幕后钥匙）..." />
+              <button id="btnAiFillBookChar" class="btn btn-warn" style="flex:0 0 132px;" onclick="aiFillBookChar()">✨ AI 填写角色卡</button>
+            </div>
+          </div>
+          <div class="row" style="flex:0;justify-content:space-between;">
+            <h4 style="margin:0;" id="bookCharEditorTitle">本书角色卡编辑器</h4>
+            <button id="btnDeleteBookChar" class="btn btn-sm btn-danger" onclick="deleteBookChar()">🗑️ 删除此角色</button>
+          </div>
+          <div class="row" style="flex:0;">
+            <div><label>角色 ID</label><input type="text" id="bchId" /></div>
+            <div><label>角色名称</label><input type="text" id="bchName" /></div>
+            <div><label>定位</label><input type="text" id="bchRole" /></div>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;">
+            <label>人设、外貌、声纹与性格锚点（写入当前作品专属角色卡）</label>
+            <textarea id="bchContent" style="flex:1;min-height:220px;"></textarea>
+          </div>
+          <div><button id="btnSaveBookChar" class="btn btn-primary" onclick="saveBookChar()">💾 保存角色卡到本书</button></div>
         </div>
       </div>
 
@@ -362,6 +524,7 @@
             <span id="chapReaderTitle" style="font-weight:700;font-size:13px;">点击左侧章节查看或编辑正文</span>
             <div style="display:flex;gap:6px;flex:0;">
               <button id="btnSaveEditedChap" class="btn btn-sm btn-success" style="display:none;" onclick="saveEditedChapterInLibrary()">💾 保存修改</button>
+              <button class="btn btn-sm btn-warn" onclick="runBibleCheckOnReadChapter()">🛡️ 查本章吃书</button>
               <button class="btn btn-sm" onclick="sendChapterToRepolish()">🔁 带入写作台润色</button>
               <button id="btnDeleteChap" class="btn btn-sm btn-danger" style="display:none;" onclick="deleteCurrentReadChapter()">🗑️ 删除此章</button>
             </div>
@@ -382,6 +545,16 @@
       <div id="approvedStylesList" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
     <div class="mgr-editor" style="max-width:920px;">
+      <div class="card" style="border-color:rgba(245,185,66,0.42);padding:10px 12px;flex:0;">
+        <div class="card-title" style="margin-bottom:6px;flex-wrap:wrap;">
+          <span>✨ AI 一键填写文风</span>
+          <span class="inline-model-picker" data-model-picker="1"></span>
+        </div>
+        <div class="row">
+          <input type="text" id="stAiIdea" placeholder="描述想要的文风或贴一段参考句（如：港风霓虹潮湿宿命感 / 冷硬侦探短句 / 压抑中式民俗怪谈）..." />
+          <button id="btnAiFillStyle" class="btn btn-warn" style="flex:0 0 132px;" onclick="aiFillStyle()">✨ AI 填写文风</button>
+        </div>
+      </div>
       <div class="row" style="justify-content:space-between;flex:0;">
         <h3 style="margin:0;" id="styleEditorHeading">选择左侧文风进行审核或编辑</h3>
         <div class="row" style="flex:0;gap:8px;">
@@ -411,6 +584,16 @@
       <div id="rulesMgrList" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
     <div class="mgr-editor" style="max-width:920px;">
+      <div class="card" style="border-color:rgba(245,185,66,0.42);padding:10px 12px;flex:0;">
+        <div class="card-title" style="margin-bottom:6px;flex-wrap:wrap;">
+          <span>✨ AI 创造铁律分块</span>
+          <span class="inline-model-picker" data-model-picker="1"></span>
+        </div>
+        <div class="row">
+          <input type="text" id="rlAiIdea" placeholder="输入想治的写作毛病或约束规则（如：禁止打斗戏写流水账必须拆招见血 / 悬疑场景用留白替代直白解释）..." />
+          <button id="btnAiCreateRule" class="btn btn-warn" style="flex:0 0 132px;" onclick="aiCreateRule()">✨ AI 创造铁律</button>
+        </div>
+      </div>
       <div class="row" style="justify-content:space-between;flex:0;">
         <h3 style="margin:0;">铁律分块编辑器</h3>
         <button class="btn btn-danger" onclick="deleteCurrentRule()">删除此分块</button>
@@ -427,28 +610,6 @@
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;"><input type="checkbox" id="rlDefault" style="width:auto;" /> 默认勾选启用</label>
         <button class="btn btn-primary" style="flex:0 0 160px;" onclick="saveCurrentRule()">💾 保存铁律分块</button>
       </div>
-    </div>
-  </section>
-
-  <!-- VIEW 5: CHARACTERS -->
-  <section id="view-chars" class="view">
-    <div class="mgr-list">
-      <button class="btn btn-primary" onclick="newCharForm()">+ 新建角色卡</button>
-      <div class="section-label">👤 角色卡库</div>
-      <div id="charsMgrList" style="display:flex;flex-direction:column;gap:8px;"></div>
-    </div>
-    <div class="mgr-editor" style="max-width:920px;">
-      <div class="row" style="justify-content:space-between;flex:0;">
-        <h3 style="margin:0;">角色卡编辑器</h3>
-        <button class="btn btn-danger" onclick="deleteCurrentChar()">删除此角色卡</button>
-      </div>
-      <div class="row" style="flex:0;">
-        <div><label>角色 ID</label><input type="text" id="chId" /></div>
-        <div><label>角色名称</label><input type="text" id="chName" /></div>
-        <div><label>定位</label><input type="text" id="chRole" /></div>
-      </div>
-      <div><label>人设、外貌、声纹与性格锚点</label><textarea id="chContent" rows="10"></textarea></div>
-      <div><button class="btn btn-primary" onclick="saveCurrentChar()">💾 保存角色卡</button></div>
     </div>
   </section>
 
@@ -476,15 +637,15 @@
   </section>
 </main>
 
-<!-- TRACKER SYNC DIFF MODAL -->
+<!-- UNIFIED DOC DIFF MODAL (Bible / Outline / Tracker Sync & AI Fix Review) -->
 <div id="trackerModal" class="modal-mask">
   <div class="modal">
     <div class="row" style="justify-content:space-between;flex:0;">
-      <h3 style="margin:0;" id="trackerModalHeading">🧠 AI 自动同步《02_记忆与状态追踪表.md》审核</h3>
+      <h3 style="margin:0;" id="trackerModalHeading">🧠 AI 文档变更审核</h3>
       <button class="btn btn-sm" onclick="closeTrackerModal()">关闭</button>
     </div>
     <div class="diff-legend">
-      <span>左栏：变更对比 Diff（<span class="diff-del">旧状态</span> → <span class="diff-ins">新状态</span>）</span>
+      <span>左栏：变更对比 Diff（<span class="diff-del">旧内容</span> → <span class="diff-ins">新内容</span>）</span>
       <span>右栏：可直接微调的最终 Markdown</span>
     </div>
     <div class="modal-body">
@@ -493,7 +654,7 @@
     </div>
     <div class="row" style="justify-content:flex-end;flex:0;">
       <button class="btn" style="flex:0 0 100px;" onclick="closeTrackerModal()">取消</button>
-      <button class="btn btn-success" style="flex:0 0 220px;" onclick="confirmWriteTracker()">✅ 确认写入记忆与状态追踪表</button>
+      <button id="btnConfirmDocDiff" class="btn btn-success" style="flex:0 0 240px;" onclick="confirmWriteTracker()">✅ 确认写入文档</button>
     </div>
   </div>
 </div>
@@ -539,6 +700,84 @@ let editingOrigIds = { style: "", rule: "", char: "", polisher: "" };
 let currentReadChapMeta = { volume: "", filename: "" };
 let streamAbortCtrl = null;
 let charsInitialized = false;
+let wbMessages = [];
+let wbAbortCtrl = null;
+let bcAbortCtrl = null;
+let lastBibleAuditReport = "";
+let pendingDiffDocType = "tracker";
+const WB_FREE_STORAGE_KEY = "novel_writer_v2_wb_free_chat";
+const DOC_TYPE_LABELS = {
+  bible: "00_设定圣经.md",
+  outline: "01_全书总纲与分卷计划.md",
+  tracker: "02_记忆与状态追踪表.md"
+};
+
+function getConfiguredModelParams() {
+  return {
+    provider: document.getElementById("providerSelect").value,
+    api_base: document.getElementById("customApiBase").value.trim(),
+    api_key: document.getElementById("customApiKey").value.trim(),
+    model: document.getElementById("modelInput").value.trim() || "deepseek-chat"
+  };
+}
+
+function estimateTokens(text) {
+  if (!text) return 0;
+  let cjk = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) > 0x2E7F) cjk++;
+  }
+  return Math.ceil(cjk * 0.92 + (text.length - cjk) * 0.35);
+}
+
+function mountInlineModelPickers() {
+  const ready = STATE.providers_ready || {};
+  const customKey = document.getElementById("customApiKey")?.value.trim();
+  const provOpts = Object.keys(PROVIDER_LABELS).map(k => {
+    const isOk = k === "custom" || !!customKey || !!ready[k];
+    const mark = isOk ? "● " : "○ ";
+    return `<option value="${k}">${mark}${PROVIDER_LABELS[k]}</option>`;
+  }).join("");
+
+  document.querySelectorAll("[data-model-picker='1']").forEach(el => {
+    let sel = el.querySelector(".sync-provider-sel");
+    let inp = el.querySelector(".sync-model-inp");
+    if (!sel || !inp) {
+      el.innerHTML = `<select class="sync-provider-sel" title="自由切换已配置平台（● 表示已配 Key / 本地就绪）"></select><input type="text" class="sync-model-inp" placeholder="模型名" title="自定义当前调用模型名" />`;
+      sel = el.querySelector(".sync-provider-sel");
+      inp = el.querySelector(".sync-model-inp");
+      sel.onchange = () => {
+        document.getElementById("providerSelect").value = sel.value;
+        onProviderChange();
+      };
+      inp.oninput = () => {
+        document.getElementById("modelInput").value = inp.value;
+        saveWorkspaceDraft();
+      };
+    }
+    if (sel.dataset.optsHtml !== provOpts) {
+      sel.innerHTML = provOpts;
+      sel.dataset.optsHtml = provOpts;
+    }
+  });
+}
+
+function syncWorldbuildHeader() {
+  mountInlineModelPickers();
+  const cfg = getConfiguredModelParams();
+  document.querySelectorAll(".sync-provider-sel").forEach(sel => {
+    if (sel.value !== cfg.provider) sel.value = cfg.provider;
+  });
+  document.querySelectorAll(".sync-model-inp").forEach(inp => {
+    if (document.activeElement !== inp && inp.value !== cfg.model) inp.value = cfg.model;
+  });
+  const bb = document.getElementById("wbBookBadge");
+  if (bb) {
+    bb.textContent = ACTIVE_BOOK
+      ? `${ACTIVE_BOOK.archived ? "📦 [归档只读]" : "📖 当前绑定"}：${ACTIVE_BOOK.meta.title}`
+      : "✨ 自由构思模式（可随时一键建书）";
+  }
+}
 
 function toast(msg) {
   const el = document.getElementById("toast");
@@ -611,6 +850,7 @@ function saveWorkspaceDraft() {
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(snap));
   } catch {}
+  syncWorldbuildHeader();
 }
 
 function loadWorkspaceDraft() {
@@ -630,6 +870,7 @@ function updateKeyBadge() {
   if (p === "custom") {
     kb.textContent = `${label}接口已就绪`;
     kb.className = "badge badge-ok";
+    syncWorldbuildHeader();
     return;
   }
   const ready = !!customKey || !!(STATE.providers_ready && STATE.providers_ready[p]);
@@ -640,6 +881,7 @@ function updateKeyBadge() {
     kb.textContent = `${label} 未检测到 Key`;
     kb.className = "badge badge-warn";
   }
+  syncWorldbuildHeader();
 }
 
 function onProviderChange() {
@@ -698,7 +940,6 @@ async function loadState(preservePresetId) {
   renderStudioSelectors(preservePresetId);
   renderStylesManager();
   renderRulesManager();
-  renderCharsManager();
   renderPolishersManager();
   renderPromptPreview();
 }
@@ -793,13 +1034,17 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
     gs.value = "";
     ACTIVE_BOOK = null;
     document.getElementById("mountedBookTag").textContent = "自由模式";
-    document.getElementById("prevChapLabel").textContent = "未绑定书籍";
+    document.getElementById("prevChapLabel").textContent = "默认不读前文正文，仅按设定与记忆状态续写";
     document.getElementById("saveVolSelect").innerHTML = `<option value="">先选择作品</option>`;
     document.getElementById("bookEditorHeading").textContent = "请选择或新建一本作品";
-    document.getElementById("btnBindBookChars").style.display = "none";
+    document.getElementById("btnManageBookChars").style.display = "none";
     document.getElementById("btnArchiveBook").style.display = "inline-block";
     document.getElementById("btnUnarchiveBook").style.display = "none";
     renderGlobalBooks();
+    renderStudioBookChars(false);
+    renderBookCharsManager();
+    renderWorldbuildChapterSelect();
+    await loadWorldbuildHistory();
     renderPromptPreview();
     saveWorkspaceDraft();
     return;
@@ -807,13 +1052,16 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
 
   const res = await api(`/api/projects/detail?id=${encodeURIComponent(bookId)}&archived=${isArchived ? "1" : "0"}`);
   ACTIVE_BOOK = res.project;
+  if (!Array.isArray(ACTIVE_BOOK.characters)) ACTIVE_BOOK.characters = [];
   const arch = !!ACTIVE_BOOK.archived;
   gs.value = bookSelectKey(ACTIVE_BOOK.id, arch);
 
   document.getElementById("mountedBookTag").textContent = (arch ? "[归档] " : "") + ACTIVE_BOOK.meta.title;
-  document.getElementById("prevChapLabel").textContent = ACTIVE_BOOK.last_chapter_name ? ("上一章：" + ACTIVE_BOOK.last_chapter_name) : "尚无已写章节";
-  document.getElementById("bookEditorHeading").textContent = `${arch ? "📦 [已归档只读]" : "📖"} ${ACTIVE_BOOK.meta.title}（共 ${ACTIVE_BOOK.chapter_count} 章）`;
-  document.getElementById("btnBindBookChars").style.display = arch ? "none" : "inline-block";
+  document.getElementById("prevChapLabel").textContent = ACTIVE_BOOK.last_chapter_name
+    ? `默认关闭（已有上一章：${ACTIVE_BOOK.last_chapter_name}，如需再勾选）`
+    : "默认关闭（纯按设定圣经+总纲+记忆状态续写，适配 128k 上下文）";
+  document.getElementById("bookEditorHeading").textContent = `${arch ? "📦 [已归档只读]" : "📖"} ${ACTIVE_BOOK.meta.title}（共 ${ACTIVE_BOOK.chapter_count} 章 · ${ACTIVE_BOOK.characters.length} 角色）`;
+  document.getElementById("btnManageBookChars").style.display = "inline-block";
 
   // Toggle read-only controls for archived books
   document.getElementById("btnArchiveBook").style.display = arch ? "none" : "inline-block";
@@ -827,6 +1075,16 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
     : "修改后点击保存，写作台会自动实时读取最新内容。";
   document.getElementById("saveChapBtn").disabled = arch;
   document.getElementById("syncTrackerBtn").disabled = arch;
+
+  // Toggle read-only controls for book characters
+  ["btnNewBookChar", "btnExtractBookChars", "btnAiFillBookChar", "btnSaveBookChar", "btnDeleteBookChar"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = arch;
+  });
+  ["bchId", "bchName", "bchRole", "bchContent", "bchAiIdea"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.readOnly = arch;
+  });
 
   // Populate volume selector and chapter filename
   const vs = document.getElementById("saveVolSelect");
@@ -847,38 +1105,48 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
     document.getElementById("btnDeleteChap").style.display = "none";
   }
 
-  // Apply book's linked preset & per-book bound characters (preventing cross-book character leaks)
+  // Apply book's linked preset (pure craft preset: style + rules + polisher; characters strictly come from ACTIVE_BOOK.characters!)
   if (!preserveChapterInputs) {
     if (ACTIVE_BOOK.meta.preset_id && STATE.presets.some(p => p.id === ACTIVE_BOOK.meta.preset_id)) {
       document.getElementById("presetSelect").value = ACTIVE_BOOK.meta.preset_id;
       applyPreset(ACTIVE_BOOK.meta.preset_id, false);
     }
-    if (Array.isArray(ACTIVE_BOOK.meta.character_ids)) {
-      const boundSet = new Set(ACTIVE_BOOK.meta.character_ids);
-      document.querySelectorAll(".char-chk").forEach(el => { el.checked = boundSet.has(el.value); });
-    }
+  }
+
+  renderStudioBookChars(preserveChapterInputs);
+  if (!preserveChapterInputs) {
+    if (ACTIVE_BOOK.characters.length) selectBookChar(ACTIVE_BOOK.characters[0].id);
+    else newBookCharForm();
+  } else {
+    renderBookCharsManager();
   }
 
   renderGlobalBooks();
   renderBookEditorContent();
+  renderWorldbuildChapterSelect();
+  if (!preserveChapterInputs) {
+    await loadWorldbuildHistory();
+  }
   renderPromptPreview();
   saveWorkspaceDraft();
 }
 
 function switchBookDocTab(tab) {
   activeBookDocTab = tab;
-  ["bible", "outline", "tracker", "chapters"].forEach(k => {
+  ["bible", "outline", "tracker", "chars", "chapters"].forEach(k => {
     document.getElementById("bt" + k[0].toUpperCase() + k.slice(1)).classList.toggle("active", k === tab);
   });
-  const isChap = tab === "chapters";
-  document.getElementById("bookDocEditorWrap").style.display = isChap ? "none" : "flex";
-  document.getElementById("bookChaptersWrap").style.display = isChap ? "flex" : "none";
+  document.getElementById("bookDocEditorWrap").style.display = (tab === "bible" || tab === "outline" || tab === "tracker") ? "flex" : "none";
+  document.getElementById("bookCharsWrap").style.display = tab === "chars" ? "flex" : "none";
+  document.getElementById("bookChaptersWrap").style.display = tab === "chapters" ? "flex" : "none";
   renderBookEditorContent();
 }
 
 function renderBookEditorContent() {
   if (!ACTIVE_BOOK) return;
-  if (activeBookDocTab !== "chapters") {
+  if (activeBookDocTab === "chars") {
+    renderBookCharsManager();
+  } else if (activeBookDocTab !== "chapters") {
     document.getElementById("bookDocTextarea").value = ACTIVE_BOOK[activeBookDocTab] || "";
   } else {
     const tree = document.getElementById("bookVolumeTree");
@@ -976,29 +1244,162 @@ async function createNewBook() {
   const title = prompt("输入新书书名（例如：深渊列车·无限流）：");
   if (!title || !title.trim()) return;
   const genre = prompt("输入题材与基调（例如：无限流规则怪谈 / 冰河末世）：", "非现实向高张力") || "";
-  const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
-  const useCurrentChars = checkedChars.length
-    ? confirm(`是否将当前写作台已勾选的角色卡（${checkedChars.length} 张）绑定为新书初始角色？\n点「取消」将使用空白通用主角模板（防串书）。`)
-    : false;
-  const character_ids = useCurrentChars ? checkedChars : [];
   const preset_id = document.getElementById("presetSelect").value || "";
-  const res = await api("/api/projects/create", { title: title.trim(), genre, preset_id, character_ids });
+  const res = await api("/api/projects/create", { title: title.trim(), genre, preset_id, character_ids: [] });
   await loadState();
   await selectActiveBook(res.project.id, false);
-  toast("🎉 已创建新书及标准三件套（圣经/卷纲/追踪表）！");
+  toast("🎉 已创建新书及三件套！可在「📚 书库 → 👤 本书角色卡」添加或 AI 生成专属角色。");
 }
 
-async function bindCharsToActiveBook() {
-  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return;
-  const character_ids = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
-  const preset_id = document.getElementById("presetSelect").value || "";
-  const res = await api("/api/projects/update_meta", {
-    book_id: ACTIVE_BOOK.id,
-    preset_id,
-    character_ids
+function openBookCharsManager() {
+  if (!ACTIVE_BOOK) return toast("请先在顶部选定或新建一本作品！");
+  switchView("books");
+  switchBookDocTab("chars");
+}
+
+function renderStudioBookChars(preserveChecked = false) {
+  const cl = document.getElementById("studioCharsList");
+  if (!cl) return;
+  if (!ACTIVE_BOOK) {
+    cl.innerHTML = `<div style="font-size:11.5px;color:var(--muted);line-height:1.5;padding:4px 2px;">角色卡已归属至具体作品。选定顶部作品后将自动加载该书专属角色（彻底杜绝串书）。</div>`;
+    return;
+  }
+  const chars = ACTIVE_BOOK.characters || [];
+  if (!chars.length) {
+    cl.innerHTML = `<div style="font-size:11.5px;color:var(--muted);line-height:1.5;padding:4px 2px;">本书尚未建立角色卡。可点右上角「⚙️ 管理/AI生成」，直接从《设定圣经》一键提取或 AI 填写。</div>`;
+    return;
+  }
+  const existingBoxes = [...document.querySelectorAll(".char-chk")];
+  const prevChecked = new Set(existingBoxes.filter(e => e.checked).map(e => e.value));
+  const usePrev = preserveChecked && existingBoxes.length > 0;
+  cl.innerHTML = chars.map(c => {
+    const chk = usePrev ? prevChecked.has(c.id) : true;
+    return `
+    <label class="check-item">
+      <input type="checkbox" class="char-chk" value="${escapeHtml(c.id)}" ${chk ? "checked" : ""} onchange="renderPromptPreview()" />
+      <div class="check-meta"><div class="check-name">${escapeHtml(c.name)} <span class="tag">${escapeHtml(c.role || "角色")}</span></div></div>
+    </label>`;
+  }).join("");
+}
+
+function renderBookCharsManager() {
+  const box = document.getElementById("bookCharsList");
+  if (!box) return;
+  if (!ACTIVE_BOOK) {
+    box.innerHTML = `<div style="font-size:12px;color:var(--muted);padding:6px;">请先选择一本作品</div>`;
+    return;
+  }
+  const chars = ACTIVE_BOOK.characters || [];
+  box.innerHTML = chars.length ? chars.map(c => `
+    <div class="list-item ${editingOrigIds.char === c.id ? "active" : ""}" data-id="${escapeHtml(c.id)}">
+      <div class="list-item-title"><span>${escapeHtml(c.name)}</span><span class="tag">${escapeHtml(c.role || "")}</span></div>
+    </div>
+  `).join("") : `<div style="font-size:12px;color:var(--muted);padding:6px;line-height:1.5;">暂无本书角色卡。<br/>可点击上方「🪄 从《设定圣经》一键提取」或右侧「✨ AI 填写角色卡」。</div>`;
+  box.querySelectorAll(".list-item[data-id]").forEach(el => {
+    el.onclick = () => selectBookChar(el.dataset.id);
   });
-  ACTIVE_BOOK.meta = res.meta;
-  toast(`📌 已将当前 ${character_ids.length} 张角色卡与预设绑定到《${ACTIVE_BOOK.meta.title}》`);
+}
+
+function selectBookChar(id) {
+  if (!ACTIVE_BOOK) return;
+  const c = (ACTIVE_BOOK.characters || []).find(x => x.id === id);
+  if (!c) return;
+  editingOrigIds.char = c.id;
+  document.getElementById("bookCharEditorTitle").textContent = `👤 编辑本书角色：${c.name}`;
+  document.getElementById("bchId").value = c.id;
+  document.getElementById("bchName").value = c.name;
+  document.getElementById("bchRole").value = c.role || "";
+  document.getElementById("bchContent").value = c.content || "";
+  renderBookCharsManager();
+}
+
+function newBookCharForm() {
+  editingOrigIds.char = "";
+  document.getElementById("bookCharEditorTitle").textContent = "👤 新建本书专属角色卡";
+  document.getElementById("bchId").value = "char_" + Date.now();
+  ["bchName", "bchRole", "bchContent"].forEach(k => { document.getElementById(k).value = ""; });
+  renderBookCharsManager();
+}
+
+async function saveBookChar() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
+  const id = document.getElementById("bchId").value.trim();
+  const name = document.getElementById("bchName").value.trim();
+  if (!id || !name) return toast("角色 ID 和名称不能为空");
+  const res = await api("/api/projects/characters/save", {
+    book_id: ACTIVE_BOOK.id,
+    id,
+    old_id: editingOrigIds.char,
+    name,
+    role: document.getElementById("bchRole").value.trim(),
+    content: document.getElementById("bchContent").value
+  });
+  await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
+  selectBookChar(res.item.id);
+  toast(`💾 已将角色「${name}」保存到《${ACTIVE_BOOK.meta.title}》`);
+}
+
+async function deleteBookChar() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return;
+  const id = document.getElementById("bchId").value.trim();
+  if (!id || !confirm("确定从本书删除此角色卡吗？")) return;
+  await api("/api/projects/characters/delete", { book_id: ACTIVE_BOOK.id, id });
+  await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
+  if (ACTIVE_BOOK.characters.length) selectBookChar(ACTIVE_BOOK.characters[0].id);
+  else newBookCharForm();
+  toast("🗑️ 已从本书删除角色卡");
+}
+
+async function aiFillBookChar() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
+  const idea = document.getElementById("bchAiIdea").value.trim();
+  if (!idea) return toast("请先在输入框写一句话角色设想！");
+  const btn = document.getElementById("btnAiFillBookChar");
+  const oldLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "⏳ AI 生成中...";
+  try {
+    const res = await api("/api/projects/characters/ai_fill", {
+      book_id: ACTIVE_BOOK.id,
+      idea,
+      existing_content: document.getElementById("bchContent").value.trim(),
+      ...getConfiguredModelParams()
+    });
+    const it = res.item;
+    if (!editingOrigIds.char) document.getElementById("bchId").value = it.id || ("char_" + Date.now());
+    document.getElementById("bchName").value = it.name || "";
+    document.getElementById("bchRole").value = it.role || "";
+    document.getElementById("bchContent").value = it.content || "";
+    toast("✨ AI 已结合本书圣经填好角色卡，确认微调后点击「💾 保存角色卡到本书」！");
+  } catch (e) {
+    toast("❌ AI 生成角色卡失败：" + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+  }
+}
+
+async function extractBookCharsFromBible() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
+  if (!ACTIVE_BOOK.bible || !ACTIVE_BOOK.bible.trim()) return toast("本书《00_设定圣经.md》为空，请先完善圣经设定！");
+  const btn = document.getElementById("btnExtractBookChars");
+  const oldLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "⏳ 正在从圣经提取角色...";
+  try {
+    const res = await api("/api/projects/characters/ai_extract_from_bible", {
+      book_id: ACTIVE_BOOK.id,
+      ...getConfiguredModelParams()
+    });
+    await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
+    if (ACTIVE_BOOK.characters.length) selectBookChar(ACTIVE_BOOK.characters[0].id);
+    toast(`🪄 已从《设定圣经》一键提取并保存 ${res.count} 张本书专属角色卡！`);
+  } catch (e) {
+    toast("❌ 提取失败：" + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+  }
 }
 
 async function saveActiveBookDoc() {
@@ -1068,14 +1469,15 @@ async function aiGenerateSceneCard() {
     const res = await api("/api/projects/gen_scene_card", {
       book_id: ACTIVE_BOOK.id,
       idea,
-      provider: document.getElementById("providerSelect").value,
-      api_base: document.getElementById("customApiBase").value.trim(),
-      api_key: document.getElementById("customApiKey").value.trim(),
-      model: document.getElementById("modelInput").value.trim() || "deepseek-chat"
+      mount_bible: document.getElementById("chkMountBible").checked,
+      mount_outline: document.getElementById("chkMountOutline").checked,
+      mount_tracker: document.getElementById("chkMountTracker").checked,
+      mount_prev: document.getElementById("chkMountPrev").checked,
+      ...getConfiguredModelParams()
     });
     document.getElementById("sceneCardInput").value = res.scene_card;
     saveWorkspaceDraft();
-    toast("✨ 已结合圣经/卷纲/追踪表生成本章场景导演卡！");
+    toast("✨ 已按当前挂载的设定与记忆状态生成本章场景导演卡！");
   } catch (e) {
     toast("❌ 生成失败：" + e.message);
   } finally {
@@ -1135,10 +1537,7 @@ async function proposeTrackerSync() {
       api_key: document.getElementById("customApiKey").value.trim(),
       model: document.getElementById("modelInput").value.trim() || "deepseek-chat"
     });
-    document.getElementById("trackerModalHeading").textContent = `🧠 AI 同步《02_记忆与状态追踪表.md》审核（基于：${chapterTitle}）`;
-    document.getElementById("trackerDiffBox").innerHTML = computeChineseDiffHtml(res.old_tracker, res.proposed_tracker);
-    document.getElementById("trackerEditTextarea").value = res.proposed_tracker;
-    document.getElementById("trackerModal").style.display = "flex";
+    openDocDiffModal("tracker", `🧠 AI 同步《02_记忆与状态追踪表.md》审核（基于：${chapterTitle}）`, res.old_tracker, res.proposed_tracker);
   } catch (e) {
     toast("❌ 状态同步分析失败：" + e.message);
   } finally {
@@ -1147,17 +1546,29 @@ async function proposeTrackerSync() {
   }
 }
 
+function openDocDiffModal(docType, heading, oldText, proposedText) {
+  pendingDiffDocType = docType || "tracker";
+  const label = DOC_TYPE_LABELS[pendingDiffDocType] || pendingDiffDocType;
+  document.getElementById("trackerModalHeading").textContent = heading || `🧠 审核写入《${label}》`;
+  document.getElementById("btnConfirmDocDiff").textContent = `✅ 确认写入《${label}》`;
+  document.getElementById("trackerDiffBox").innerHTML = computeChineseDiffHtml(oldText || "", proposedText || "");
+  document.getElementById("trackerEditTextarea").value = proposedText || "";
+  document.getElementById("trackerModal").style.display = "flex";
+}
+
 function closeTrackerModal() { document.getElementById("trackerModal").style.display = "none"; }
 
 async function confirmWriteTracker() {
-  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return;
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("当前作品为只读或未选中，无法写入");
   const newMd = document.getElementById("trackerEditTextarea").value;
-  await api("/api/projects/save_doc", { book_id: ACTIVE_BOOK.id, doc_type: "tracker", content: newMd });
-  ACTIVE_BOOK.tracker = newMd;
+  const docType = pendingDiffDocType || "tracker";
+  const label = DOC_TYPE_LABELS[docType] || docType;
+  await api("/api/projects/save_doc", { book_id: ACTIVE_BOOK.id, doc_type: docType, content: newMd });
+  ACTIVE_BOOK[docType] = newMd;
   renderBookEditorContent();
   renderPromptPreview();
   closeTrackerModal();
-  toast("✅ 已更新《02_记忆与状态追踪表.md》并同步到下一章上下文！");
+  toast(`✅ 已更新《${label}》并实时同步到写作台上下文！`);
 }
 
 // --- STUDIO SELECTORS & PROMPT BUILDER ---
@@ -1197,18 +1608,7 @@ function renderStudioSelectors(preservePresetId) {
     </label>`;
   }).join("");
 
-  const cl = document.getElementById("studioCharsList");
-  const existingCharBoxes = [...document.querySelectorAll(".char-chk")];
-  const prevCheckedChars = new Set(existingCharBoxes.filter(e => e.checked).map(e => e.value));
-  cl.innerHTML = STATE.characters.map(c => {
-    const chk = charsInitialized ? prevCheckedChars.has(c.id) : true;
-    return `
-    <label class="check-item">
-      <input type="checkbox" class="char-chk" value="${escapeHtml(c.id)}" ${chk ? "checked" : ""} onchange="renderPromptPreview()" />
-      <div class="check-meta"><div class="check-name">${escapeHtml(c.name)} <span class="tag">${escapeHtml(c.role || "角色")}</span></div></div>
-    </label>`;
-  }).join("");
-  charsInitialized = true;
+  renderStudioBookChars(true);
 
   const pol = document.getElementById("polisherSelect");
   const prevPol = pol.value;
@@ -1230,13 +1630,6 @@ function applyPreset(id, userTriggered = false) {
   }
   const rSet = new Set(p.rule_ids || []);
   document.querySelectorAll(".rule-chk").forEach(el => { el.checked = rSet.has(el.value); });
-
-  // Apply preset characters unless an active book has its own explicit character_ids (unless user manually switched preset)
-  const bookHasCustomChars = ACTIVE_BOOK && Array.isArray(ACTIVE_BOOK.meta?.character_ids);
-  if (userTriggered || !bookHasCustomChars) {
-    const cSet = new Set(p.character_ids || []);
-    document.querySelectorAll(".char-chk").forEach(el => { el.checked = cSet.has(el.value); });
-  }
 
   document.getElementById("polisherSelect").value = p.polisher_id || "";
 
@@ -1286,9 +1679,13 @@ function buildSystemPrompt() {
     badge.className = "badge";
   }
   const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
-  if (checkedChars.length) {
-    parts.push("\n=== 挂载角色卡 ===");
-    checkedChars.forEach(cid => { const c = STATE.characters.find(x => x.id === cid); if (c) parts.push(c.content); });
+  if (ACTIVE_BOOK && checkedChars.length) {
+    const bookChars = ACTIVE_BOOK.characters || [];
+    const blocks = checkedChars.map(cid => bookChars.find(x => x.id === cid)).filter(Boolean).map(c => c.content);
+    if (blocks.length) {
+      parts.push("\n=== 本书挂载角色卡 ===");
+      parts.push(...blocks);
+    }
   }
   const checkedRules = [...document.querySelectorAll(".rule-chk:checked")].map(e => e.value);
   if (checkedRules.length) {
@@ -1315,7 +1712,12 @@ function buildSystemPrompt() {
 function renderPromptPreview() {
   const txt = buildSystemPrompt();
   document.getElementById("promptPreview").textContent = txt;
-  document.getElementById("promptCharCount").textContent = txt.length + " 字";
+  const estTok = estimateTokens(txt);
+  const pct = ((estTok / 128000) * 100).toFixed(1);
+  const cls = estTok > 90000 ? "ctx-danger" : (estTok > 40000 ? "ctx-warn" : "ctx-ok");
+  const modeTag = document.getElementById("chkMountPrev").checked ? "含上章结尾" : "纯设定+记忆状态";
+  const el = document.getElementById("promptCharCount");
+  el.innerHTML = `${txt.length} 字 · <span class="${cls}">约 ${(estTok / 1000).toFixed(1)}k / 128k tokens (${pct}%)</span> · ${modeTag}`;
 }
 
 async function saveCurrentAsPreset() {
@@ -1329,7 +1731,7 @@ async function saveCurrentAsPreset() {
     description: desc,
     style_id: document.getElementById("styleSelect").value,
     rule_ids: [...document.querySelectorAll(".rule-chk:checked")].map(e => e.value),
-    character_ids: [...document.querySelectorAll(".char-chk:checked")].map(e => e.value),
+    character_ids: [],
     polisher_id: document.getElementById("polisherSelect").value,
     provider: document.getElementById("providerSelect").value,
     model: document.getElementById("modelInput").value,
@@ -1668,6 +2070,39 @@ function sendStyleToStudio() {
   toast("已带入写作台");
 }
 
+async function aiFillStyle() {
+  const idea = document.getElementById("stAiIdea").value.trim();
+  if (!idea) return toast("请先在上方输入框描述想要的文风或贴一段参考句！");
+  const btn = document.getElementById("btnAiFillStyle");
+  const oldLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "⏳ AI 生成中...";
+  try {
+    const res = await api("/api/styles/ai_fill", {
+      idea,
+      existing_prompt: document.getElementById("stPrompt").value.trim(),
+      ...getConfiguredModelParams()
+    });
+    const it = res.item;
+    if (!editingOrigIds.style) {
+      editingStyleStatus = "pending";
+      document.getElementById("stId").value = it.id || ("style_" + Date.now());
+    }
+    document.getElementById("stName").value = it.name || "";
+    document.getElementById("stTags").value = (it.tags || []).join(", ");
+    document.getElementById("stDesc").value = it.description || "";
+    document.getElementById("stPrompt").value = it.prompt || "";
+    document.getElementById("stAnchor").value = it.sample_anchor || "";
+    document.getElementById("styleEditorHeading").textContent = `✨ AI 已填写文风（待保存）：${it.name || ""}`;
+    toast("✨ AI 已填好文风表单与 Few-Shot 范文锚点！微调后可保存或直接入档。");
+  } catch (e) {
+    toast("❌ AI 填写文风失败：" + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+  }
+}
+
 function renderRulesManager() {
   const box = document.getElementById("rulesMgrList");
   box.innerHTML = STATE.rules.map(r => `
@@ -1732,58 +2167,35 @@ async function deleteCurrentRule() {
   toast("已删除");
 }
 
-function renderCharsManager() {
-  const box = document.getElementById("charsMgrList");
-  box.innerHTML = STATE.characters.map(c => `
-    <div class="list-item ${editingOrigIds.char === c.id ? "active" : ""}" data-id="${escapeHtml(c.id)}">
-      <div class="list-item-title"><span>${escapeHtml(c.name)}</span><span class="tag">${escapeHtml(c.role || "")}</span></div>
-    </div>
-  `).join("");
-  box.querySelectorAll(".list-item[data-id]").forEach(el => {
-    el.onclick = () => selectChar(el.dataset.id);
-  });
-}
-
-function selectChar(id) {
-  const c = STATE.characters.find(x => x.id === id);
-  if (!c) return;
-  editingOrigIds.char = c.id;
-  document.getElementById("chId").value = c.id;
-  document.getElementById("chName").value = c.name;
-  document.getElementById("chRole").value = c.role || "";
-  document.getElementById("chContent").value = c.content || "";
-  renderCharsManager();
-}
-
-function newCharForm() {
-  editingOrigIds.char = "";
-  document.getElementById("chId").value = "char_" + Date.now();
-  ["chName", "chRole", "chContent"].forEach(k => { document.getElementById(k).value = ""; });
-  renderCharsManager();
-}
-
-async function saveCurrentChar() {
-  const id = document.getElementById("chId").value.trim(), name = document.getElementById("chName").value.trim();
-  if (!id || !name) return toast("ID 和名称不能为空");
-  const res = await api("/api/characters/save", {
-    id,
-    old_id: editingOrigIds.char,
-    name,
-    role: document.getElementById("chRole").value.trim(),
-    content: document.getElementById("chContent").value
-  });
-  await loadState();
-  selectChar(res.item.id);
-  toast("角色卡已保存");
-}
-
-async function deleteCurrentChar() {
-  const id = document.getElementById("chId").value.trim();
-  if (!id || !confirm("确定删除此角色卡吗？")) return;
-  await api("/api/characters/delete", { id });
-  await loadState();
-  newCharForm();
-  toast("已删除角色卡");
+async function aiCreateRule() {
+  const idea = document.getElementById("rlAiIdea").value.trim();
+  if (!idea) return toast("请先描述想解决的写作痛点或要约束的铁律目标！");
+  const btn = document.getElementById("btnAiCreateRule");
+  const oldLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "⏳ AI 创造中...";
+  try {
+    const res = await api("/api/rules/ai_create", {
+      idea,
+      ...getConfiguredModelParams()
+    });
+    const it = res.item;
+    editingOrigIds.rule = "";
+    document.getElementById("rlId").value = it.id || ("rule_" + Date.now());
+    document.getElementById("rlName").value = it.name || "";
+    document.getElementById("rlCat").value = it.category || "自定义";
+    document.getElementById("rlOrder").value = it.order ?? (STATE.rules.length + 1);
+    document.getElementById("rlDesc").value = it.description || "";
+    document.getElementById("rlContent").value = it.content || "";
+    document.getElementById("rlDefault").checked = it.enabled_default !== false;
+    renderRulesManager();
+    toast("✨ AI 已创造新铁律分块！检查无误后点击「💾 保存铁律分块」即可生效。");
+  } catch (e) {
+    toast("❌ AI 创造铁律失败：" + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+  }
 }
 
 function renderPolishersManager() {
@@ -1844,6 +2256,484 @@ async function deleteCurrentPolisher() {
   toast("已删除润色器");
 }
 
+// --- WORLDBUILDING Q&A & BIBLE CHECK ---
+function renderWorldbuildChapterSelect() {
+  const sel = document.getElementById("wbChapterCheckSelect");
+  if (!sel) return;
+  if (!ACTIVE_BOOK) {
+    sel.innerHTML = `<option value="">-- 请先选择作品 --</option>`;
+    return;
+  }
+  const opts = [`<option value="">-- 选择已存章节抽检防吃书 --</option>`];
+  (ACTIVE_BOOK.volumes || []).forEach(v => {
+    (v.chapters || []).forEach(c => {
+      const val = JSON.stringify({ volume: v.name, filename: c.filename });
+      opts.push(`<option value="${escapeHtml(val)}">${escapeHtml(v.name)} / ${escapeHtml(c.filename)} (${c.chars}字)</option>`);
+    });
+  });
+  sel.innerHTML = opts.join("");
+}
+
+function renderWorldbuildChat() {
+  const box = document.getElementById("wbChatMessages");
+  if (!box) return;
+  if (!wbMessages.length) {
+    box.innerHTML = `
+      <div style="color:var(--muted);font-size:13px;line-height:1.8;padding:10px 6px;">
+        <div style="font-weight:700;color:#c9d6ec;margin-bottom:6px;">👋 欢迎来到世界观问答构思工坊</div>
+        <div>1. 直接输入一句灵感（或点击上方快捷起手词），已配置的模型将化身总策划，以<strong>多轮选择题 + 追问</strong>带你一步步搭出严密的世界观与《设定圣经》。</div>
+        <div>2. 若顶部已选定作品，模型会自动阅读该书现有的《设定圣经》《全书总纲》《记忆追踪表》，避免重复提问。</div>
+        <div>3. 问答告一段落后，点击右侧<strong>「生成/更新《设定圣经》/《全书总纲》/《记忆追踪表》」</strong>（带红绿 Diff 预览确认）或<strong>「基于对话一键建新书」</strong>。</div>
+      </div>`;
+    return;
+  }
+  box.innerHTML = wbMessages.map((m, idx) => `
+    <div class="chat-msg ${m.role === "user" ? "user" : "assistant"}" data-msg-idx="${idx}">
+      <div class="chat-role">
+        <span>${m.role === "user" ? "🧑‍💻 作者" : "🧭 世界观架构师"}</span>
+      </div>
+      <div class="chat-body">${escapeHtml(m.content || "")}</div>
+    </div>
+  `).join("");
+  box.scrollTop = box.scrollHeight;
+}
+
+async function loadWorldbuildHistory() {
+  if (ACTIVE_BOOK) {
+    try {
+      const res = await api(`/api/worldbuild/history?book_id=${encodeURIComponent(ACTIVE_BOOK.id)}&archived=${ACTIVE_BOOK.archived ? "1" : "0"}`);
+      wbMessages = Array.isArray(res.messages) ? res.messages : [];
+    } catch {
+      wbMessages = [];
+    }
+  } else {
+    try {
+      const raw = localStorage.getItem(WB_FREE_STORAGE_KEY);
+      wbMessages = raw ? JSON.parse(raw) : [];
+    } catch {
+      wbMessages = [];
+    }
+  }
+  renderWorldbuildChat();
+  syncWorldbuildHeader();
+}
+
+async function persistWorldbuildHistory() {
+  if (ACTIVE_BOOK && !ACTIVE_BOOK.archived) {
+    try {
+      await api("/api/worldbuild/save_history", { book_id: ACTIVE_BOOK.id, messages: wbMessages });
+    } catch {}
+  } else if (!ACTIVE_BOOK) {
+    try {
+      localStorage.setItem(WB_FREE_STORAGE_KEY, JSON.stringify(wbMessages));
+    } catch {}
+  }
+}
+
+function useWorldbuildStarter(text) {
+  const input = document.getElementById("wbInput");
+  input.value = text;
+  input.focus();
+}
+
+function onWbInputKeydown(e) {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+    e.preventDefault();
+    sendWorldbuildChat();
+  }
+}
+
+async function clearWorldbuildChat() {
+  if (!wbMessages.length) return;
+  if (!confirm("确定清空当前世界观问答对话记录吗？（已写入《设定圣经》的文档不受影响）")) return;
+  wbMessages = [];
+  await persistWorldbuildHistory();
+  renderWorldbuildChat();
+  toast("已清空问答对话");
+}
+
+function stopWorldbuildChat() {
+  if (wbAbortCtrl) {
+    wbAbortCtrl.abort();
+    wbAbortCtrl = null;
+  }
+}
+
+async function sendWorldbuildChat() {
+  if (wbAbortCtrl) return;
+  const input = document.getElementById("wbInput");
+  const text = input.value.trim();
+  if (!text) return toast("请输入你的世界观想法或对问题的回答");
+
+  wbMessages.push({ role: "user", content: text });
+  const assistantIdx = wbMessages.length;
+  wbMessages.push({ role: "assistant", content: "" });
+  input.value = "";
+  renderWorldbuildChat();
+
+  const sendBtn = document.getElementById("wbSendBtn");
+  const stopBtn = document.getElementById("wbStopBtn");
+  const statusBar = document.getElementById("wbStatusBar");
+  const statusText = document.getElementById("wbStatusText");
+  const liveChars = document.getElementById("wbLiveChars");
+  sendBtn.disabled = true;
+  stopBtn.style.display = "inline-block";
+  statusBar.style.display = "flex";
+  statusText.textContent = "正在连接已配置的模型...";
+  liveChars.textContent = "0 字";
+
+  wbAbortCtrl = new AbortController();
+  const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
+
+  const updateAssistantBubble = (content) => {
+    wbMessages[assistantIdx].content = content;
+    const feed = document.getElementById("wbChatMessages");
+    const bodyEl = feed.querySelector(`.chat-msg[data-msg-idx="${assistantIdx}"] .chat-body`);
+    if (bodyEl) {
+      bodyEl.textContent = content;
+      feed.scrollTop = feed.scrollHeight;
+    } else {
+      renderWorldbuildChat();
+    }
+  };
+
+  try {
+    const resp = await fetch("/api/worldbuild/chat_stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: wbAbortCtrl.signal,
+      body: JSON.stringify({
+        book_id: ACTIVE_BOOK ? ACTIVE_BOOK.id : "",
+        focus: document.getElementById("wbFocusSelect").value,
+        messages: wbMessages.slice(0, assistantIdx),
+        character_ids: checkedChars,
+        temp: 0.75,
+        ...getConfiguredModelParams()
+      })
+    });
+
+    if (!resp.ok) {
+      let errMsg = `HTTP ${resp.status}`;
+      try { const j = await resp.json(); if (j.error) errMsg = j.error; } catch {}
+      throw new Error(errMsg);
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    let curEvent = "";
+
+    const handleLine = (rawLine) => {
+      const line = rawLine.trimEnd();
+      if (line.startsWith("event:")) curEvent = line.slice(6).trim();
+      else if (line.startsWith("data:")) {
+        const data = JSON.parse(line.slice(5).trim());
+        if (curEvent === "stage") {
+          statusText.textContent = "🧭 " + data.message;
+        } else if (curEvent === "thinking") {
+          statusText.textContent = `🧠 模型思考中（已思考 ${data.chars} 字）...`;
+        } else if (curEvent === "delta") {
+          const nextTxt = (wbMessages[assistantIdx].content || "") + data.text;
+          updateAssistantBubble(nextTxt);
+          liveChars.textContent = nextTxt.length + " 字";
+        } else if (curEvent === "done") {
+          updateAssistantBubble(data.reply || wbMessages[assistantIdx].content);
+          statusText.textContent = "✅ 回复完成，可继续追问或点右侧沉淀进《设定圣经》";
+          liveChars.textContent = (wbMessages[assistantIdx].content || "").length + " 字";
+        } else if (curEvent === "error") {
+          throw new Error(data.error);
+        }
+      }
+    };
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const l of lines) handleLine(l);
+    }
+    if (buffer.trim()) handleLine(buffer);
+    await persistWorldbuildHistory();
+  } catch (err) {
+    if (err.name === "AbortError") {
+      statusText.textContent = "⏹️ 已停止回答（已保留当前已输出内容）";
+      if (!wbMessages[assistantIdx].content) wbMessages.pop();
+      await persistWorldbuildHistory();
+      renderWorldbuildChat();
+    } else {
+      if (!wbMessages[assistantIdx].content) wbMessages.pop();
+      renderWorldbuildChat();
+      statusText.textContent = "❌ 问答失败：" + err.message;
+      toast("❌ 问答失败：" + err.message);
+    }
+  } finally {
+    wbAbortCtrl = null;
+    sendBtn.disabled = false;
+    stopBtn.style.display = "none";
+  }
+}
+
+async function synthesizeWorldbuild(docType) {
+  if (!wbMessages.length) return toast("请先进行至少一轮世界观问答，再沉淀为文档！");
+  if (!ACTIVE_BOOK) return toast("当前为自由构思模式：请先在顶部选定一本书，或点击「📚 基于对话一键建新书」！");
+  if (ACTIVE_BOOK.archived) return toast("当前作品为已归档只读状态，请先在书库恢复连载后再更新文档！");
+
+  const btnMap = { bible: "btnSynBible", outline: "btnSynOutline", tracker: "btnSynTracker" };
+  const btn = document.getElementById(btnMap[docType]);
+  const oldLabel = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ 提炼整合中..."; }
+
+  try {
+    const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
+    const res = await api("/api/worldbuild/synthesize", {
+      book_id: ACTIVE_BOOK.id,
+      doc_type: docType,
+      messages: wbMessages,
+      character_ids: checkedChars,
+      ...getConfiguredModelParams()
+    });
+    const label = DOC_TYPE_LABELS[docType] || docType;
+    openDocDiffModal(docType, `🧭 从世界观问答沉淀《${label}》（Diff 审核）`, res.old_content, res.proposed_content);
+  } catch (e) {
+    toast("❌ 沉淀生成失败：" + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = oldLabel; }
+  }
+}
+
+async function createBookFromWorldbuild() {
+  if (!wbMessages.length) return toast("请先与模型开展至少一轮世界观问答！");
+  const btn = document.getElementById("btnSynNewBook");
+  const oldLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "⏳ 正在生成全套三件套...";
+  try {
+    const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
+    const syn = await api("/api/worldbuild/synthesize", {
+      book_id: "",
+      doc_type: "all",
+      messages: wbMessages,
+      character_ids: checkedChars,
+      ...getConfiguredModelParams()
+    });
+    const title = prompt("确认新书书名（已从问答自动拟定，可修改）：", syn.title || "未命名新书");
+    if (!title || !title.trim()) return;
+    const genre = prompt("确认题材与基调：", syn.genre || "原创世界观") || "";
+    const preset_id = document.getElementById("presetSelect").value || "";
+    const created = await api("/api/projects/create", {
+      title: title.trim(),
+      genre,
+      preset_id,
+      character_ids: [],
+      bible: syn.bible,
+      outline: syn.outline,
+      tracker: syn.tracker
+    });
+    // Migrate current Q&A history to the newly created book
+    await api("/api/worldbuild/save_history", { book_id: created.project.id, messages: wbMessages });
+    await loadState();
+    await selectActiveBook(created.project.id, false);
+    switchView("books");
+    switchBookDocTab("bible");
+    toast(`🎉 已基于问答一键建书《${title.trim()}》！可切到「👤 本书角色卡」从圣经一键提取角色。`);
+  } catch (e) {
+    toast("❌ 一键建书失败：" + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+  }
+}
+
+function stopBibleCheck() {
+  if (bcAbortCtrl) {
+    bcAbortCtrl.abort();
+    bcAbortCtrl = null;
+  }
+}
+
+function copyBibleReport() {
+  const txt = document.getElementById("bibleCheckOutput").textContent;
+  if (!txt) return;
+  navigator.clipboard.writeText(txt);
+  toast("已复制圣经检查报告");
+}
+
+async function runBibleCheck(mode, overrideMeta = null) {
+  if (!ACTIVE_BOOK) return toast("请先在顶部选定一本作品，再执行圣经检查！");
+  if (bcAbortCtrl) stopBibleCheck();
+
+  const payload = {
+    book_id: ACTIVE_BOOK.id,
+    archived: !!ACTIVE_BOOK.archived,
+    character_ids: [...document.querySelectorAll(".char-chk:checked")].map(e => e.value),
+    ...getConfiguredModelParams()
+  };
+
+  if (mode === "bible_self") {
+    payload.check_type = "bible_self";
+  } else if (mode === "chapter_studio") {
+    const content = (outTab === "draft" ? lastResult.draft : (lastResult.final || lastResult.draft)).trim();
+    if (!content) return toast("写作台当前还没有正文，请先生成或载入一章再检查防吃书！");
+    payload.check_type = "chapter_against_bible";
+    payload.chapter_title = document.getElementById("saveChapFilename").value.trim() || "写作台当前正文";
+    payload.chapter_content = content;
+  } else if (mode === "chapter_saved") {
+    let target = overrideMeta;
+    if (!target) {
+      const raw = document.getElementById("wbChapterCheckSelect").value;
+      if (!raw) return toast("请先在下拉框选择一章已保存的正文！");
+      target = JSON.parse(raw);
+    }
+    payload.check_type = "chapter_against_bible";
+    payload.volume = target.volume;
+    payload.filename = target.filename;
+    payload.chapter_title = `${target.volume}/${target.filename}`;
+  }
+
+  const outBox = document.getElementById("bibleCheckOutput");
+  const statusBar = document.getElementById("bcStatusBar");
+  const statusText = document.getElementById("bcStatusText");
+  const liveChars = document.getElementById("bcLiveChars");
+  const stopBtn = document.getElementById("bcStopBtn");
+  const fixBar = document.getElementById("bcFixBar");
+
+  ["btnCheckSelf", "btnCheckStudio", "btnCheckSaved"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = true;
+  });
+  stopBtn.style.display = "inline-block";
+  fixBar.style.display = "none";
+  statusBar.style.display = "flex";
+  statusText.textContent = "🛡️ 正在启动圣经检查...";
+  liveChars.textContent = "0 字";
+  outBox.textContent = "";
+  lastBibleAuditReport = "";
+
+  bcAbortCtrl = new AbortController();
+
+  try {
+    const resp = await fetch("/api/bible/check_stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: bcAbortCtrl.signal,
+      body: JSON.stringify(payload)
+    });
+
+    if (!resp.ok) {
+      let errMsg = `HTTP ${resp.status}`;
+      try { const j = await resp.json(); if (j.error) errMsg = j.error; } catch {}
+      throw new Error(errMsg);
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    let curEvent = "";
+
+    const handleLine = (rawLine) => {
+      const line = rawLine.trimEnd();
+      if (line.startsWith("event:")) curEvent = line.slice(6).trim();
+      else if (line.startsWith("data:")) {
+        const data = JSON.parse(line.slice(5).trim());
+        if (curEvent === "stage") {
+          statusText.textContent = "🛡️ " + data.message;
+        } else if (curEvent === "thinking") {
+          statusText.textContent = `🧠 圣经检查深度推理中（已思考 ${data.chars} 字）...`;
+        } else if (curEvent === "delta") {
+          lastBibleAuditReport += data.text;
+          outBox.textContent = lastBibleAuditReport;
+          outBox.scrollTop = outBox.scrollHeight;
+          liveChars.textContent = lastBibleAuditReport.length + " 字";
+        } else if (curEvent === "done") {
+          lastBibleAuditReport = data.report || lastBibleAuditReport;
+          outBox.textContent = lastBibleAuditReport;
+          statusText.textContent = "✅ 圣经检查完成！";
+          liveChars.textContent = lastBibleAuditReport.length + " 字";
+          if (!ACTIVE_BOOK.archived) {
+            fixBar.style.display = "flex";
+          }
+          toast("🛡️ 圣经检查完成！");
+        } else if (curEvent === "error") {
+          throw new Error(data.error);
+        }
+      }
+    };
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const l of lines) handleLine(l);
+    }
+    if (buffer.trim()) handleLine(buffer);
+  } catch (err) {
+    if (err.name === "AbortError") {
+      statusText.textContent = "⏹️ 已手动停止圣经检查";
+      if (lastBibleAuditReport && !ACTIVE_BOOK.archived) fixBar.style.display = "flex";
+    } else {
+      statusText.textContent = "❌ 圣经检查失败：" + err.message;
+      outBox.textContent = "❌ 检查失败：" + err.message;
+      toast("❌ 圣经检查失败：" + err.message);
+    }
+  } finally {
+    bcAbortCtrl = null;
+    stopBtn.style.display = "none";
+    ["btnCheckSelf", "btnCheckStudio", "btnCheckSaved"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.disabled = false;
+    });
+  }
+}
+
+async function proposeBibleFix(docType) {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
+  if (!lastBibleAuditReport.trim()) return toast("请先运行一次圣经检查生成报告");
+  const label = DOC_TYPE_LABELS[docType] || docType;
+  toast(`⏳ 正在根据检查报告生成《${label}》修订提案...`);
+  try {
+    const res = await api("/api/bible/propose_fix", {
+      book_id: ACTIVE_BOOK.id,
+      doc_type: docType,
+      audit_report: lastBibleAuditReport,
+      ...getConfiguredModelParams()
+    });
+    openDocDiffModal(docType, `🛠️ 按圣经检查报告修订《${label}》（Diff 审核）`, res.old_content, res.proposed_content);
+  } catch (e) {
+    toast("❌ 生成修订提案失败：" + e.message);
+  }
+}
+
+function openWorldbuildForCurrentBook() {
+  switchView("worldbuild");
+  syncWorldbuildHeader();
+}
+
+function runBibleSelfCheckFromBooks() {
+  if (!ACTIVE_BOOK) return toast("请先选择一本书");
+  switchView("worldbuild");
+  runBibleCheck("bible_self");
+}
+
+function jumpAndCheckStudioChapter() {
+  if (!ACTIVE_BOOK) return toast("请先在顶部选定一本作品，才能对照该书《设定圣经》检查防吃书！");
+  const content = (outTab === "draft" ? lastResult.draft : (lastResult.final || lastResult.draft)).trim();
+  if (!content) return toast("当前写作台还没有正文可检查！");
+  switchView("worldbuild");
+  runBibleCheck("chapter_studio");
+}
+
+function runBibleCheckOnReadChapter() {
+  if (!ACTIVE_BOOK || !currentReadChapMeta.volume || !currentReadChapMeta.filename) {
+    return toast("请先点选一章已保存的正文！");
+  }
+  switchView("worldbuild");
+  runBibleCheck("chapter_saved", currentReadChapMeta);
+}
+
 // --- INITIALIZATION ---
 loadState().then(async () => {
   const saved = loadWorkspaceDraft();
@@ -1865,6 +2755,9 @@ loadState().then(async () => {
     await onGlobalBookSelectChange(saved.activeBookKey);
   } else if (STATE.projects.active.length) {
     await selectActiveBook(STATE.projects.active[0].id, false);
+  } else {
+    await loadWorldbuildHistory();
+    renderWorldbuildChapterSelect();
   }
 
   // Restore saved model/temp/draft/sceneCard after preset & book initialization so user's unsaved work is never lost
@@ -1880,11 +2773,11 @@ loadState().then(async () => {
       switchOutTab("final");
     }
   }
+  syncWorldbuildHeader();
 
   if (STATE.styles.approved.length) selectStyle(STATE.styles.approved[0].id, "approved");
   else if (STATE.styles.pending.length) selectStyle(STATE.styles.pending[0].id, "pending");
   if (STATE.rules.length) selectRule(STATE.rules[0].id);
-  if (STATE.characters.length) selectChar(STATE.characters[0].id);
   if (STATE.polishers.length) selectPolisher(STATE.polishers[0].id);
 });
 </script>

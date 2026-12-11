@@ -292,6 +292,7 @@ function Get-ProjectDetail {
         bible             = Read-TextSafe (Join-Path $bDir "00_设定圣经.md")
         outline           = Read-TextSafe (Join-Path $bDir "01_全书总纲与分卷计划.md")
         tracker           = Read-TextSafe (Join-Path $bDir "02_记忆与状态追踪表.md")
+        characters        = @(Read-JsonDir (Join-Path $bDir "characters"))
         volumes           = $volumes
         chapter_count     = $allChapters.Count
         last_chapter_name = $lastChapterName
@@ -343,10 +344,9 @@ function Format-WebExceptionDetail {
     return $baseMsg
 }
 
-function Invoke-LLMStream {
+function Invoke-LLMChatStream {
     param(
-        [string]$System,
-        [string]$User,
+        [array]$Messages,
         [string]$Model,
         [double]$Temp,
         [string]$ApiBase,
@@ -354,7 +354,8 @@ function Invoke-LLMStream {
         [bool]$RequiresKey = $true,
         [string]$Provider = "deepseek",
         [string]$Stage = "draft",
-        $OutStream = $null
+        $OutStream = $null,
+        [int]$MaxTokens = 0
     )
     if ($RequiresKey -and -not $ApiKey) {
         throw "未检测到平台 [$Provider] 的 API Key，请在 .env/.tmp 中配置或在「高级」栏临时填入 Key。"
@@ -379,17 +380,28 @@ function Invoke-LLMStream {
     $httpReq.Timeout = 240000
     $httpReq.ReadWriteTimeout = 240000
 
-    $maxTok = if ($Model -match '(?i)(reasoner|r1|qwq|thinking)') { 8192 } else { 4096 }
+    $maxTok = if ($MaxTokens -gt 0) {
+        $MaxTokens
+    } elseif ($Model -match '(?i)(reasoner|r1|qwq|thinking)') {
+        8192
+    } else {
+        4096
+    }
+
+    $cleanMsgs = @()
+    foreach ($m in @($Messages)) {
+        if ($m -and $m.role -and ($null -ne $m.content)) {
+            $cleanMsgs += @{ role = [string]$m.role; content = [string]$m.content }
+        }
+    }
+
     $payload = @{
         model       = $Model
         temperature = $Temp
         max_tokens  = $maxTok
         stream      = $true
-        messages    = @(
-            @{ role = "system"; content = $System },
-            @{ role = "user"; content = $User }
-        )
-    } | ConvertTo-Json -Depth 5 -Compress
+        messages    = $cleanMsgs
+    } | ConvertTo-Json -Depth 6 -Compress
 
     $reqBytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
     $httpReq.ContentLength = $reqBytes.Length
@@ -473,6 +485,27 @@ function Invoke-LLMStream {
     return $sb.ToString()
 }
 
+function Invoke-LLMStream {
+    param(
+        [string]$System,
+        [string]$User,
+        [string]$Model,
+        [double]$Temp,
+        [string]$ApiBase,
+        [string]$ApiKey,
+        [bool]$RequiresKey = $true,
+        [string]$Provider = "deepseek",
+        [string]$Stage = "draft",
+        $OutStream = $null,
+        [int]$MaxTokens = 0
+    )
+    $msgs = @(
+        @{ role = "system"; content = $System },
+        @{ role = "user"; content = $User }
+    )
+    return Invoke-LLMChatStream -Messages $msgs -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage $Stage -OutStream $OutStream -MaxTokens $MaxTokens
+}
+
 function Invoke-LLMOnce {
     param(
         [string]$System,
@@ -482,9 +515,103 @@ function Invoke-LLMOnce {
         [string]$ApiBase,
         [string]$ApiKey,
         [bool]$RequiresKey = $true,
-        [string]$Provider = "deepseek"
+        [string]$Provider = "deepseek",
+        [int]$MaxTokens = 0
     )
-    return Invoke-LLMStream -System $System -User $User -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage "once" -OutStream $null
+    return Invoke-LLMStream -System $System -User $User -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage "once" -OutStream $null -MaxTokens $MaxTokens
+}
+
+function Extract-TagBlock {
+    param([string]$Src, [string]$Tag)
+    if (-not $Src) { return "" }
+    $pattern = "(?s)<<<$Tag>>>\s*(.*?)(?=\s*<<<[A-Z_]+>>>|\z)"
+    if ($Src -match $pattern) { return $Matches[1].Trim() }
+    return ""
+}
+
+function Get-CharactersContextText {
+    param(
+        $CharacterIds = $null,
+        [string]$BookId = "",
+        [bool]$PreferArchived = $false,
+        [bool]$IncludeAllIfUnfiltered = $false
+    )
+    $allChars = @()
+    if ($BookId) {
+        try {
+            $loc = Resolve-BookDir -BookId $BookId -PreferArchived $PreferArchived
+            $allChars = @(Read-JsonDir (Join-Path $loc.Dir "characters"))
+        } catch {
+            $allChars = @()
+        }
+    } else {
+        $allChars = @(Read-JsonDir (Join-Path $DataDir "characters"))
+    }
+    if ($allChars.Count -eq 0) { return "" }
+
+    $ids = @()
+    if ($null -ne $CharacterIds) {
+        $ids = @($CharacterIds | Where-Object { $_ } | ForEach-Object { [string]$_ })
+    }
+    $blocks = @()
+    if ($ids.Count -gt 0) {
+        foreach ($cid in $ids) {
+            $cObj = $allChars | Where-Object { $_.id -eq $cid } | Select-Object -First 1
+            if ($cObj -and $cObj.content) { $blocks += [string]$cObj.content }
+        }
+    } elseif ($IncludeAllIfUnfiltered) {
+        foreach ($cObj in $allChars) {
+            if ($cObj -and $cObj.content) { $blocks += [string]$cObj.content }
+        }
+    }
+    return ($blocks -join "`n`n")
+}
+
+function Format-WorldbuildTranscript {
+    param($Messages)
+    $lines = @()
+    foreach ($m in @($Messages)) {
+        if (-not $m) { continue }
+        $r = [string]$m.role
+        $c = ([string]$m.content).Trim()
+        if (-not $c) { continue }
+        if ($r -eq "user") { $lines += "【作者】`n$c" }
+        elseif ($r -eq "assistant") { $lines += "【世界观架构师】`n$c" }
+    }
+    return ($lines -join "`n`n---`n`n")
+}
+
+function Get-WorldbuildHistory {
+    param([string]$BookId, [bool]$PreferArchived = $false)
+    $loc = Resolve-BookDir -BookId $BookId -PreferArchived $PreferArchived
+    $hPath = Join-Path $loc.Dir "worldbuild_chat.json"
+    if (-not (Test-Path $hPath)) { return @() }
+    try {
+        $parsed = (Read-TextSafe $hPath) | ConvertFrom-Json
+        if ($null -eq $parsed) { return @() }
+        return @($parsed)
+    } catch {
+        return @()
+    }
+}
+
+function Save-WorldbuildHistory {
+    param([string]$BookId, $Messages)
+    $id = Sanitize-Id $BookId
+    $bDir = Join-Path $ProjectsDir $id
+    if (-not (Test-Path $bDir)) { return }
+    $arr = @()
+    foreach ($m in @($Messages)) {
+        if ($m -and ($m.role -eq "user" -or $m.role -eq "assistant") -and $m.content) {
+            $arr += [ordered]@{
+                role    = [string]$m.role
+                content = [string]$m.content
+            }
+        }
+    }
+    $hPath = Join-Path $bDir "worldbuild_chat.json"
+    $json = if ($arr.Count -eq 0) { "[]" } else { ConvertTo-Json -InputObject @($arr) -Depth 6 }
+    Write-TextSafe $hPath $json
 }
 
 function Add-LocalCorsHeader {
@@ -587,6 +714,7 @@ try {
                 $bDir = Join-Path $ProjectsDir $id
                 if (Test-Path $bDir) { throw "作品目录已存在: $id" }
                 New-Item -ItemType Directory -Path (Join-Path $bDir "chapters\01_第一卷") -Force | Out-Null
+                New-Item -ItemType Directory -Path (Join-Path $bDir "characters") -Force | Out-Null
 
                 $charIds = @()
                 if ($null -ne $body.character_ids) {
@@ -636,7 +764,7 @@ try {
                     "# 01_全书总纲与分卷计划（$title）`n`n## 第一卷：`n* 核心看点：`n* 关键节点：`n  1. `n  2. `n`n## 第二卷：`n* 核心看点：`n"
                 }
                 $defaultTracker = if ($body.tracker) { [string]$body.tracker } else {
-                    "# 02_记忆与状态追踪表（$title）`n`n## 1. 当前时间线与进度`n* **当前卷**：第一卷（尚未开篇）`n* **当前时间**：`n* **核心关系状态**：`n`n## 2. 角色状态追踪`n| 角色 | 当前位置/身份 | 情感与关系状态 | 关键伏笔 |`n| :--- | :--- | :--- | :--- |`n$($charRows -join "`n")`n`n## 3. 未回收伏笔与关键物品`n* `n"
+                    "# 02_记忆与状态追踪表（$title）`n`n## 1. 当前时间线与进度`n* **当前卷**：第一卷（尚未开篇）`n* **当前时间**：`n* **核心关系状态**：`n`n## 2. 角色状态追踪`n| 角色 | 当前位置/身份 | 情感与关系状态 | 关键伏笔 |`n| :--- | :--- | :--- | :--- |`n$($charRows -join "`n")`n`n## 3. 未回收伏笔与关键物品`n* `n`n## 4. 上章定格与下章承接锚点（纯状态摘要）`n* **上一章收尾定格**：尚未开篇`n* **下章紧接动作/情绪余波**：`n"
                 }
 
                 Write-TextSafe (Join-Path $bDir "00_设定圣经.md") $defaultBible
@@ -821,16 +949,27 @@ try {
                 continue
             }
 
-            # AI Assistant: Auto-generate Scene Director Card from Bible + Outline + Tracker + User Idea
+            # AI Assistant: Auto-generate Scene Director Card from Bible + Outline + Tracker (Pure Setting+Memory by default; previous chapter prose opt-in only)
             if ($method -eq "POST" -and $path -eq "/api/projects/gen_scene_card") {
                 $body = Read-RequestJson $req
                 $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
                 $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
                 $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
 
+                $mountBible   = if ($null -ne $body.mount_bible)   { [bool]$body.mount_bible }   else { $true }
+                $mountOutline = if ($null -ne $body.mount_outline) { [bool]$body.mount_outline } else { $true }
+                $mountTracker = if ($null -ne $body.mount_tracker) { [bool]$body.mount_tracker } else { $true }
+                $mountPrev    = if ($null -ne $body.mount_prev)    { [bool]$body.mount_prev }    else { $false }
+
                 $detail = Get-ProjectDetail -BookId ([string]$body.book_id)
-                $sys = "你是专业的小说分章策划导演。请根据给出的《设定圣经》、《全书总纲》、《当前记忆与状态追踪表》以及作者的本章简短意图，输出一份结构极其清晰、可直接喂给写作模型的【场景导演卡】。`n必须包含：1. 章节标题建议 2. 空间与外部压迫/氛围 3. 角色当前状态与心理暗流 4. 3~4个必写的电影级微动作与潜台词钩子 5. 伏笔衔接点与目标字数（1600~2500字）。禁止直接写正文，只输出精炼的场景导演卡。"
-                $usr = "=== 设定圣经 ===`n$($detail.bible)`n`n=== 全书总纲 ===`n$($detail.outline)`n`n=== 当前记忆与状态追踪表 ===`n$($detail.tracker)`n`n=== 上一章结尾参考 ===`n$($detail.last_chapter_tail)`n`n=== 作者对本章的意图 ===`n$([string]$body.idea)"
+                $sys = "你是专业的小说分章策划导演。请仅根据给出的《设定圣经》、《全书总纲》、《当前记忆与状态追踪表》以及作者的本章简短意图，输出一份结构极其清晰、可直接喂给写作模型的【场景导演卡】。`n必须包含：1. 章节标题建议 2. 空间与外部压迫/氛围 3. 角色当前状态与心理暗流（严格承接记忆追踪表中的当前位置、伤势、物品与上章定格） 4. 3~4个必写的电影级微动作与潜台词钩子 5. 伏笔衔接点与目标字数（1600~2500字）。禁止直接写正文，只输出精炼的场景导演卡。"
+                $usrParts = @()
+                if ($mountBible -and $detail.bible) { $usrParts += "=== 设定圣经 ===`n$($detail.bible)" }
+                if ($mountOutline -and $detail.outline) { $usrParts += "=== 全书总纲 ===`n$($detail.outline)" }
+                if ($mountTracker -and $detail.tracker) { $usrParts += "=== 当前记忆与状态追踪表（严格承接状态与定格锚点） ===`n$($detail.tracker)" }
+                if ($mountPrev -and $detail.last_chapter_tail) { $usrParts += "=== 上一章结尾参考 ===`n$($detail.last_chapter_tail)" }
+                $usrParts += "=== 作者对本章的意图 ===`n$([string]$body.idea)"
+                $usr = $usrParts -join "`n`n"
                 $card = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.7 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; scene_card = $card } | ConvertTo-Json -Depth 4)
                 continue
@@ -844,11 +983,291 @@ try {
                 $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
 
                 $detail = Get-ProjectDetail -BookId ([string]$body.book_id)
-                $sys = "你是严谨的小说连载记忆管理员。请对比【旧版《02_记忆与状态追踪表.md》】与【刚写完的最新章节正文】，输出更新后的完整版《02_记忆与状态追踪表.md》。`n要求：`n1. 严格保留原有 Markdown 标题和表格结构；`n2. 精准更新当前卷、最新章节号、时间线、角色位置/情感变化、新埋下的伏笔或已回收的伏笔；`n3. 绝不遗漏原有尚未回收的重要伏笔；`n4. 只输出更新后的完整 Markdown 内容，不要加代码块包裹或多余解释。"
+                $sys = "你是严谨的小说连载记忆管理员。后续写作新章时，模型不会读取前文正文，而是完全依赖这份《02_记忆与状态追踪表.md》与《00_设定圣经.md》进行续写。`n请对比【旧版《02_记忆与状态追踪表.md》】与【刚写完的最新章节正文】，输出更新后的完整版《02_记忆与状态追踪表.md》。`n要求：`n1. 严格保留原有 Markdown 标题和表格结构；`n2. 精准更新当前卷、最新章节号、时间线、角色位置/伤势/持有物品/情感关系变化、新埋下或已回收的伏笔；`n3. 务必维护或补充『## 4. 上章定格与下章承接锚点（纯状态摘要）』，用100~200字精炼交代本章结尾停在哪个动作/位置/情绪与下一章紧接的悬念（严禁照抄大段原文，确保下一章不读前文也能无缝衔接）；`n4. 绝不遗漏原有尚未回收的重要伏笔，整体保持精炼控制上下文长度；`n5. 只输出更新后的完整 Markdown 内容，不要加代码块包裹或多余解释。"
                 $usr = "=== 旧版记忆与状态追踪表 ===`n$($detail.tracker)`n`n=== 最新章节标题：$([string]$body.chapter_title) ===`n$([string]$body.chapter_content)"
                 $rawProposed = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.3 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider
                 $proposed = Clean-MarkdownFence $rawProposed
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; old_tracker = $detail.tracker; proposed_tracker = $proposed } | ConvertTo-Json -Depth 4)
+                continue
+            }
+
+            # --- WORLDBUILDING Q&A & BIBLE CHECK ENDPOINTS ---
+            if ($method -eq "GET" -and $path -eq "/api/worldbuild/history") {
+                $q = Get-QueryMap $req
+                $bookId = [string]$q["book_id"]
+                if (-not $bookId) {
+                    Send-Response $req $res 200 "application/json" '{"ok":true,"messages":[]}'
+                    continue
+                }
+                $preferArch = ($q["archived"] -eq "1" -or $q["archived"] -eq "true")
+                $hist = @(Get-WorldbuildHistory -BookId $bookId -PreferArchived $preferArch)
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; messages = $hist } | ConvertTo-Json -Depth 6)
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/worldbuild/save_history") {
+                $body = Read-RequestJson $req
+                $bookId = [string]$body.book_id
+                if ($bookId) {
+                    Save-WorldbuildHistory -BookId $bookId -Messages $body.messages
+                }
+                Send-Response $req $res 200 "application/json" (@{ ok = $true } | ConvertTo-Json)
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/worldbuild/chat_stream") {
+                $body = Read-RequestJson $req
+                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
+                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
+                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $temp = if ($null -ne $body.temp) { [double]$body.temp } else { 0.75 }
+                $bookId = [string]$body.book_id
+                $focus = if ($body.focus) { [string]$body.focus } else { "worldbuild" }
+
+                $focusGuide = switch ($focus) {
+                    "bible"   { "当前聚焦阶段：【构建与深化《00_设定圣经》】——重点敲定世界观底层规则、压迫源、力量/金手指与代价、核心角色人设与不可逾越的红线。" }
+                    "outline" { "当前聚焦阶段：【构建《01_全书总纲与分卷计划》】——重点敲定主线终局目标、每一卷的核心舞台/反派/爽点爆发节点与卷末钩子。" }
+                    "tracker" { "当前聚焦阶段：【初始化《02_记忆与状态追踪表》】——重点敲定开篇时间线、角色初始位置/物品/关系状态与首卷待回收伏笔池。" }
+                    default   { "当前聚焦阶段：【全流程世界观问答访谈】——循序渐进帮作者把灵感打磨成高张力、无逻辑硬伤的设定圣经、分卷总纲与开篇记忆状态表。" }
+                }
+
+                $sysParts = @(
+                    "你是资深的长篇小说世界观架构师与总策划编辑。你正在通过【多轮问答访谈】的方式，与作者一步步共创并完善小说的世界观、设定圣经、人物关系、规则体系与分卷大纲。",
+                    $focusGuide,
+                    "【访谈交互铁律】`n1. 每次回复先用简洁要点【沉淀确认】作者刚才定下的新设定（让作者一眼看到进度，不重复空话）；`n2. 如发现潜在逻辑漏洞、同质化套路或可增强戏剧张力的切入点，直接点出并给优化建议；`n3. 随后提出 **3~4 个聚焦且高价值的关键追问**，每个问题给出 2~3 个具体可选方向（如 A/B/C，方便作者只需回『1选A，2改成……』即可高效推进）；`n4. 切勿一次性写小说正文，也不要在信息不足时擅自替作者决定核心人设；`n5. 当某块设定已经足够丰满时，主动提示作者可以点击右侧按钮将对话一键沉淀生成《00_设定圣经》《01_全书总纲》或《02_记忆追踪表》。"
+                )
+
+                if ($bookId) {
+                    try {
+                        $detail = Get-ProjectDetail -BookId $bookId
+                        $sysParts += "=== 当前绑定作品：《$($detail.meta.title)》（题材：$($detail.meta.genre)） ==="
+                        if ($detail.bible)   { $sysParts += "--- 现有《00_设定圣经.md》 ---`n$($detail.bible)" }
+                        if ($detail.outline) { $sysParts += "--- 现有《01_全书总纲与分卷计划.md》 ---`n$($detail.outline)" }
+                        if ($detail.tracker) { $sysParts += "--- 现有《02_记忆与状态追踪表.md》 ---`n$($detail.tracker)" }
+                    } catch {}
+                }
+                $charsTxt = Get-CharactersContextText -CharacterIds $body.character_ids -BookId $bookId -IncludeAllIfUnfiltered $true
+                if ($charsTxt) {
+                    $sysParts += "=== 本书角色卡参考 ===`n$charsTxt"
+                }
+
+                $chatMsgs = @(@{ role = "system"; content = ($sysParts -join "`n`n") })
+                $rawHist = @()
+                foreach ($m in @($body.messages)) {
+                    if ($m -and ($m.role -eq "user" -or $m.role -eq "assistant") -and $m.content) {
+                        $item = @{ role = [string]$m.role; content = [string]$m.content }
+                        $chatMsgs += $item
+                        $rawHist += $item
+                    }
+                }
+                if ($rawHist.Count -eq 0) {
+                    throw "对话消息不能为空"
+                }
+
+                $res.StatusCode = 200
+                $res.ContentType = "text/event-stream; charset=utf-8"
+                $res.Headers.Add("Cache-Control", "no-cache")
+                Add-LocalCorsHeader $req $res
+                $res.SendChunked = $true
+                $outStream = $res.OutputStream
+
+                try {
+                    Write-SseEvent $outStream "stage" @{ stage = "chat"; message = "世界观架构师思考中..." }
+                    $reply = Invoke-LLMChatStream -Messages $chatMsgs -Model $model -Temp $temp -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -Stage "chat" -OutStream $outStream
+                    if ($bookId -and $reply) {
+                        $rawHist += @{ role = "assistant"; content = $reply }
+                        Save-WorldbuildHistory -BookId $bookId -Messages $rawHist
+                    }
+                    Write-SseEvent $outStream "done" @{ ok = $true; reply = $reply }
+                } catch {
+                    if ($_.Exception.Message -ne "__CLIENT_ABORTED__") {
+                        try { Write-SseEvent $outStream "error" @{ ok = $false; error = $_.Exception.Message } } catch {}
+                    }
+                } finally {
+                    try { $outStream.Close() } catch {}
+                }
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/worldbuild/synthesize") {
+                $body = Read-RequestJson $req
+                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
+                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
+                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $docType = if ($body.doc_type) { [string]$body.doc_type } else { "bible" }
+                $bookId = [string]$body.book_id
+                $transcript = Format-WorldbuildTranscript $body.messages
+                if (-not $transcript) { throw "问答对话为空，请先与模型开展至少一轮世界观问答。" }
+
+                $detail = $null
+                if ($bookId) {
+                    try { $detail = Get-ProjectDetail -BookId $bookId } catch {}
+                }
+                $charsTxt = Get-CharactersContextText -CharacterIds $body.character_ids -BookId $bookId -IncludeAllIfUnfiltered $true
+                $titleHint = if ($detail) { [string]$detail.meta.title } elseif ($body.title) { [string]$body.title } else { "未命名新书" }
+
+                if ($docType -eq "all") {
+                    $sys = "你是资深小说架构师。请根据下方【世界观问答实录】，将作者敲定的全部设定系统化整理为新书的标准建书包（书名、题材、00_设定圣经、01_全书总纲与分卷计划、02_记忆与状态追踪表）。`n【输出格式铁律】必须严格按以下五个标记分段输出，不要加外层代码块，不要输出任何额外寒暄：`n<<<TITLE>>>`n（简短精准的书名）`n<<<GENRE>>>`n（题材与核心基调，如：无限流规则怪谈 / 赛博废土）`n<<<BIBLE>>>`n（完整结构化的《00_设定圣经.md》，含：1.世界观底层规则与核心压迫源 2.核心角色设定与关系红线 3.势力/力量/代价体系 4.全书核心禁忌与防吃书红线）`n<<<OUTLINE>>>`n（完整结构化的《01_全书总纲与分卷计划.md》，含主线终局与分卷/关键章节规划）`n<<<TRACKER>>>`n（完整结构化的《02_记忆与状态追踪表.md》，必须包含：1.当前时间线与进度 2.角色状态追踪Markdown表格 3.未回收伏笔与关键物品 4.上章定格与下章承接锚点）"
+                    $usr = "=== 世界观问答实录 ===`n$transcript"
+                    if ($charsTxt) { $usr += "`n`n=== 参考角色卡 ===`n$charsTxt" }
+                    $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.4 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144
+                    $cleanRaw = Clean-MarkdownFence $raw
+
+                    $outTitle   = Extract-TagBlock $cleanRaw "TITLE"
+                    $outGenre   = Extract-TagBlock $cleanRaw "GENRE"
+                    $outBible   = Clean-MarkdownFence (Extract-TagBlock $cleanRaw "BIBLE")
+                    $outOutline = Clean-MarkdownFence (Extract-TagBlock $cleanRaw "OUTLINE")
+                    $outTracker = Clean-MarkdownFence (Extract-TagBlock $cleanRaw "TRACKER")
+                    if (-not $outBible) { $outBible = $cleanRaw }
+                    if (-not $outTitle) { $outTitle = $titleHint }
+
+                    Send-Response $req $res 200 "application/json" (@{
+                        ok      = $true
+                        title   = $outTitle
+                        genre   = $outGenre
+                        bible   = $outBible
+                        outline = $outOutline
+                        tracker = $outTracker
+                    } | ConvertTo-Json -Depth 4)
+                    continue
+                }
+
+                $oldContent = ""
+                if ($detail) {
+                    if ($docType -eq "bible") { $oldContent = [string]$detail.bible }
+                    elseif ($docType -eq "outline") { $oldContent = [string]$detail.outline }
+                    elseif ($docType -eq "tracker") { $oldContent = [string]$detail.tracker }
+                }
+
+                $docInstruction = switch ($docType) {
+                    "outline" { "目标文档：《01_全书总纲与分卷计划.md》（《$titleHint》）。请把问答中敲定的主线、分卷舞台、核心冲突、每卷关键章节节点与高潮收束整合进这份总纲；如提供了旧版总纲，保留未被推翻的有效内容并与新设定无缝融合。" }
+                    "tracker" { "目标文档：《02_记忆与状态追踪表.md》（《$titleHint》）。请把问答中敲定的开篇时间线、角色初始位置/身份/物品/关系状态表、初始未回收伏笔池，以及『## 4. 上章定格与下章承接锚点（纯状态摘要）』整理为结构紧凑的 Markdown（后续写新章时不读前文，完全靠圣经+本表续写）。" }
+                    default   { "目标文档：《00_设定圣经.md》（《$titleHint》）。请把问答中敲定的世界观底层规则、核心压迫源、力量/金手指与代价、核心角色外貌/性格/关系锚点、势力设定以及不可逾越的防吃书红线，整理为清晰、可执行、无废话的 Markdown 圣经；如提供了旧版圣经，请保留未被推翻的有效设定并整合新增或修订的内容。" }
+                }
+
+                $sys = "你是严谨的长篇小说总策划与设定编辑。$docInstruction`n【严格要求】`n1. 只以作者在问答中确认的事实与原有文档为准，禁止自行编造与作者决定冲突的设定；`n2. 排版清晰、条目精炼（适配 128k 上下文预算，方便后续直接挂载写章）；`n3. 只输出最终完整 Markdown 正文，严禁使用 Markdown 代码块围栏包裹或添加任何额外解释。"
+                $usrParts = @()
+                if ($oldContent) { $usrParts += "=== 现有旧版文档（请在此基础上融合升级） ===`n$oldContent" }
+                if ($detail -and $docType -ne "bible" -and $detail.bible) { $usrParts += "=== 本书《00_设定圣经》参考 ===`n$($detail.bible)" }
+                if ($charsTxt) { $usrParts += "=== 角色卡参考 ===`n$charsTxt" }
+                $usrParts += "=== 世界观问答实录 ===`n$transcript"
+                $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.35 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144
+                $proposed = Clean-MarkdownFence $rawOut
+
+                Send-Response $req $res 200 "application/json" (@{
+                    ok               = $true
+                    doc_type         = $docType
+                    old_content      = $oldContent
+                    proposed_content = $proposed
+                } | ConvertTo-Json -Depth 4)
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/bible/check_stream") {
+                $body = Read-RequestJson $req
+                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
+                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
+                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $bookId = [string]$body.book_id
+                if (-not $bookId) { throw "请先选定一本作品再执行圣经检查。" }
+                $checkType = if ($body.check_type) { [string]$body.check_type } else { "bible_self" }
+                $preferArch = [bool]$body.archived
+                $detail = Get-ProjectDetail -BookId $bookId -PreferArchived $preferArch
+                $charsTxt = Get-CharactersContextText -CharacterIds $body.character_ids -BookId $bookId -PreferArchived $preferArch -IncludeAllIfUnfiltered $true
+
+                $sys = ""
+                $usr = ""
+                $stageMsg = ""
+                if ($checkType -eq "chapter_against_bible") {
+                    $chapTitle = [string]$body.chapter_title
+                    $chapContent = [string]$body.chapter_content
+                    if (-not $chapContent -and $body.volume -and $body.filename) {
+                        $loc = Resolve-BookDir -BookId $bookId -PreferArchived $preferArch
+                        $vName = Sanitize-Id ([string]$body.volume)
+                        $fnClean = (Sanitize-Id (([string]$body.filename) -replace '\.md$', '')) + ".md"
+                        $cPath = Join-Path $loc.Dir "chapters\$vName\$fnClean"
+                        if (-not (Test-Path $cPath)) { throw "未找到待检章节文件: $vName/$fnClean" }
+                        $chapContent = Read-TextSafe $cPath
+                        if (-not $chapTitle) { $chapTitle = "$vName/$fnClean" }
+                    }
+                    if (-not $chapContent.Trim()) { throw "待检章节正文为空，请先生成正文或在下方选择已存章节。" }
+
+                    $stageMsg = "正在对照《设定圣经》与《记忆追踪表》核查章节防吃书..."
+                    $sys = "你是极其严苛的长篇连载『防吃书审查官（圣经检查专家）』。`n请将【待检章节正文】逐条对照【《00_设定圣经》】【《01_全书总纲》】【《02_记忆与状态追踪表》】进行一致性审查（严格基于设定与记忆状态核查，不臆测未给出内容）。`n请按以下结构输出清晰、可直接执行的审查报告：`n## 1. 总体一致性评级（✅ 通过 / ⚠️ 存在轻微瑕疵 / ❌ 存在吃书硬伤）`n## 2. 🔴 严重吃书与硬冲突（违背世界观规则/红线、时间线矛盾、伤势/位置/物品与追踪表打架，务必引用原句并说明冲突点与改法）`n## 3. 🟡 人设 OOC 与细节隐患（外貌锚点、称呼、性格、关系进度偏差，或未承接追踪表关键状态）`n## 4. 🟢 伏笔承接与记忆表更新提示（本章回应了哪些旧伏笔、新埋了哪些需要在同步追踪表时记录的状态变化）`n若某一项完全没有问题，请明确写『无问题』，切勿强行挑刺。"
+                    $usrParts = @(
+                        "=== 本书《00_设定圣经》 ===`n$($detail.bible)",
+                        "=== 本书《01_全书总纲与分卷计划》 ===`n$($detail.outline)",
+                        "=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
+                    )
+                    if ($charsTxt) { $usrParts += "=== 角色卡设定 ===`n$charsTxt" }
+                    $usrParts += "=== 待检章节（$chapTitle） ===`n$chapContent"
+                    $usr = $usrParts -join "`n`n"
+                } else {
+                    $stageMsg = "正在对《设定圣经》《全书总纲》《记忆追踪表》执行全书逻辑与一致性体检..."
+                    $sys = "你是顶级的长篇小说设定架构审查官（圣经检查专家）。请对本书的《00_设定圣经》《01_全书总纲与分卷计划》《02_记忆与状态追踪表》以及挂载角色卡进行深度逻辑自检与三表交叉核验。`n请重点检查：`n1. 【世界观内部漏洞】：核心规则、力量/金手指与代价机制是否存在自相矛盾或可被轻易钻空子的致命漏洞；`n2. 【三表交叉冲突】：圣经、总纲、记忆追踪表与角色卡之间，是否存在人名、年龄、外貌锚点、物品归属、位置、时间线或关系进度的前后打架；`n3. 【长篇续写盲区预警】：因为后续写新章将【纯靠圣经+总纲+记忆状态续写，不读取前文全文】，请特别排查圣经或追踪表中缺失哪些关键状态/锚点会导致后续写崩或吃书；`n4. 【可执行修订清单】：按『🔴 严重冲突』『🟡 逻辑隐患与设定空白』『🟢 优化与精炼建议』分类列出，每条都给出具体可落地的修改建议。"
+                    $usrParts = @(
+                        "=== 本书《00_设定圣经》 ===`n$($detail.bible)",
+                        "=== 本书《01_全书总纲与分卷计划》 ===`n$($detail.outline)",
+                        "=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
+                    )
+                    if ($charsTxt) { $usrParts += "=== 挂载角色卡 ===`n$charsTxt" }
+                    $usr = $usrParts -join "`n`n"
+                }
+
+                $res.StatusCode = 200
+                $res.ContentType = "text/event-stream; charset=utf-8"
+                $res.Headers.Add("Cache-Control", "no-cache")
+                Add-LocalCorsHeader $req $res
+                $res.SendChunked = $true
+                $outStream = $res.OutputStream
+
+                try {
+                    Write-SseEvent $outStream "stage" @{ stage = "check"; message = $stageMsg }
+                    $report = Invoke-LLMStream -System $sys -User $usr -Model $model -Temp 0.25 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -Stage "check" -OutStream $outStream
+                    Write-SseEvent $outStream "done" @{ ok = $true; report = $report; check_type = $checkType }
+                } catch {
+                    if ($_.Exception.Message -ne "__CLIENT_ABORTED__") {
+                        try { Write-SseEvent $outStream "error" @{ ok = $false; error = $_.Exception.Message } } catch {}
+                    }
+                } finally {
+                    try { $outStream.Close() } catch {}
+                }
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/bible/propose_fix") {
+                $body = Read-RequestJson $req
+                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
+                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
+                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $bookId = [string]$body.book_id
+                $docType = if ($body.doc_type) { [string]$body.doc_type } else { "bible" }
+                $auditReport = [string]$body.audit_report
+                if (-not $bookId -or -not $auditReport.Trim()) { throw "缺少作品 ID 或圣经检查报告" }
+
+                $detail = Get-ProjectDetail -BookId $bookId
+                $oldContent = switch ($docType) {
+                    "outline" { [string]$detail.outline }
+                    "tracker" { [string]$detail.tracker }
+                    default   { [string]$detail.bible }
+                }
+                $docTitle = switch ($docType) {
+                    "outline" { "01_全书总纲与分卷计划.md" }
+                    "tracker" { "02_记忆与状态追踪表.md" }
+                    default   { "00_设定圣经.md" }
+                }
+
+                $sys = "你是严谨的小说设定修订编辑。请根据【圣经检查报告】中指出的冲突与改进建议，对【旧版《$docTitle》】进行精准修订。`n要求：`n1. 严格保留原有 Markdown 结构与未被报告指出问题的有效设定，绝不随意删减原有核心设定；`n2. 精准修正报告中涉及本文件的冲突、补齐缺失的防吃书锚点；`n3. 只输出修订后的完整 Markdown 内容，不要加代码块包裹或多余解释。"
+                $usr = "=== 旧版《$docTitle》 ===`n$oldContent`n`n=== 圣经检查报告 ===`n$auditReport"
+                $rawFixed = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.3 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144
+                $proposed = Clean-MarkdownFence $rawFixed
+
+                Send-Response $req $res 200 "application/json" (@{
+                    ok               = $true
+                    doc_type         = $docType
+                    old_content      = $oldContent
+                    proposed_content = $proposed
+                } | ConvertTo-Json -Depth 4)
                 continue
             }
 
@@ -918,6 +1337,44 @@ try {
                 continue
             }
 
+            if ($method -eq "POST" -and $path -eq "/api/styles/ai_fill") {
+                $body = Read-RequestJson $req
+                $idea = ([string]$body.idea).Trim()
+                if (-not $idea) { throw "请输入想要的文风描述、关键词或参考片段。" }
+                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
+                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
+                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+
+                $sys = "你是顶级中文小说文风架构师与提示词工程师。请根据作者给出的【文风需求/参考句】，设计一套可直接喂给小说大模型、去 AI 味且质感极高的【文风模块】。`n【输出格式铁律】必须严格按以下六个标记分段输出，严禁使用 Markdown 代码块围栏，不要输出任何额外寒暄：`n<<<ID>>>`n（纯英文下划线风格的短 ID，如 neon_rain_noir 或 folk_horror_chill）`n<<<NAME>>>`n（精炼有辨识度的中文文风名称，如：港风霓虹·潮湿宿命感）`n<<<TAGS>>>`n（3~4个简短标签，用英文逗号分隔）`n<<<DESC>>>`n（1~2句简洁说明该文风的核心质感与适用题材）`n<<<PROMPT>>>`n（完整可执行的【文风定位】System Prompt，包含3~4条具体到句式长短、感官调度、节奏控制与叙事视角的可落地技法，拒绝空泛套话）`n<<<ANCHOR>>>`n（一段150~260字极具该文风代表性的原创中文高质量 Few-Shot 范文锚点，展现标点节奏、感官描写与对话质感）"
+                $usr = "=== 作者的文风需求 / 参考片段 ===`n$idea"
+                if ($body.existing_prompt) {
+                    $usr += "`n`n=== 表单当前已有内容（可在此基础上润色/重构） ===`n$([string]$body.existing_prompt)"
+                }
+                $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.75 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider
+                $cleanRaw = Clean-MarkdownFence $raw
+
+                $genId     = Sanitize-Id (Extract-TagBlock $cleanRaw "ID")
+                $genName   = Extract-TagBlock $cleanRaw "NAME"
+                $genTagsRaw = Extract-TagBlock $cleanRaw "TAGS"
+                $genTags   = @($genTagsRaw -split '[,，、]' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+                $genDesc   = Extract-TagBlock $cleanRaw "DESC"
+                $genPrompt = Clean-MarkdownFence (Extract-TagBlock $cleanRaw "PROMPT")
+                $genAnchor = Clean-MarkdownFence (Extract-TagBlock $cleanRaw "ANCHOR")
+                if (-not $genName) { $genName = "AI 定制文风" }
+                if (-not $genPrompt) { $genPrompt = $cleanRaw }
+
+                $item = [ordered]@{
+                    id            = $genId
+                    name          = $genName
+                    tags          = $genTags
+                    description   = $genDesc
+                    prompt        = $genPrompt
+                    sample_anchor = $genAnchor
+                }
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; item = $item } | ConvertTo-Json -Depth 6)
+                continue
+            }
+
             if ($method -eq "POST" -and $path -eq "/api/rules/save") {
                 $body = Read-RequestJson $req
                 $id = Sanitize-Id $body.id
@@ -948,6 +1405,175 @@ try {
                 $target = Join-Path $DataDir "rules\$id.json"
                 if (Test-Path $target) { Remove-Item $target -Force }
                 Send-Response $req $res 200 "application/json" (@{ ok = $true } | ConvertTo-Json)
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/rules/ai_create") {
+                $body = Read-RequestJson $req
+                $idea = ([string]$body.idea).Trim()
+                if (-not $idea) { throw "请描述想解决的写作痛点或要约束的铁律目标。" }
+                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
+                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
+                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+
+                $existingRules = @(Read-JsonDir (Join-Path $DataDir "rules") | Sort-Object order)
+                $maxOrder = 0
+                $existingSummary = @()
+                foreach ($r in $existingRules) {
+                    if ([int]$r.order -gt $maxOrder) { $maxOrder = [int]$r.order }
+                    $existingSummary += "$($r.order). [$($r.category)] $($r.name): $($r.description)"
+                }
+                $nextOrder = $maxOrder + 1
+                $nextPrefix = $nextOrder.ToString("00")
+
+                $sys = "你是精通大模型中文小说调教的主编与 Prompt 约束专家。请根据作者的痛点需求，创造一块高执行力、防跑偏的【铁律积木块】`n【输出格式铁律】必须严格按以下五个标记分段输出，严禁使用 Markdown 代码块围栏，不要输出任何额外解释：`n<<<ID>>>`n（格式为 ${nextPrefix}_英文下划线短名，如 ${nextPrefix}_combat_impact）`n<<<NAME>>>`n（简短有力的中文铁律名称，12字以内）`n<<<CATEGORY>>>`n（2~4字分类标签，如：文风净化 / 镜头节奏 / 感官细节 / 对话人设 / 剧情策略 / 氛围控制）`n<<<DESC>>>`n（一句话说明这块铁律专门治什么毛病或强化什么质感）`n<<<CONTENT>>>`n（完整可直接插入 System Prompt 的铁律正文，以【铁律·xxx】开头，包含2~4条具体、可验证、带正反例对比的硬约束，避免空泛口号）"
+                $usr = "=== 现有铁律库（避免重复，保持风格一致） ===`n$($existingSummary -join "`n")`n`n=== 作者想创造的新铁律需求 ===`n$idea"
+                $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.65 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider
+                $cleanRaw = Clean-MarkdownFence $raw
+
+                $genId      = Sanitize-Id (Extract-TagBlock $cleanRaw "ID")
+                $genName    = Extract-TagBlock $cleanRaw "NAME"
+                $genCat     = Extract-TagBlock $cleanRaw "CATEGORY"
+                $genDesc    = Extract-TagBlock $cleanRaw "DESC"
+                $genContent = Clean-MarkdownFence (Extract-TagBlock $cleanRaw "CONTENT")
+                if (-not $genName) { $genName = "AI 定制铁律" }
+                if (-not $genCat) { $genCat = "自定义" }
+                if (-not $genContent) { $genContent = $cleanRaw }
+
+                $item = [ordered]@{
+                    id              = $genId
+                    name            = $genName
+                    category        = $genCat
+                    order           = $nextOrder
+                    enabled_default = $true
+                    description     = $genDesc
+                    content         = $genContent
+                }
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; item = $item } | ConvertTo-Json -Depth 6)
+                continue
+            }
+
+            # --- BOOK-SCOPED CHARACTERS (projects/<book_id>/characters/) ---
+            if ($method -eq "POST" -and $path -eq "/api/projects/characters/save") {
+                $body = Read-RequestJson $req
+                $bookId = Sanitize-Id ([string]$body.book_id)
+                $bDir = Join-Path $ProjectsDir $bookId
+                if (-not (Test-Path $bDir)) { throw "未找到连载中作品（归档作品只读）: $bookId" }
+                $cDir = Join-Path $bDir "characters"
+                if (-not (Test-Path $cDir)) { New-Item -ItemType Directory -Path $cDir -Force | Out-Null }
+
+                $id = Sanitize-Id ([string]$body.id)
+                $name = ([string]$body.name).Trim()
+                if (-not $name) { throw "角色名称不能为空" }
+                $obj = [ordered]@{
+                    id      = $id
+                    name    = $name
+                    role    = [string]$body.role
+                    content = [string]$body.content
+                }
+                Write-JsonFile (Join-Path $cDir "$id.json") $obj
+                if ($body.old_id) {
+                    $oldId = Sanitize-Id ([string]$body.old_id)
+                    if ($oldId -ne $id) {
+                        $oldPath = Join-Path $cDir "$oldId.json"
+                        if (Test-Path $oldPath) { Remove-Item $oldPath -Force }
+                    }
+                }
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; item = $obj } | ConvertTo-Json -Depth 6)
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/projects/characters/delete") {
+                $body = Read-RequestJson $req
+                $bookId = Sanitize-Id ([string]$body.book_id)
+                $bDir = Join-Path $ProjectsDir $bookId
+                if (-not (Test-Path $bDir)) { throw "未找到连载中作品: $bookId" }
+                $id = Sanitize-Id ([string]$body.id)
+                $target = Join-Path $bDir "characters\$id.json"
+                if (Test-Path $target) { Remove-Item $target -Force }
+                Send-Response $req $res 200 "application/json" (@{ ok = $true } | ConvertTo-Json)
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/projects/characters/ai_fill") {
+                $body = Read-RequestJson $req
+                $bookId = [string]$body.book_id
+                if (-not $bookId) { throw "请先选定一本作品再为该书生成角色卡。" }
+                $idea = ([string]$body.idea).Trim()
+                if (-not $idea) { throw "请输入角色定位或一句话设想。" }
+                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
+                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
+                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+
+                $detail = Get-ProjectDetail -BookId $bookId
+                $sys = "你是专业的小说人物策划编辑。请结合本书的《00_设定圣经》与作者的角色设想，为本书设计一张精炼、立得住、可直接挂载写作的【作品专属角色卡】。`n【输出格式铁律】必须严格按以下四个标记分段输出，严禁使用 Markdown 代码块围栏，不要输出多余解释：`n<<<ID>>>`n（纯英文下划线短 ID，如 lin_mo 或 deputy_director）`n<<<NAME>>>`n（角色全名及简短标签，如：林默（冷面法医））`n<<<ROLE>>>`n（2~6字定位，如：男主 / 女主 / 核心反派 / 关键配角）`n<<<CONTENT>>>`n（以【角色卡：xxx】开头，精炼写出身份背景、外貌与声纹记忆锚点、表层/深层性格反差、与核心人物的关系张力、标志性微动作与绝对不可违背的 OOC 红线；控制在 200~380 字，适配 128k 精简上下文）"
+                $usr = "=== 本书《00_设定圣经》 ===`n$($detail.bible)`n`n=== 作者对本角色的设想 ===`n$idea"
+                if ($body.existing_content) {
+                    $usr += "`n`n=== 当前角色卡草稿（可在此基础上深化润色） ===`n$([string]$body.existing_content)"
+                }
+                $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.7 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider
+                $cleanRaw = Clean-MarkdownFence $raw
+
+                $genId      = Sanitize-Id (Extract-TagBlock $cleanRaw "ID")
+                $genName    = Extract-TagBlock $cleanRaw "NAME"
+                $genRole    = Extract-TagBlock $cleanRaw "ROLE"
+                $genContent = Clean-MarkdownFence (Extract-TagBlock $cleanRaw "CONTENT")
+                if (-not $genName) { $genName = "AI 生成角色" }
+                if (-not $genRole) { $genRole = "重要角色" }
+                if (-not $genContent) { $genContent = $cleanRaw }
+
+                $item = [ordered]@{
+                    id      = $genId
+                    name    = $genName
+                    role    = $genRole
+                    content = $genContent
+                }
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; item = $item } | ConvertTo-Json -Depth 6)
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/projects/characters/ai_extract_from_bible") {
+                $body = Read-RequestJson $req
+                $bookId = Sanitize-Id ([string]$body.book_id)
+                $bDir = Join-Path $ProjectsDir $bookId
+                if (-not (Test-Path $bDir)) { throw "未找到连载中作品（归档作品只读）: $bookId" }
+                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
+                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
+                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+
+                $detail = Get-ProjectDetail -BookId $bookId
+                if (-not $detail.bible.Trim()) { throw "本书《00_设定圣经.md》为空，请先完善圣经设定。" }
+
+                $sys = "你是专业的小说设定整理编辑。请仔细阅读本书的《00_设定圣经》与《02_记忆与状态追踪表》，为书中已明确出场的核心角色（2~6名）分别抽取并生成【作品专属角色卡】。`n【输出格式铁律】每位角色必须严格包裹在 <<<CHAR_START>>> 与 <<<CHAR_END>>> 之间，内部严格包含 <<<ID>>>、<<<NAME>>>、<<<ROLE>>>、<<<CONTENT>>> 四个标记，严禁使用 Markdown 代码块围栏或额外寒暄：`n<<<CHAR_START>>>`n<<<ID>>>`n英文下划线ID`n<<<NAME>>>`n角色名（简短特征）`n<<<ROLE>>>`n定位（男主/女主/反派/配角）`n<<<CONTENT>>>`n【角色卡：xxx】...（180~320字，严格忠于圣经，含身份、外貌/声纹锚点、性格反差、标志性细节）`n<<<CHAR_END>>>"
+                $usr = "=== 本书《00_设定圣经》 ===`n$($detail.bible)`n`n=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
+                $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.35 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144
+                $cleanRaw = Clean-MarkdownFence $raw
+
+                $cDir = Join-Path $bDir "characters"
+                if (-not (Test-Path $cDir)) { New-Item -ItemType Directory -Path $cDir -Force | Out-Null }
+
+                $matches = [regex]::Matches($cleanRaw, "(?s)<<<CHAR_START>>>(.*?)<<<CHAR_END>>>")
+                $saved = @()
+                foreach ($m in $matches) {
+                    $blk = $m.Groups[1].Value
+                    $cid = Sanitize-Id (Extract-TagBlock $blk "ID")
+                    $cname = Extract-TagBlock $blk "NAME"
+                    $crole = Extract-TagBlock $blk "ROLE"
+                    $ccontent = Clean-MarkdownFence (Extract-TagBlock $blk "CONTENT")
+                    if (-not $cname -or -not $ccontent) { continue }
+                    $cObj = [ordered]@{
+                        id      = $cid
+                        name    = $cname
+                        role    = if ($crole) { $crole } else { "核心角色" }
+                        content = $ccontent
+                    }
+                    Write-JsonFile (Join-Path $cDir "$cid.json") $cObj
+                    $saved += $cObj
+                }
+                if ($saved.Count -eq 0) {
+                    throw "未能从模型返回中解析出角色卡，请检查《00_设定圣经》是否已写明具体角色信息或重试。"
+                }
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; count = $saved.Count; characters = $saved } | ConvertTo-Json -Depth 6)
                 continue
             }
 
