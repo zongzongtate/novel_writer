@@ -3101,20 +3101,31 @@ function renderWorldbuildChapterSelect() {
   sel.innerHTML = opts.join("");
 }
 
+let wbHistoryLoadError = "";
+let wbHistoryLoadedBookId = "";
+
 function renderWorldbuildChat() {
   const box = document.getElementById("wbChatMessages");
   if (!box) return;
+  const errBanner = wbHistoryLoadError ? `
+    <div style="border:1px solid rgba(255,95,109,0.5);background:rgba(255,95,109,0.1);border-radius:10px;padding:12px 14px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+      <div style="font-size:12.5px;line-height:1.6;color:#ffd0d5;">
+        <strong>⚠️ 世界观对话历史加载失败</strong>（为防止误覆盖磁盘原记录，已暂停写入）<br/>
+        <span style="opacity:0.9;">原因：${escapeHtml(wbHistoryLoadError)}</span>
+      </div>
+      <button class="btn btn-warn btn-sm" style="flex:0 0 auto;" onclick="loadWorldbuildHistory()">🔄 重新加载历史</button>
+    </div>` : "";
   if (!wbMessages.length) {
-    box.innerHTML = `
+    box.innerHTML = errBanner + `
       <div style="color:var(--muted);font-size:13px;line-height:1.8;padding:10px 6px;">
         <div style="font-weight:700;color:#c9d6ec;margin-bottom:6px;">👋 欢迎来到世界观问答构思工坊</div>
         <div>1. 直接输入一句灵感（或点击上方快捷起手词），已配置的模型将化身总策划，以<strong>多轮选择题 + 追问</strong>带你一步步搭出严密的世界观与《设定圣经》。</div>
-        <div>2. 若顶部已选定作品，模型会自动阅读该书现有的《设定圣经》《全书总纲》《记忆追踪表》，避免重复提问。</div>
-        <div>3. 问答告一段落后，点击右侧<strong>「生成/更新《设定圣经》/《全书总纲》/《记忆追踪表》」</strong>（带红绿 Diff 预览确认）或<strong>「基于对话一键建新书」</strong>。</div>
+        <div>2. 若顶部已选定作品，模型会自动阅读该书现有的《设定圣经》《全书总纲》《当前卷细纲》《记忆追踪表》，避免重复提问。</div>
+        <div>3. 问答告一段落后，点击右侧<strong>「生成/更新《设定圣经》/《全书总纲》/《当前卷细纲》/《记忆追踪表》」</strong>（带红绿 Diff 预览确认）或<strong>「基于对话一键建新书」</strong>。</div>
       </div>`;
     return;
   }
-  box.innerHTML = wbMessages.map((m, idx) => `
+  box.innerHTML = errBanner + wbMessages.map((m, idx) => `
     <div class="chat-msg ${m.role === "user" ? "user" : "assistant"}" data-msg-idx="${idx}">
       <div class="chat-role">
         <span>${m.role === "user" ? "🧑‍💻 作者" : "🧭 世界观架构师"}</span>
@@ -3127,18 +3138,28 @@ function renderWorldbuildChat() {
 
 async function loadWorldbuildHistory() {
   if (ACTIVE_BOOK) {
+    const targetBookId = ACTIVE_BOOK.id;
     try {
-      const res = await api(`/api/worldbuild/history?book_id=${encodeURIComponent(ACTIVE_BOOK.id)}&archived=${ACTIVE_BOOK.archived ? "1" : "0"}`);
+      const res = await api(`/api/worldbuild/history?book_id=${encodeURIComponent(targetBookId)}&archived=${ACTIVE_BOOK.archived ? "1" : "0"}`);
       wbMessages = Array.isArray(res.messages) ? res.messages : [];
-    } catch {
-      wbMessages = [];
+      wbHistoryLoadError = "";
+      wbHistoryLoadedBookId = targetBookId;
+    } catch (err) {
+      wbHistoryLoadError = (err && err.message) ? err.message : "无法连接本地服务";
+      if (wbHistoryLoadedBookId !== targetBookId) {
+        wbMessages = [];
+      }
+      toast("⚠️ 读取世界观历史失败：" + wbHistoryLoadError);
     }
   } else {
+    wbHistoryLoadError = "";
+    wbHistoryLoadedBookId = "";
     try {
       const raw = localStorage.getItem(WB_FREE_STORAGE_KEY);
       wbMessages = raw ? JSON.parse(raw) : [];
-    } catch {
+    } catch (err) {
       wbMessages = [];
+      toast("⚠️ 读取本地自由构思缓存失败：" + (err?.message || "格式损坏"));
     }
   }
   renderWorldbuildChat();
@@ -3147,14 +3168,27 @@ async function loadWorldbuildHistory() {
 
 async function persistWorldbuildHistory() {
   if (ACTIVE_BOOK && !ACTIVE_BOOK.archived) {
+    if (wbHistoryLoadError) {
+      toast("⚠️ 历史尚未成功加载，已跳过保存以防覆盖磁盘原有记录。");
+      return false;
+    }
     try {
       await api("/api/worldbuild/save_history", { book_id: ACTIVE_BOOK.id, messages: wbMessages });
-    } catch {}
+      return true;
+    } catch (err) {
+      toast("⚠️ 对话历史保存失败：" + (err?.message || "无法写入磁盘"));
+      return false;
+    }
   } else if (!ACTIVE_BOOK) {
     try {
       localStorage.setItem(WB_FREE_STORAGE_KEY, JSON.stringify(wbMessages));
-    } catch {}
+      return true;
+    } catch (err) {
+      toast("⚠️ 自由构思对话本地暂存失败：" + (err?.message || "存储空间不足"));
+      return false;
+    }
   }
+  return false;
 }
 
 function useWorldbuildStarter(text) {
@@ -3188,6 +3222,9 @@ function stopWorldbuildChat() {
 
 async function sendWorldbuildChat() {
   if (wbAbortCtrl) return;
+  if (ACTIVE_BOOK && wbHistoryLoadError) {
+    return toast("⚠️ 当前作品的历史记录尚未加载成功，请先点击「🔄 重新加载历史」避免覆盖磁盘原记录！");
+  }
   const input = document.getElementById("wbInput");
   const text = input.value.trim();
   if (!text) return toast("请输入你的世界观想法或对问题的回答");
@@ -3266,7 +3303,10 @@ async function sendWorldbuildChat() {
           liveChars.textContent = nextTxt.length + " 字";
         } else if (curEvent === "done") {
           updateAssistantBubble(data.reply || wbMessages[assistantIdx].content);
-          statusText.textContent = "✅ 回复完成，可继续追问或点右侧沉淀进《设定圣经》";
+          statusText.textContent = data.save_error
+            ? "⚠️ 回复完成，但历史未落盘：" + data.save_error
+            : "✅ 回复完成，可继续追问或点右侧沉淀进《设定圣经》";
+          if (data.save_error) toast("⚠️ 对话历史未保存：" + data.save_error);
           liveChars.textContent = (wbMessages[assistantIdx].content || "").length + " 字";
         } else if (curEvent === "error") {
           throw new Error(data.error);

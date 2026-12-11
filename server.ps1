@@ -4,12 +4,26 @@
 )
 
 $ErrorActionPreference = "Stop"
+$__InitialFuncNames = [System.Collections.Generic.HashSet[string]]::new([string[]](Get-ChildItem Function:\ | Select-Object -ExpandProperty Name))
+try { [System.Net.ServicePointManager]::DefaultConnectionLimit = 64 } catch {}
+
 $RootDir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DataDir     = Join-Path $RootDir "data"
 $ProjectsDir = Join-Path $RootDir "projects"
 $ArchiveDir  = Join-Path $ProjectsDir "_archive"
 $UiFile      = Join-Path $RootDir "ui\index.html"
 $OutDir      = Join-Path $RootDir "outputs"
+$LogsDir     = Join-Path $RootDir "logs"
+$LogFile     = Join-Path $LogsDir "server.log"
+
+$ProviderDefaultModels = @{
+    deepseek   = "deepseek-chat"
+    minimax    = "MiniMax-M2.5"
+    venice     = "venice-uncensored"
+    openrouter = "deepseek/deepseek-chat-v3-0324"
+    qwen       = "qwen-plus"
+    custom     = "llama3"
+}
 
 foreach ($p in @(
     (Join-Path $DataDir "styles\approved"),
@@ -20,9 +34,83 @@ foreach ($p in @(
     (Join-Path $DataDir "presets"),
     $ProjectsDir,
     $ArchiveDir,
-    $OutDir
+    $OutDir,
+    $LogsDir
 )) {
     if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null }
+}
+
+function Write-ServerLog {
+    param([string]$Level = "INFO", [string]$Message = "")
+    $ts = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+    $line = "[$ts][$Level] $Message"
+    $mtx = $null
+    $locked = $false
+    try {
+        $mtx = New-Object System.Threading.Mutex($false, "Local\NovelWriterLogMutex")
+        $locked = $mtx.WaitOne(2000)
+        if ($locked -and $LogFile) {
+            if ((Test-Path $LogFile) -and ((Get-Item $LogFile).Length -gt 2097152)) {
+                $oldLog = "$LogFile.old"
+                if (Test-Path $oldLog) { Remove-Item $oldLog -Force -ErrorAction SilentlyContinue }
+                Move-Item $LogFile $oldLog -Force -ErrorAction SilentlyContinue
+            }
+            [System.IO.File]::AppendAllText($LogFile, "$line`r`n", [System.Text.UTF8Encoding]::new($false))
+        }
+    } catch {} finally {
+        if ($locked -and $mtx) { try { $mtx.ReleaseMutex() } catch {} }
+        if ($mtx) { try { $mtx.Dispose() } catch {} }
+    }
+    try {
+        $fg = switch ($Level) {
+            "ERROR" { "Red" }
+            "WARN"  { "Yellow" }
+            default { "Gray" }
+        }
+        Write-Host $line -ForegroundColor $fg
+    } catch {}
+}
+
+function Resolve-LLMRequest {
+    param($Body)
+    $provider = if ($Body -and $Body.provider) { [string]$Body.provider } else { "deepseek" }
+    $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$Body.api_base) -CustomKey ([string]$Body.api_key)
+    $fallbackModel = if ($ProviderDefaultModels -and $ProviderDefaultModels.ContainsKey($provider)) {
+        [string]$ProviderDefaultModels[$provider]
+    } else {
+        "deepseek-chat"
+    }
+    $model = if ($Body -and $Body.model -and ([string]$Body.model).Trim()) {
+        ([string]$Body.model).Trim()
+    } else {
+        $fallbackModel
+    }
+    return @{
+        Provider = $provider
+        Cfg      = $cfg
+        Model    = $model
+    }
+}
+
+function Get-HttpErrorInfo {
+    param([string]$Message)
+    $msg = if ($Message) { $Message } else { "内部服务异常" }
+    if ($msg -match '归档作品|归档只读|只读') {
+        return @{ Status = 409; Code = "ARCHIVED_READONLY"; Message = $msg }
+    }
+    if ($msg -match '未找到|不存在') {
+        return @{ Status = 404; Code = "NOT_FOUND"; Message = $msg }
+    }
+    if ($msg -match '缺少|不能为空|请先|请输入|请描述|请填写|不支持') {
+        return @{ Status = 400; Code = "BAD_REQUEST"; Message = $msg }
+    }
+    if ($msg -match 'API Key|HTTP 401|HTTP 403') {
+        return @{ Status = 401; Code = "AUTH_ERROR"; Message = $msg }
+    }
+    if ($msg -match 'API 请求失败|上游|超时|timed out|基础连接已关闭|未能解析|MiniMax 错误|HTTP 5\d\d|HTTP 429') {
+        return @{ Status = 502; Code = "UPSTREAM_ERROR"; Message = $msg }
+    }
+    return @{ Status = 500; Code = "INTERNAL_ERROR"; Message = $msg }
 }
 
 function Get-EnvMap {
@@ -153,7 +241,21 @@ function Clean-MarkdownFence {
 
 function Read-TextSafe {
     param([string]$Path)
-    if (Test-Path $Path) { return [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8) }
+    if (-not (Test-Path $Path)) { return "" }
+    for ($attempt = 0; $attempt -lt 3; $attempt++) {
+        $fs = $null; $sr = $null
+        try {
+            $fs = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+            $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
+            return $sr.ReadToEnd()
+        } catch [System.IO.IOException] {
+            if ($attempt -ge 2) { throw }
+            Start-Sleep -Milliseconds 60
+        } finally {
+            if ($sr) { try { $sr.Close() } catch {} }
+            if ($fs) { try { $fs.Close() } catch {} }
+        }
+    }
     return ""
 }
 
@@ -161,7 +263,19 @@ function Write-TextSafe {
     param([string]$Path, [string]$Text)
     $dir = Split-Path -Parent $Path
     if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    [System.IO.File]::WriteAllText($Path, $Text, [System.Text.UTF8Encoding]::new($false))
+    $tmpPath = "$Path.tmp.$([Guid]::NewGuid().ToString('N').Substring(0,8))"
+    $mtx = $null
+    $locked = $false
+    try {
+        [System.IO.File]::WriteAllText($tmpPath, $Text, [System.Text.UTF8Encoding]::new($false))
+        $mtx = New-Object System.Threading.Mutex($false, "Local\NovelWriterFileMutex")
+        $locked = $mtx.WaitOne(5000)
+        [System.IO.File]::Copy($tmpPath, $Path, $true)
+    } finally {
+        if ($locked -and $mtx) { try { $mtx.ReleaseMutex() } catch {} }
+        if ($mtx) { try { $mtx.Dispose() } catch {} }
+        if (Test-Path $tmpPath) { Remove-Item $tmpPath -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 function Read-JsonDir {
@@ -395,13 +509,9 @@ function Invoke-LLMChatStream {
     $httpReq.Timeout = 240000
     $httpReq.ReadWriteTimeout = 240000
 
-    $maxTok = if ($MaxTokens -gt 0) {
-        $MaxTokens
-    } elseif ($Model -match '(?i)(reasoner|r1|qwq|thinking)') {
-        8192
-    } else {
-        4096
-    }
+    $isThinkingModel = ($Model -match '(?i)(reasoner|r1|qwq|think|gemma-4|o1|o3|o4|gemini-2\.5|claude-3-7|sonnet-4|opus-4)')
+    $baseTok = if ($MaxTokens -gt 0) { $MaxTokens } else { 4096 }
+    $maxTok = if ($isThinkingModel -and $baseTok -lt 8192) { 8192 } else { $baseTok }
 
     $cleanMsgs = @()
     foreach ($m in @($Messages)) {
@@ -531,9 +641,30 @@ function Invoke-LLMOnce {
         [string]$ApiKey,
         [bool]$RequiresKey = $true,
         [string]$Provider = "deepseek",
-        [int]$MaxTokens = 0
+        [int]$MaxTokens = 0,
+        [int]$MaxRetries = 2
     )
-    return Invoke-LLMStream -System $System -User $User -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage "once" -OutStream $null -MaxTokens $MaxTokens
+    $attempt = 0
+    while ($true) {
+        $attempt++
+        try {
+            $out = Invoke-LLMStream -System $System -User $User -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage "once" -OutStream $null -MaxTokens $MaxTokens
+            if (-not [string]::IsNullOrWhiteSpace($out)) {
+                return $out
+            }
+            throw "上游模型返回空内容（可能提前断连或思维链耗尽 token 预算）"
+        } catch {
+            $errMsg = $_.Exception.Message
+            if ($errMsg -eq "__CLIENT_ABORTED__") { throw }
+            $nonRetryable = ($errMsg -match 'API Key|接口地址不能为空|HTTP 400|HTTP 401|HTTP 403|HTTP 404|HTTP 422')
+            if ($nonRetryable -or $attempt -gt $MaxRetries) {
+                throw
+            }
+            $delayMs = 1500 * $attempt
+            Write-ServerLog "WARN" "Invoke-LLMOnce [$Provider/$Model] 第 $attempt 次失败，${delayMs}ms 后自动重试: $errMsg"
+            Start-Sleep -Milliseconds $delayMs
+        }
+    }
 }
 
 function Extract-TagBlock {
@@ -602,11 +733,16 @@ function Get-WorldbuildHistory {
     $hPath = Join-Path $loc.Dir "worldbuild_chat.json"
     if (-not (Test-Path $hPath)) { return @() }
     try {
-        $parsed = (Read-TextSafe $hPath) | ConvertFrom-Json
+        $raw = Read-TextSafe $hPath
+        if ([string]::IsNullOrWhiteSpace($raw)) { return @() }
+        $parsed = $raw | ConvertFrom-Json
         if ($null -eq $parsed) { return @() }
         return @($parsed)
     } catch {
-        return @()
+        $bak = "$hPath.corrupt.$(Get-Date -Format 'yyyyMMdd_HHmmss').bak"
+        try { Copy-Item $hPath $bak -Force -ErrorAction SilentlyContinue } catch {}
+        Write-ServerLog "ERROR" "worldbuild_chat.json 解析失败 ($hPath)，已备份至 $bak : $($_.Exception.Message)"
+        throw "世界观对话历史文件损坏（已自动备份至 $(Split-Path -Leaf $bak)），请检查原文件后再重试。"
     }
 }
 
@@ -614,7 +750,13 @@ function Save-WorldbuildHistory {
     param([string]$BookId, $Messages)
     $id = Sanitize-Id $BookId
     $bDir = Join-Path $ProjectsDir $id
-    if (-not (Test-Path $bDir)) { return }
+    if (-not (Test-Path $bDir)) {
+        $archDir = Join-Path $ArchiveDir $id
+        if (Test-Path $archDir) {
+            throw "当前作品已归档只读，无法保存世界观对话历史: $id"
+        }
+        throw "未找到作品目录，世界观对话历史未能保存: $id"
+    }
     $arr = @()
     foreach ($m in @($Messages)) {
         if ($m -and ($m.role -eq "user" -or $m.role -eq "assistant") -and $m.content) {
@@ -657,37 +799,48 @@ function Read-RequestJson {
     return ($raw | ConvertFrom-Json)
 }
 
-$listener = New-Object System.Net.HttpListener
-$urlPrefix = "http://127.0.0.1:$Port/"
-$listener.Prefixes.Add($urlPrefix)
-try {
-    $listener.Start()
-} catch [System.Net.HttpListenerException] {
-    Write-Host "检测到端口 $Port 已被占用（可能已有一个 Novel Writer Studio 正在运行）。" -ForegroundColor Yellow
-    if ($OpenBrowser) {
-        Start-Process $urlPrefix | Out-Null
-    }
-    exit 0
-}
-
-Write-Host "Novel Writer Studio V2 (Full Pipeline + Streaming + Editable Diff) running on $urlPrefix" -ForegroundColor Cyan
-if ($OpenBrowser) {
-    Start-Process $urlPrefix | Out-Null
-}
-
-try {
-    while ($listener.IsListening) {
-        $ctx = $listener.GetContext()
-        $req = $ctx.Request
-        $res = $ctx.Response
-        $path = $req.Url.AbsolutePath
-        $method = $req.HttpMethod
-
+function Test-ServerHealthProbe {
+    param([int]$TargetPort, [int]$TimeoutMs = 2500)
+    try {
+        $probeReq = [System.Net.HttpWebRequest]::Create("http://127.0.0.1:$TargetPort/api/health")
+        $probeReq.Method = "GET"
+        $probeReq.Timeout = $TimeoutMs
+        $probeReq.ReadWriteTimeout = $TimeoutMs
+        $probeResp = $probeReq.GetResponse()
         try {
+            $sr = New-Object System.IO.StreamReader($probeResp.GetResponseStream(), [System.Text.Encoding]::UTF8)
+            $raw = $sr.ReadToEnd()
+            $sr.Close()
+            $obj = $raw | ConvertFrom-Json
+            if ($obj -and $obj.ok -eq $true -and $obj.app -eq "novel_writer") {
+                return @{ Alive = $true; Pid = $obj.pid }
+            }
+        } finally {
+            $probeResp.Close()
+        }
+    } catch {}
+    return @{ Alive = $false; Pid = $null }
+}
+
+function Invoke-HttpRequest {
+    param($ctx)
+    $ErrorActionPreference = "Stop"
+    $req = $ctx.Request
+    $res = $ctx.Response
+    $path = $req.Url.AbsolutePath
+    $method = $req.HttpMethod
+
+    try {
+        do {
             if ($method -eq "OPTIONS") {
                 $res.Headers.Add("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
                 $res.Headers.Add("Access-Control-Allow-Headers", "Content-Type")
                 Send-Response $req $res 204 "text/plain" ""
+                continue
+            }
+
+            if ($method -eq "GET" -and $path -eq "/api/health") {
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; app = "novel_writer"; pid = $PID; port = $Port } | ConvertTo-Json -Compress)
                 continue
             }
 
@@ -889,9 +1042,8 @@ try {
 
             if ($method -eq "POST" -and $path -eq "/api/projects/gen_volume_outline") {
                 $body = Read-RequestJson $req
-                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
-                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
-                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $llm = Resolve-LLMRequest $body
+                $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
                 $bookId = [string]$body.book_id
                 if (-not $bookId) { throw "缺少作品 ID" }
 
@@ -1025,9 +1177,8 @@ try {
             # AI Assistant: Auto-generate Scene Director Card from Bible + Outline + Tracker (Pure Setting+Memory by default; previous chapter prose opt-in only)
             if ($method -eq "POST" -and $path -eq "/api/projects/gen_scene_card") {
                 $body = Read-RequestJson $req
-                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
-                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
-                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $llm = Resolve-LLMRequest $body
+                $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
 
                 $mountBible      = if ($null -ne $body.mount_bible)       { [bool]$body.mount_bible }       else { $true }
                 $mountOutline    = if ($null -ne $body.mount_outline)     { [bool]$body.mount_outline }     else { $true }
@@ -1054,9 +1205,8 @@ try {
             # AI Assistant: Propose updated 02_记忆与状态追踪表.md after finishing a chapter
             if ($method -eq "POST" -and $path -eq "/api/projects/propose_tracker_sync") {
                 $body = Read-RequestJson $req
-                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
-                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
-                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $llm = Resolve-LLMRequest $body
+                $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
 
                 $detail = Get-ProjectDetail -BookId ([string]$body.book_id)
                 $sys = "你是严谨的小说连载记忆管理员。后续写作新章时，模型不会读取前文正文，而是完全依赖这份《02_记忆与状态追踪表.md》与《00_设定圣经.md》进行续写。`n请对比【旧版《02_记忆与状态追踪表.md》】与【刚写完的最新章节正文】，输出更新后的完整版《02_记忆与状态追踪表.md》。`n要求：`n1. 严格保留原有 Markdown 标题和表格结构；`n2. 精准更新当前卷、最新章节号、时间线、角色位置/伤势/持有物品/情感关系变化、新埋下或已回收的伏笔；`n3. 务必维护或补充『## 4. 上章定格与下章承接锚点（纯状态摘要）』，用100~200字精炼交代本章结尾停在哪个动作/位置/情绪与下一章紧接的悬念（严禁照抄大段原文，确保下一章不读前文也能无缝衔接）；`n4. 绝不遗漏原有尚未回收的重要伏笔，整体保持精炼控制上下文长度；`n5. 只输出更新后的完整 Markdown 内容，不要加代码块包裹或多余解释。"
@@ -1093,9 +1243,8 @@ try {
 
             if ($method -eq "POST" -and $path -eq "/api/worldbuild/chat_stream") {
                 $body = Read-RequestJson $req
-                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
-                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
-                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $llm = Resolve-LLMRequest $body
+                $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
                 $temp = if ($null -ne $body.temp) { [double]$body.temp } else { 0.75 }
                 $bookId = [string]$body.book_id
                 $focus = if ($body.focus) { [string]$body.focus } else { "worldbuild" }
@@ -1153,11 +1302,17 @@ try {
                 try {
                     Write-SseEvent $outStream "stage" @{ stage = "chat"; message = "世界观架构师思考中..." }
                     $reply = Invoke-LLMChatStream -Messages $chatMsgs -Model $model -Temp $temp -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -Stage "chat" -OutStream $outStream
+                    $saveErr = ""
                     if ($bookId -and $reply) {
                         $rawHist += @{ role = "assistant"; content = $reply }
-                        Save-WorldbuildHistory -BookId $bookId -Messages $rawHist
+                        try {
+                            Save-WorldbuildHistory -BookId $bookId -Messages $rawHist
+                        } catch {
+                            $saveErr = $_.Exception.Message
+                            Write-ServerLog "WARN" "chat_stream 历史保存失败 ($bookId): $saveErr"
+                        }
                     }
-                    Write-SseEvent $outStream "done" @{ ok = $true; reply = $reply }
+                    Write-SseEvent $outStream "done" @{ ok = $true; reply = $reply; save_error = $saveErr }
                 } catch {
                     if ($_.Exception.Message -ne "__CLIENT_ABORTED__") {
                         try { Write-SseEvent $outStream "error" @{ ok = $false; error = $_.Exception.Message } } catch {}
@@ -1170,9 +1325,8 @@ try {
 
             if ($method -eq "POST" -and $path -eq "/api/worldbuild/synthesize") {
                 $body = Read-RequestJson $req
-                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
-                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
-                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $llm = Resolve-LLMRequest $body
+                $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
                 $docType = if ($body.doc_type) { [string]$body.doc_type } else { "bible" }
                 $bookId = [string]$body.book_id
                 $transcript = Format-WorldbuildTranscript $body.messages
@@ -1253,9 +1407,8 @@ try {
 
             if ($method -eq "POST" -and $path -eq "/api/bible/check_stream") {
                 $body = Read-RequestJson $req
-                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
-                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
-                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $llm = Resolve-LLMRequest $body
+                $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
                 $bookId = [string]$body.book_id
                 if (-not $bookId) { throw "请先选定一本作品再执行圣经检查。" }
                 $checkType = if ($body.check_type) { [string]$body.check_type } else { "bible_self" }
@@ -1328,9 +1481,8 @@ try {
 
             if ($method -eq "POST" -and $path -eq "/api/bible/propose_fix") {
                 $body = Read-RequestJson $req
-                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
-                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
-                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $llm = Resolve-LLMRequest $body
+                $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
                 $bookId = [string]$body.book_id
                 $docType = if ($body.doc_type) { [string]$body.doc_type } else { "bible" }
                 $auditReport = [string]$body.audit_report
@@ -1441,9 +1593,8 @@ try {
                 $body = Read-RequestJson $req
                 $idea = ([string]$body.idea).Trim()
                 if (-not $idea) { throw "请输入想要的文风描述、关键词或参考片段。" }
-                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
-                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
-                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $llm = Resolve-LLMRequest $body
+                $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
 
                 $sys = "你是顶级中文小说文风架构师与提示词工程师。请根据作者给出的【文风需求/参考句】，设计一套可直接喂给小说大模型、去 AI 味且质感极高的【文风模块】。`n【输出格式铁律】必须严格按以下六个标记分段输出，严禁使用 Markdown 代码块围栏，不要输出任何额外寒暄：`n<<<ID>>>`n（纯英文下划线风格的短 ID，如 neon_rain_noir 或 folk_horror_chill）`n<<<NAME>>>`n（精炼有辨识度的中文文风名称，如：港风霓虹·潮湿宿命感）`n<<<TAGS>>>`n（3~4个简短标签，用英文逗号分隔）`n<<<DESC>>>`n（1~2句简洁说明该文风的核心质感与适用题材）`n<<<PROMPT>>>`n（完整可执行的【文风定位】System Prompt，包含3~4条具体到句式长短、感官调度、节奏控制与叙事视角的可落地技法，拒绝空泛套话）`n<<<ANCHOR>>>`n（一段150~260字极具该文风代表性的原创中文高质量 Few-Shot 范文锚点，展现标点节奏、感官描写与对话质感）"
                 $usr = "=== 作者的文风需求 / 参考片段 ===`n$idea"
@@ -1512,9 +1663,8 @@ try {
                 $body = Read-RequestJson $req
                 $idea = ([string]$body.idea).Trim()
                 if (-not $idea) { throw "请描述想解决的写作痛点或要约束的铁律目标。" }
-                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
-                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
-                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $llm = Resolve-LLMRequest $body
+                $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
 
                 $existingRules = @(Read-JsonDir (Join-Path $DataDir "rules") | Sort-Object order)
                 $maxOrder = 0
@@ -1601,9 +1751,8 @@ try {
                 if (-not $bookId) { throw "请先选定一本作品再为该书生成角色卡。" }
                 $idea = ([string]$body.idea).Trim()
                 if (-not $idea) { throw "请输入角色定位或一句话设想。" }
-                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
-                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
-                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $llm = Resolve-LLMRequest $body
+                $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
 
                 $detail = Get-ProjectDetail -BookId $bookId
                 $sys = "你是专业的小说人物策划编辑。请结合本书的《00_设定圣经》与作者的角色设想，为本书设计一张精炼、立得住、可直接挂载写作的【作品专属角色卡】。`n【输出格式铁律】必须严格按以下四个标记分段输出，严禁使用 Markdown 代码块围栏，不要输出多余解释：`n<<<ID>>>`n（纯英文下划线短 ID，如 lin_mo 或 deputy_director）`n<<<NAME>>>`n（角色全名及简短标签，如：林默（冷面法医））`n<<<ROLE>>>`n（2~6字定位，如：男主 / 女主 / 核心反派 / 关键配角）`n<<<CONTENT>>>`n（以【角色卡：xxx】开头，精炼写出身份背景、外貌与声纹记忆锚点、表层/深层性格反差、与核心人物的关系张力、标志性微动作与绝对不可违背的 OOC 红线；控制在 200~380 字，适配 128k 精简上下文）"
@@ -1637,9 +1786,8 @@ try {
                 $bookId = Sanitize-Id ([string]$body.book_id)
                 $bDir = Join-Path $ProjectsDir $bookId
                 if (-not (Test-Path $bDir)) { throw "未找到连载中作品（归档作品只读）: $bookId" }
-                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
-                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
-                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $llm = Resolve-LLMRequest $body
+                $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
 
                 $detail = Get-ProjectDetail -BookId $bookId
                 if (-not $detail.bible.Trim()) { throw "本书《00_设定圣经.md》为空，请先完善圣经设定。" }
@@ -1836,9 +1984,8 @@ try {
             # Real-time SSE Streaming Endpoint (Supports separate Draft & Polish provider/model!)
             if ($method -eq "POST" -and $path -eq "/api/generate_stream") {
                 $body = Read-RequestJson $req
-                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
-                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
-                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $llm = Resolve-LLMRequest $body
+                $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
                 $draftTemp = if ($null -ne $body.draft_temp) { [double]$body.draft_temp } else { 0.85 }
                 $polishTemp = if ($null -ne $body.polish_temp) { [double]$body.polish_temp } else { 0.65 }
 
@@ -1888,13 +2035,127 @@ try {
                 continue
             }
 
-            Send-Response $req $res 404 "application/json" (@{ ok = $false; error = "Not Found: $path" } | ConvertTo-Json)
-        } catch {
-            Write-Host "[Error] $($_.Exception.Message)" -ForegroundColor Red
-            try { Send-Response $req $res 500 "application/json" (@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json) } catch {}
+            Send-Response $req $res 404 "application/json" (@{ ok = $false; status = 404; error_code = "NOT_FOUND"; error = "Not Found: $path" } | ConvertTo-Json)
+        } while ($false)
+    } catch {
+        $errInfo = Get-HttpErrorInfo $_.Exception.Message
+        Write-ServerLog "ERROR" "$method $path -> HTTP $($errInfo.Status) [$($errInfo.Code)] $($errInfo.Message)"
+        try {
+            Send-Response $req $res $errInfo.Status "application/json" (@{
+                ok         = $false
+                status     = $errInfo.Status
+                error_code = $errInfo.Code
+                error      = $errInfo.Message
+            } | ConvertTo-Json)
+        } catch {}
+    } finally {
+        try { $res.Close() } catch {}
+    }
+}
+
+# --- STARTUP: HEALTH PROBE + ZOMBIE CLEANUP + CONCURRENT RUNSPACE POOL ---
+$urlPrefix = "http://127.0.0.1:$Port/"
+$listener = New-Object System.Net.HttpListener
+$listener.Prefixes.Add($urlPrefix)
+
+$started = $false
+try {
+    $listener.Start()
+    $started = $true
+} catch [System.Net.HttpListenerException] {
+    $probe = Test-ServerHealthProbe -TargetPort $Port -TimeoutMs 2500
+    if ($probe.Alive) {
+        Write-ServerLog "INFO" "端口 $Port 已有健康的 Novel Writer 实例运行中 (PID $($probe.Pid))。"
+        if ($OpenBrowser) { Start-Process $urlPrefix | Out-Null }
+        exit 0
+    }
+    Write-ServerLog "WARN" "端口 $Port 被占用且健康探活无响应，正在排查僵死旧实例..."
+    $killedAny = $false
+    try {
+        $others = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object {
+            $_.ProcessId -ne $PID -and $_.CommandLine -match 'server\.ps1'
         }
+        foreach ($proc in @($others)) {
+            $cmd = [string]$proc.CommandLine
+            $samePort = if ($Port -eq 8787) {
+                ($cmd -notmatch '-Port\s+\d+') -or ($cmd -match '-Port\s+8787\b')
+            } else {
+                $cmd -match "-Port\s+$Port\b"
+            }
+            if ($samePort) {
+                Write-ServerLog "WARN" "终止僵死的旧 server.ps1 进程 PID=$($proc.ProcessId)"
+                Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue
+                $killedAny = $true
+            }
+        }
+    } catch {}
+
+    if ($killedAny) {
+        Start-Sleep -Milliseconds 700
+        try {
+            $listener = New-Object System.Net.HttpListener
+            $listener.Prefixes.Add($urlPrefix)
+            $listener.Start()
+            $started = $true
+        } catch {}
+    }
+
+    if (-not $started) {
+        Write-ServerLog "ERROR" "无法监听 $urlPrefix ：端口被其他无响应程序占用，请释放端口或改用 -Port 参数启动。"
+        exit 1
+    }
+}
+
+# Startup self-check summary
+try {
+    $pStatus = Get-ProvidersStatus
+    $readyList = @($pStatus.Keys | Where-Object { $pStatus[$_] -and $_ -ne "custom" })
+    $projSummary = Get-ProjectList
+    $readyText = if ($readyList.Count -gt 0) { $readyList -join "," } else { "未检测到云端Key(可用custom或前端临时填Key)" }
+    Write-ServerLog "INFO" "自检完成 | 就绪平台: $readyText | 连载作品: $(@($projSummary.active).Count) 本 | 日志: $LogFile"
+} catch {}
+
+# Build concurrent RunspacePool (1..12 workers) with all server functions & config
+$iss = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
+foreach ($vName in @("RootDir", "DataDir", "ProjectsDir", "ArchiveDir", "UiFile", "OutDir", "LogsDir", "LogFile", "Port", "ProviderDefaultModels")) {
+    $iss.Variables.Add((New-Object System.Management.Automation.Runspaces.SessionStateVariableEntry($vName, (Get-Variable -Name $vName -ValueOnly), $null)))
+}
+foreach ($fnItem in (Get-ChildItem Function:\)) {
+    if (-not $__InitialFuncNames.Contains($fnItem.Name)) {
+        $iss.Commands.Add((New-Object System.Management.Automation.Runspaces.SessionStateFunctionEntry($fnItem.Name, $fnItem.ScriptBlock.ToString())))
+    }
+}
+$pool = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspacePool(1, 12, $iss, $Host)
+$pool.Open()
+$activeJobs = New-Object System.Collections.ArrayList
+
+Write-Host "Novel Writer Studio V2 (Concurrent + Streaming + Editable Diff) running on $urlPrefix" -ForegroundColor Cyan
+Write-ServerLog "INFO" "服务启动成功 (PID=$PID, 并发池=1..12): $urlPrefix"
+if ($OpenBrowser) {
+    Start-Process $urlPrefix | Out-Null
+}
+
+try {
+    while ($listener.IsListening) {
+        $ctx = $listener.GetContext()
+        for ($i = $activeJobs.Count - 1; $i -ge 0; $i--) {
+            if ($activeJobs[$i].Handle.IsCompleted) {
+                try { [void]$activeJobs[$i].Ps.EndInvoke($activeJobs[$i].Handle) } catch {}
+                try { $activeJobs[$i].Ps.Dispose() } catch {}
+                $activeJobs.RemoveAt($i)
+            }
+        }
+        $ps = [powershell]::Create()
+        $ps.RunspacePool = $pool
+        [void]$ps.AddCommand("Invoke-HttpRequest").AddArgument($ctx)
+        $handle = $ps.BeginInvoke()
+        [void]$activeJobs.Add([pscustomobject]@{ Ps = $ps; Handle = $handle })
     }
 } finally {
-    $listener.Stop()
-    $listener.Close()
+    foreach ($job in @($activeJobs)) {
+        try { $job.Ps.Stop() } catch {}
+        try { $job.Ps.Dispose() } catch {}
+    }
+    try { $pool.Close(); $pool.Dispose() } catch {}
+    try { $listener.Stop(); $listener.Close() } catch {}
 }

@@ -6,6 +6,8 @@ config.local.json
 
 # Generated drafts / personal outputs
 outputs/
+logs/
 *.log
+*.log.*
 .DS_Store
 Thumbs.db
