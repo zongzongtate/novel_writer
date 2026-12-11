@@ -1585,17 +1585,20 @@ try {
                 $charIds = @()
                 if ($null -ne $body.character_ids) { foreach ($c in @($body.character_ids)) { if ($c) { $charIds += [string]$c } } }
                 $obj = [ordered]@{
-                    id            = $id
-                    name          = [string]$body.name
-                    description   = [string]$body.description
-                    style_id      = [string]$body.style_id
-                    rule_ids      = $ruleIds
-                    character_ids = $charIds
-                    polisher_id   = [string]$body.polisher_id
-                    provider      = if ($body.provider) { [string]$body.provider } else { "deepseek" }
-                    model         = [string]$body.model
-                    draft_temp    = [double]$body.draft_temp
-                    polish_temp   = [double]$body.polish_temp
+                    id                        = $id
+                    name                      = [string]$body.name
+                    description               = [string]$body.description
+                    style_id                  = [string]$body.style_id
+                    rule_ids                  = $ruleIds
+                    character_ids             = $charIds
+                    polisher_id               = [string]$body.polisher_id
+                    provider                  = if ($body.provider) { [string]$body.provider } else { "deepseek" }
+                    model                     = [string]$body.model
+                    use_separate_polish_model = [bool]$body.use_separate_polish_model
+                    polish_provider           = [string]$body.polish_provider
+                    polish_model              = [string]$body.polish_model
+                    draft_temp                = [double]$body.draft_temp
+                    polish_temp               = [double]$body.polish_temp
                 }
                 Write-JsonFile (Join-Path $DataDir "presets\$id.json") $obj
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; item = $obj } | ConvertTo-Json -Depth 6)
@@ -1672,7 +1675,65 @@ try {
                 continue
             }
 
-            # Real-time SSE Streaming Endpoint
+            # Fetch live available models list from any OpenAI-compatible provider (Venice / DeepSeek / OpenRouter / Qwen / MiniMax / Ollama)
+            if ($method -eq "POST" -and $path -eq "/api/models") {
+                $body = Read-RequestJson $req
+                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
+                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
+                if ($cfg.RequiresKey -and -not $cfg.ApiKey) {
+                    throw "未检测到平台 [$provider] 的 API Key，无法拉取在线模型列表（仍可使用内置列表或自定义输入模型名）。"
+                }
+                $modelsUrl = if ($cfg.ApiBase -match '/chat/completions/?$') {
+                    $cfg.ApiBase -replace '/chat/completions/?$', '/models'
+                } else {
+                    ($cfg.ApiBase.TrimEnd('/')) + '/models'
+                }
+
+                try {
+                    [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12 -bor 12288
+                } catch {
+                    [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+                }
+                $mReq = [System.Net.HttpWebRequest]::Create($modelsUrl)
+                $mReq.Method = "GET"
+                $mReq.Timeout = 15000
+                $mReq.ReadWriteTimeout = 15000
+                if ($cfg.ApiKey) {
+                    $mReq.Headers.Add("Authorization", "Bearer $($cfg.ApiKey)")
+                }
+
+                $rawJson = ""
+                try {
+                    $mResp = $mReq.GetResponse()
+                    $sr = New-Object System.IO.StreamReader($mResp.GetResponseStream(), [System.Text.Encoding]::UTF8)
+                    $rawJson = $sr.ReadToEnd()
+                    $sr.Close()
+                    $mResp.Close()
+                } catch {
+                    throw (Format-WebExceptionDetail $_.Exception)
+                }
+
+                $parsed = $rawJson | ConvertFrom-Json
+                $ids = @()
+                if ($parsed.data) {
+                    foreach ($item in @($parsed.data)) {
+                        if (-not $item.id) { continue }
+                        # Filter out non-text models (e.g. Venice image/tts/embedding models)
+                        if ($item.type -and ([string]$item.type -notin @("text", "chat", "model"))) { continue }
+                        $ids += [string]$item.id
+                    }
+                } elseif ($parsed.models) {
+                    foreach ($item in @($parsed.models)) {
+                        if ($item.id) { $ids += [string]$item.id }
+                        elseif ($item.name) { $ids += [string]$item.name }
+                    }
+                }
+                $ids = @($ids | Sort-Object -Unique)
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; provider = $provider; models = $ids } | ConvertTo-Json -Depth 4)
+                continue
+            }
+
+            # Real-time SSE Streaming Endpoint (Supports separate Draft & Polish provider/model!)
             if ($method -eq "POST" -and $path -eq "/api/generate_stream") {
                 $body = Read-RequestJson $req
                 $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
@@ -1680,6 +1741,12 @@ try {
                 $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
                 $draftTemp = if ($null -ne $body.draft_temp) { [double]$body.draft_temp } else { 0.85 }
                 $polishTemp = if ($null -ne $body.polish_temp) { [double]$body.polish_temp } else { 0.65 }
+
+                $polishProvider = if ($body.polish_provider) { [string]$body.polish_provider } else { $provider }
+                $polishModel = if ($body.polish_model) { [string]$body.polish_model } else { $model }
+                $pCustomBase = if ($body.polish_api_base) { [string]$body.polish_api_base } elseif ($polishProvider -eq $provider) { [string]$body.api_base } else { "" }
+                $pCustomKey  = if ($body.polish_api_key)  { [string]$body.polish_api_key }  elseif ($polishProvider -eq $provider) { [string]$body.api_key }  else { "" }
+                $polishCfg = Resolve-ProviderConfig -Provider $polishProvider -CustomBase $pCustomBase -CustomKey $pCustomKey
 
                 $res.StatusCode = 200
                 $res.ContentType = "text/event-stream; charset=utf-8"
@@ -1693,14 +1760,14 @@ try {
                     if ($body.polish_only -and $body.existing_draft) {
                         $draft = [string]$body.existing_draft
                     } else {
-                        Write-SseEvent $outStream "stage" @{ stage = "draft"; message = "正在流式生成初稿..." }
+                        Write-SseEvent $outStream "stage" @{ stage = "draft"; message = "正在使用 [$provider / $model] 流式生成初稿..." }
                         $draft = Invoke-LLMStream -System ([string]$body.system_prompt) -User ([string]$body.scene_card) -Model $model -Temp $draftTemp -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -Stage "draft" -OutStream $outStream
                     }
 
                     $final = $draft
                     if ($body.enable_polish -and $body.polisher_prompt) {
-                        Write-SseEvent $outStream "stage" @{ stage = "polish"; message = "初稿完成，主编正在逐句流式润色..." }
-                        $final = Invoke-LLMStream -System ([string]$body.polisher_prompt) -User ("请润色以下初稿：`n`n" + $draft) -Model $model -Temp $polishTemp -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -Stage "polish" -OutStream $outStream
+                        Write-SseEvent $outStream "stage" @{ stage = "polish"; message = "初稿完成，主编正在使用 [$polishProvider / $polishModel] 逐句流式润色..." }
+                        $final = Invoke-LLMStream -System ([string]$body.polisher_prompt) -User ("请润色以下初稿：`n`n" + $draft) -Model $polishModel -Temp $polishTemp -ApiBase $polishCfg.ApiBase -ApiKey $polishCfg.ApiKey -RequiresKey $polishCfg.RequiresKey -Provider $polishProvider -Stage "polish" -OutStream $outStream
                     }
 
                     $savedPath = ""

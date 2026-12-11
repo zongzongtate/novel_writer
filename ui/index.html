@@ -165,8 +165,9 @@
   .ctx-warn { color: var(--amber); }
   .ctx-danger { color: var(--red); font-weight: 700; }
   .inline-model-picker { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
-  .inline-model-picker select { width: 142px; padding: 3px 6px; font-size: 11.5px; }
-  .inline-model-picker input { width: 145px; padding: 3px 7px; font-size: 11.5px; }
+  .inline-model-picker select.sync-provider-sel { width: 122px; padding: 3px 6px; font-size: 11.5px; }
+  .inline-model-picker select.sync-model-sel { width: 168px; padding: 3px 6px; font-size: 11.5px; }
+  .inline-model-picker .sync-refresh-btn { padding: 3px 6px; font-size: 11px; flex: 0 0 auto; }
 
   #toast {
     position: fixed; bottom: 20px; right: 20px; background: #202a3c; border: 1px solid var(--accent);
@@ -259,14 +260,37 @@
           <option value="qwen">Qwen 通义千问 (DashScope)</option>
           <option value="custom">自定义兼容接口 (Ollama / LM Studio)</option>
         </select>
+        <div style="margin-top:8px;">
+          <label>主模型（初稿 / 问答 / AI 创造共用）</label>
+          <div class="row">
+            <select id="modelSelect" style="flex:1;" onchange="onStudioModelSelectChange()"></select>
+            <button class="btn btn-sm" style="flex:0 0 34px;padding:6px 4px;" title="从当前平台在线拉取最新可用模型列表" onclick="fetchModelsForProvider(document.getElementById('providerSelect').value, false)">🔄</button>
+          </div>
+          <input type="hidden" id="modelInput" value="deepseek-chat" />
+        </div>
         <div class="row" style="margin-top:8px;">
-          <div><label>模型名</label><input type="text" id="modelInput" value="deepseek-chat" oninput="saveWorkspaceDraft()" /></div>
-          <div style="flex:0 0 72px;"><label>初稿T</label><input type="number" id="draftTemp" step="0.05" min="0.1" max="1.5" value="0.85" onchange="saveWorkspaceDraft()" /></div>
-          <div style="flex:0 0 72px;"><label>润色T</label><input type="number" id="polishTemp" step="0.05" min="0.1" max="1.5" value="0.65" onchange="saveWorkspaceDraft()" /></div>
+          <div><label>初稿温度 T</label><input type="number" id="draftTemp" step="0.05" min="0.1" max="1.5" value="0.85" onchange="saveWorkspaceDraft()" /></div>
+          <div><label>润色温度 T</label><input type="number" id="polishTemp" step="0.05" min="0.1" max="1.5" value="0.65" onchange="saveWorkspaceDraft()" /></div>
         </div>
         <div style="margin-top:8px;">
           <label>二轮去油润色器</label>
           <select id="polisherSelect" onchange="onPolisherChange()"></select>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;margin-top:9px;cursor:pointer;color:var(--text);font-size:12px;">
+          <input type="checkbox" id="chkSeparatePolishModel" style="width:auto;" onchange="onToggleSeparatePolishModel()" />
+          <span>🔀 二轮润色使用独立模型（双模型分工）</span>
+        </label>
+        <div id="separatePolishModelWrap" style="display:none;margin-top:6px;padding:8px;border-radius:7px;background:var(--bg);border:1px solid var(--border);flex-direction:column;gap:6px;">
+          <div style="font-size:11px;color:var(--muted);">例如：Venice/MiniMax 写高张力初稿 → DeepSeek/Qwen 精修润色</div>
+          <div class="row">
+            <select id="polishProviderSelect" style="flex:0 0 112px;font-size:12px;padding:5px 6px;" onchange="onPolishProviderChange()"></select>
+            <select id="polishModelSelect" style="flex:1;font-size:12px;padding:5px 6px;" onchange="onPolishModelSelectChange()"></select>
+            <button class="btn btn-sm" style="flex:0 0 30px;padding:5px 4px;" title="在线拉取润色平台模型列表" onclick="fetchModelsForProvider(document.getElementById('polishProviderSelect').value, false)">🔄</button>
+          </div>
+          <div id="polishCustomApiWrap" style="display:none;flex-direction:column;gap:5px;">
+            <input type="text" id="polishCustomApiBase" placeholder="润色自定义 API 地址（留空默认 Ollama）" oninput="saveWorkspaceDraft()" />
+            <input type="password" id="polishCustomApiKey" placeholder="润色临时 Key（本地模型可留空）" />
+          </div>
         </div>
         <details id="advancedApiDetails" style="margin-top:8px;font-size:11.5px;color:var(--muted);">
           <summary style="cursor:pointer;">高级：自定义 API 地址 / 临时 Key</summary>
@@ -671,6 +695,14 @@ const PROVIDER_DEFAULTS = {
   qwen: "qwen-plus",
   custom: "qwen2.5:14b"
 };
+const PROVIDER_MODELS = {
+  deepseek: ["deepseek-chat", "deepseek-reasoner"],
+  minimax: ["MiniMax-M2.5", "MiniMax-M1", "MiniMax-Text-01", "abab6.5s-chat"],
+  venice: ["venice-uncensored", "llama-3.3-70b", "deepseek-r1-671b", "qwen3-235b", "qwen-2.5-qwq-32b", "mistral-31-24b", "dolphin-2.9.2-qwen2-72b"],
+  openrouter: ["deepseek/deepseek-chat", "deepseek/deepseek-r1", "anthropic/claude-3.7-sonnet", "google/gemini-2.5-pro", "openai/gpt-4.1", "qwen/qwen-2.5-72b-instruct", "minimax/minimax-01"],
+  qwen: ["qwen-plus", "qwen-max", "qwen-turbo", "qwen-long", "qwq-plus"],
+  custom: ["qwen2.5:14b", "qwen2.5:32b", "deepseek-r1:14b", "llama3.1:8b", "gemma3:12b"]
+};
 const PROVIDER_LABELS = {
   deepseek: "DeepSeek",
   minimax: "MiniMax",
@@ -679,6 +711,13 @@ const PROVIDER_LABELS = {
   qwen: "Qwen",
   custom: "本地/自定义"
 };
+const CUSTOM_MODEL_SENTINEL = "__custom_model__";
+let liveModelsCache = {};
+let liveModelsAttempted = {};
+let customModelsByProvider = {};
+let lastModelByProvider = { ...PROVIDER_DEFAULTS };
+let polishProviderVal = "deepseek";
+let polishModelVal = "deepseek-chat";
 
 let STATE = {
   has_key: false,
@@ -730,47 +769,218 @@ function estimateTokens(text) {
   return Math.ceil(cjk * 0.92 + (text.length - cjk) * 0.35);
 }
 
-function mountInlineModelPickers() {
+function getModelsForProvider(provider, extraModel = "") {
+  const list = [];
+  const seen = new Set();
+  const add = m => {
+    const s = String(m || "").trim();
+    if (s && !seen.has(s)) { seen.add(s); list.push(s); }
+  };
+  if (extraModel) add(extraModel);
+  (customModelsByProvider[provider] || []).forEach(add);
+  (liveModelsCache[provider] || []).forEach(add);
+  (PROVIDER_MODELS[provider] || []).forEach(add);
+  if (PROVIDER_DEFAULTS[provider]) add(PROVIDER_DEFAULTS[provider]);
+  return list;
+}
+
+function buildProviderOptionsHtml() {
   const ready = STATE.providers_ready || {};
   const customKey = document.getElementById("customApiKey")?.value.trim();
-  const provOpts = Object.keys(PROVIDER_LABELS).map(k => {
+  return Object.keys(PROVIDER_LABELS).map(k => {
     const isOk = k === "custom" || !!customKey || !!ready[k];
     const mark = isOk ? "● " : "○ ";
     return `<option value="${k}">${mark}${PROVIDER_LABELS[k]}</option>`;
   }).join("");
+}
+
+function buildModelOptionsHtml(provider, currentModel) {
+  const models = getModelsForProvider(provider, currentModel);
+  const isLive = Array.isArray(liveModelsCache[provider]) && liveModelsCache[provider].length > 0;
+  const opts = models.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("");
+  return opts + `<option value="${CUSTOM_MODEL_SENTINEL}">✏️ 自定义输入模型名...${isLive ? "" : "（或点🔄拉取）"}</option>`;
+}
+
+function promptCustomModel(provider, fallbackModel) {
+  const label = PROVIDER_LABELS[provider] || provider;
+  const typed = prompt(`输入 ${label} 平台的自定义模型名：`, fallbackModel || PROVIDER_DEFAULTS[provider] || "");
+  if (!typed || !typed.trim()) return "";
+  const clean = typed.trim();
+  if (!customModelsByProvider[provider]) customModelsByProvider[provider] = [];
+  if (!customModelsByProvider[provider].includes(clean)) customModelsByProvider[provider].unshift(clean);
+  return clean;
+}
+
+function setActiveModel(modelName, providerOverride = "") {
+  const prov = providerOverride || document.getElementById("providerSelect").value;
+  const clean = String(modelName || "").trim() || PROVIDER_DEFAULTS[prov] || "deepseek-chat";
+  document.getElementById("modelInput").value = clean;
+  lastModelByProvider[prov] = clean;
+  renderAllModelSelectors();
+}
+
+async function fetchModelsForProvider(provider, silent = false) {
+  if (!provider) return;
+  liveModelsAttempted[provider] = true;
+  const curProv = document.getElementById("providerSelect").value;
+  const isPolishCustom = provider === "custom" && document.getElementById("polishProviderSelect")?.value === "custom" && curProv !== "custom";
+  const api_base = isPolishCustom
+    ? (document.getElementById("polishCustomApiBase")?.value.trim() || "")
+    : (provider === curProv ? document.getElementById("customApiBase").value.trim() : "");
+  const api_key = isPolishCustom
+    ? (document.getElementById("polishCustomApiKey")?.value.trim() || "")
+    : (provider === curProv ? document.getElementById("customApiKey").value.trim() : "");
+
+  if (!silent) toast(`🔄 正在从 ${PROVIDER_LABELS[provider] || provider} 拉取在线模型列表...`);
+  try {
+    const res = await api("/api/models", { provider, api_base, api_key });
+    if (Array.isArray(res.models) && res.models.length) {
+      liveModelsCache[provider] = res.models;
+      renderAllModelSelectors();
+      if (!silent) toast(`✅ 已拉取 ${PROVIDER_LABELS[provider] || provider} 在线可用模型 ${res.models.length} 个`);
+    } else if (!silent) {
+      toast(`ℹ️ ${PROVIDER_LABELS[provider] || provider} 未返回额外模型，已保留内置列表`);
+    }
+  } catch (e) {
+    if (!silent) toast(`⚠️ 拉取 ${PROVIDER_LABELS[provider] || provider} 模型列表失败：${e.message}`);
+  }
+}
+
+function maybeAutoFetchModels(provider) {
+  if (!provider || liveModelsAttempted[provider]) return;
+  const ready = STATE.providers_ready || {};
+  const customKey = document.getElementById("customApiKey")?.value.trim();
+  if (provider === "custom" || ready[provider] || (provider === document.getElementById("providerSelect").value && customKey)) {
+    fetchModelsForProvider(provider, true);
+  }
+}
+
+function onStudioModelSelectChange() {
+  const prov = document.getElementById("providerSelect").value;
+  const sel = document.getElementById("modelSelect");
+  if (sel.value === CUSTOM_MODEL_SENTINEL) {
+    const prev = document.getElementById("modelInput").value;
+    const custom = promptCustomModel(prov, prev);
+    setActiveModel(custom || prev, prov);
+  } else {
+    setActiveModel(sel.value, prov);
+  }
+  saveWorkspaceDraft();
+}
+
+function onToggleSeparatePolishModel() {
+  const on = document.getElementById("chkSeparatePolishModel").checked;
+  document.getElementById("separatePolishModelWrap").style.display = on ? "flex" : "none";
+  if (on) {
+    renderPolishModelControls();
+    maybeAutoFetchModels(polishProviderVal);
+  }
+  saveWorkspaceDraft();
+}
+
+function onPolishProviderChange() {
+  const sel = document.getElementById("polishProviderSelect");
+  polishProviderVal = sel.value;
+  polishModelVal = lastModelByProvider[polishProviderVal] || PROVIDER_DEFAULTS[polishProviderVal] || "deepseek-chat";
+  document.getElementById("polishCustomApiWrap").style.display = polishProviderVal === "custom" ? "flex" : "none";
+  renderPolishModelControls();
+  maybeAutoFetchModels(polishProviderVal);
+  saveWorkspaceDraft();
+}
+
+function onPolishModelSelectChange() {
+  const sel = document.getElementById("polishModelSelect");
+  if (sel.value === CUSTOM_MODEL_SENTINEL) {
+    const custom = promptCustomModel(polishProviderVal, polishModelVal);
+    if (custom) polishModelVal = custom;
+  } else {
+    polishModelVal = sel.value;
+  }
+  lastModelByProvider[polishProviderVal] = polishModelVal;
+  renderPolishModelControls();
+  saveWorkspaceDraft();
+}
+
+function renderPolishModelControls() {
+  const pSel = document.getElementById("polishProviderSelect");
+  const mSel = document.getElementById("polishModelSelect");
+  if (!pSel || !mSel) return;
+  const provOpts = buildProviderOptionsHtml();
+  if (pSel.dataset.optsHtml !== provOpts) {
+    pSel.innerHTML = provOpts;
+    pSel.dataset.optsHtml = provOpts;
+  }
+  pSel.value = polishProviderVal;
+  const modelOpts = buildModelOptionsHtml(polishProviderVal, polishModelVal);
+  if (mSel.dataset.optsHtml !== modelOpts) {
+    mSel.innerHTML = modelOpts;
+    mSel.dataset.optsHtml = modelOpts;
+  }
+  mSel.value = polishModelVal;
+  document.getElementById("polishCustomApiWrap").style.display = polishProviderVal === "custom" ? "flex" : "none";
+}
+
+function mountInlineModelPickers() {
+  const provOpts = buildProviderOptionsHtml();
+  const cfg = getConfiguredModelParams();
+  const modelOpts = buildModelOptionsHtml(cfg.provider, cfg.model);
 
   document.querySelectorAll("[data-model-picker='1']").forEach(el => {
-    let sel = el.querySelector(".sync-provider-sel");
-    let inp = el.querySelector(".sync-model-inp");
-    if (!sel || !inp) {
-      el.innerHTML = `<select class="sync-provider-sel" title="自由切换已配置平台（● 表示已配 Key / 本地就绪）"></select><input type="text" class="sync-model-inp" placeholder="模型名" title="自定义当前调用模型名" />`;
-      sel = el.querySelector(".sync-provider-sel");
-      inp = el.querySelector(".sync-model-inp");
-      sel.onchange = () => {
-        document.getElementById("providerSelect").value = sel.value;
+    let pSel = el.querySelector(".sync-provider-sel");
+    let mSel = el.querySelector(".sync-model-sel");
+    let rBtn = el.querySelector(".sync-refresh-btn");
+    if (!pSel || !mSel || !rBtn) {
+      el.innerHTML = `<select class="sync-provider-sel" title="切换已配置平台（● 表示已配 Key / 本地就绪）"></select><select class="sync-model-sel" title="选择该平台下的具体模型（支持选自定义输入）"></select><button class="btn btn-sm sync-refresh-btn" title="拉取当前平台在线可用模型列表">🔄</button>`;
+      pSel = el.querySelector(".sync-provider-sel");
+      mSel = el.querySelector(".sync-model-sel");
+      rBtn = el.querySelector(".sync-refresh-btn");
+      pSel.onchange = () => {
+        document.getElementById("providerSelect").value = pSel.value;
         onProviderChange();
       };
-      inp.oninput = () => {
-        document.getElementById("modelInput").value = inp.value;
+      mSel.onchange = () => {
+        const prov = document.getElementById("providerSelect").value;
+        if (mSel.value === CUSTOM_MODEL_SENTINEL) {
+          const prev = document.getElementById("modelInput").value;
+          const custom = promptCustomModel(prov, prev);
+          setActiveModel(custom || prev, prov);
+        } else {
+          setActiveModel(mSel.value, prov);
+        }
         saveWorkspaceDraft();
       };
+      rBtn.onclick = () => fetchModelsForProvider(document.getElementById("providerSelect").value, false);
     }
-    if (sel.dataset.optsHtml !== provOpts) {
-      sel.innerHTML = provOpts;
-      sel.dataset.optsHtml = provOpts;
+    if (pSel.dataset.optsHtml !== provOpts) {
+      pSel.innerHTML = provOpts;
+      pSel.dataset.optsHtml = provOpts;
     }
+    if (mSel.dataset.optsHtml !== modelOpts) {
+      mSel.innerHTML = modelOpts;
+      mSel.dataset.optsHtml = modelOpts;
+    }
+    pSel.value = cfg.provider;
+    mSel.value = cfg.model;
   });
 }
 
-function syncWorldbuildHeader() {
-  mountInlineModelPickers();
+function renderAllModelSelectors() {
   const cfg = getConfiguredModelParams();
-  document.querySelectorAll(".sync-provider-sel").forEach(sel => {
-    if (sel.value !== cfg.provider) sel.value = cfg.provider;
-  });
-  document.querySelectorAll(".sync-model-inp").forEach(inp => {
-    if (document.activeElement !== inp && inp.value !== cfg.model) inp.value = cfg.model;
-  });
+  const mainSel = document.getElementById("modelSelect");
+  if (mainSel) {
+    const modelOpts = buildModelOptionsHtml(cfg.provider, cfg.model);
+    if (mainSel.dataset.optsHtml !== modelOpts) {
+      mainSel.innerHTML = modelOpts;
+      mainSel.dataset.optsHtml = modelOpts;
+    }
+    mainSel.value = cfg.model;
+  }
+  renderPolishModelControls();
+  mountInlineModelPickers();
+}
+
+function syncWorldbuildHeader() {
+  renderAllModelSelectors();
   const bb = document.getElementById("wbBookBadge");
   if (bb) {
     bb.textContent = ACTIVE_BOOK
@@ -841,6 +1051,12 @@ function saveWorkspaceDraft() {
       draftTemp: document.getElementById("draftTemp").value,
       polishTemp: document.getElementById("polishTemp").value,
       customApiBase: document.getElementById("customApiBase").value,
+      useSeparatePolishModel: document.getElementById("chkSeparatePolishModel")?.checked || false,
+      polishProviderVal,
+      polishModelVal,
+      polishCustomApiBase: document.getElementById("polishCustomApiBase")?.value || "",
+      lastModelByProvider,
+      customModelsByProvider,
       sceneCard: document.getElementById("sceneCardInput").value,
       saveChapFilename: document.getElementById("saveChapFilename").value,
       draft: lastResult.draft,
@@ -886,11 +1102,9 @@ function updateKeyBadge() {
 
 function onProviderChange() {
   const p = document.getElementById("providerSelect").value;
-  const modelEl = document.getElementById("modelInput");
-  const knownDefaults = new Set(Object.values(PROVIDER_DEFAULTS));
-  if (!modelEl.value.trim() || knownDefaults.has(modelEl.value.trim())) {
-    modelEl.value = PROVIDER_DEFAULTS[p] || "deepseek-chat";
-  }
+  const targetModel = lastModelByProvider[p] || PROVIDER_DEFAULTS[p] || "deepseek-chat";
+  document.getElementById("modelInput").value = targetModel;
+  lastModelByProvider[p] = targetModel;
   if (p === "custom") {
     document.getElementById("advancedApiDetails").open = true;
     const baseEl = document.getElementById("customApiBase");
@@ -899,6 +1113,7 @@ function onProviderChange() {
     }
   }
   updateKeyBadge();
+  maybeAutoFetchModels(p);
   saveWorkspaceDraft();
 }
 
@@ -1637,7 +1852,14 @@ function applyPreset(id, userTriggered = false) {
   const curProv = document.getElementById("providerSelect").value;
   const presetProv = p.provider || "deepseek";
   if (p.model && curProv === presetProv) {
-    document.getElementById("modelInput").value = p.model;
+    setActiveModel(p.model, curProv);
+  }
+  if (userTriggered && p.use_separate_polish_model && p.polish_provider) {
+    document.getElementById("chkSeparatePolishModel").checked = true;
+    polishProviderVal = p.polish_provider;
+    polishModelVal = p.polish_model || PROVIDER_DEFAULTS[polishProviderVal] || "deepseek-chat";
+    document.getElementById("separatePolishModelWrap").style.display = "flex";
+    renderPolishModelControls();
   }
 
   document.getElementById("draftTemp").value = p.draft_temp ?? 0.85;
@@ -1735,6 +1957,9 @@ async function saveCurrentAsPreset() {
     polisher_id: document.getElementById("polisherSelect").value,
     provider: document.getElementById("providerSelect").value,
     model: document.getElementById("modelInput").value,
+    use_separate_polish_model: document.getElementById("chkSeparatePolishModel").checked,
+    polish_provider: document.getElementById("chkSeparatePolishModel").checked ? polishProviderVal : "",
+    polish_model: document.getElementById("chkSeparatePolishModel").checked ? polishModelVal : "",
     draft_temp: parseFloat(document.getElementById("draftTemp").value) || 0.85,
     polish_temp: parseFloat(document.getElementById("polishTemp").value) || 0.65
   });
@@ -1851,6 +2076,7 @@ async function runStream(polishOnly) {
   };
 
   try {
+    const useSepPolish = document.getElementById("chkSeparatePolishModel").checked;
     const resp = await fetch("/api/generate_stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1866,6 +2092,10 @@ async function runStream(polishOnly) {
         enable_polish: !!pol,
         polisher_prompt: pol ? pol.prompt : "",
         model: document.getElementById("modelInput").value.trim() || "deepseek-chat",
+        polish_provider: useSepPolish ? polishProviderVal : "",
+        polish_model: useSepPolish ? polishModelVal : "",
+        polish_api_base: useSepPolish ? document.getElementById("polishCustomApiBase").value.trim() : "",
+        polish_api_key: useSepPolish ? document.getElementById("polishCustomApiKey").value.trim() : "",
         draft_temp: parseFloat(document.getElementById("draftTemp").value) || 0.85,
         polish_temp: parseFloat(document.getElementById("polishTemp").value) || 0.65
       })
@@ -2762,7 +2992,20 @@ loadState().then(async () => {
 
   // Restore saved model/temp/draft/sceneCard after preset & book initialization so user's unsaved work is never lost
   if (saved) {
-    if (saved.model) document.getElementById("modelInput").value = saved.model;
+    if (saved.customModelsByProvider && typeof saved.customModelsByProvider === "object") {
+      customModelsByProvider = saved.customModelsByProvider;
+    }
+    if (saved.lastModelByProvider && typeof saved.lastModelByProvider === "object") {
+      lastModelByProvider = { ...PROVIDER_DEFAULTS, ...saved.lastModelByProvider };
+    }
+    if (saved.model) setActiveModel(saved.model, document.getElementById("providerSelect").value);
+    if (saved.polishProviderVal) polishProviderVal = saved.polishProviderVal;
+    if (saved.polishModelVal) polishModelVal = saved.polishModelVal;
+    if (saved.polishCustomApiBase) document.getElementById("polishCustomApiBase").value = saved.polishCustomApiBase;
+    if (saved.useSeparatePolishModel) {
+      document.getElementById("chkSeparatePolishModel").checked = true;
+      document.getElementById("separatePolishModelWrap").style.display = "flex";
+    }
     if (saved.draftTemp) document.getElementById("draftTemp").value = saved.draftTemp;
     if (saved.polishTemp) document.getElementById("polishTemp").value = saved.polishTemp;
     if (saved.sceneCard) document.getElementById("sceneCardInput").value = saved.sceneCard;
@@ -2774,6 +3017,10 @@ loadState().then(async () => {
     }
   }
   syncWorldbuildHeader();
+  maybeAutoFetchModels(document.getElementById("providerSelect").value);
+  if (document.getElementById("chkSeparatePolishModel").checked) {
+    maybeAutoFetchModels(polishProviderVal);
+  }
 
   if (STATE.styles.approved.length) selectStyle(STATE.styles.approved[0].id, "approved");
   else if (STATE.styles.pending.length) selectStyle(STATE.styles.pending[0].id, "pending");
