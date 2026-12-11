@@ -242,14 +242,33 @@
     font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     margin-top: 3px; font-family: Consolas, "PingFang SC", monospace;
   }
-  .loop-steps { display: flex; gap: 5px; flex-wrap: wrap; }
+  .loop-steps { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
   .loop-step {
     font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border);
-    background: var(--bg); color: var(--muted); transition: all .15s;
+    background: var(--bg); color: var(--muted); transition: all .15s; white-space: nowrap;
   }
-  .loop-step.active { border-color: var(--amber); background: rgba(245,185,66,0.16); color: #ffe094; font-weight: 700; }
+  .loop-step.active { border-color: var(--amber); background: rgba(245,185,66,0.2); color: #ffe39b; font-weight: 700; box-shadow: 0 0 0 1px rgba(245,185,66,0.25); }
   .loop-step.done { border-color: rgba(56,211,159,0.5); background: rgba(56,211,159,0.14); color: var(--green); }
-  .loop-step.error { border-color: rgba(255,107,122,0.55); background: rgba(255,107,122,0.14); color: var(--red); }
+  .loop-step.skipped { border-style: dashed; opacity: 0.6; color: var(--muted); }
+  .loop-step.error { border-color: rgba(255,107,122,0.55); background: rgba(255,107,122,0.16); color: var(--red); font-weight: 700; }
+
+  /* Persistent Global Auto-Loop Chapter & Step Banner */
+  #autoLoopBanner {
+    display: none; flex-shrink: 0; padding: 8px 16px;
+    background: linear-gradient(90deg, rgba(22,30,48,0.98), rgba(26,34,52,0.98));
+    border-bottom: 1px solid rgba(245,185,66,0.45);
+    flex-direction: column; gap: 6px;
+  }
+  .al-banner-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }
+  .al-banner-badge {
+    padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: 12px;
+    background: rgba(245,185,66,0.18); border: 1px solid rgba(245,185,66,0.55); color: #ffe08a; white-space: nowrap;
+  }
+  .al-banner-badge.done { background: rgba(56,211,159,0.16); border-color: rgba(56,211,159,0.55); color: var(--green); }
+  .al-banner-badge.error { background: rgba(255,107,122,0.16); border-color: rgba(255,107,122,0.55); color: var(--red); }
+  .al-banner-bottom { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .al-progress-track { flex: 1; min-width: 120px; height: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+  .al-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--green)); transition: width .35s ease; }
 </style>
 </head>
 <body>
@@ -271,6 +290,33 @@
     <button data-view="polishers" onclick="switchView('polishers', this)">✨ 润色器</button>
   </nav>
 </header>
+
+<div id="autoLoopBanner">
+  <div class="al-banner-top">
+    <span id="alBannerBadge" class="al-banner-badge">🤖 自动连载中 · 第 1/3 章</span>
+    <span id="alBannerTarget" style="color:#dbe6ff;font-weight:600;white-space:nowrap;">📂 准备分卷...</span>
+    <span id="alBannerDetail" style="color:#9cb2ff;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">准备启动...</span>
+    <span id="alBannerTimer" style="color:var(--amber);font-family:Consolas,monospace;font-size:12px;font-weight:700;white-space:nowrap;">00:00</span>
+    <button id="alBannerReportBtn" class="btn btn-sm btn-warn" style="display:none;flex:0 0 auto;" onclick="viewLastAutoLoopReport()">📄 查看抽检报告</button>
+    <button id="alBannerStopBtn" class="btn btn-sm btn-danger" style="flex:0 0 auto;" onclick="stopAutoLoop()">⏹️ 停止循环</button>
+    <button id="alBannerCloseBtn" class="btn btn-sm" style="display:none;flex:0 0 auto;" onclick="hideAutoLoopBanner()">✕ 关闭</button>
+  </div>
+  <div class="al-banner-bottom">
+    <div class="loop-steps">
+      <span id="alTopStep1" class="loop-step">① 生成导演卡</span>
+      <span style="color:var(--muted);font-size:11px;">→</span>
+      <span id="alTopStep2" class="loop-step">② 流式写正文</span>
+      <span style="color:var(--muted);font-size:11px;">→</span>
+      <span id="alTopStep3" class="loop-step">③ 落盘入卷</span>
+      <span style="color:var(--muted);font-size:11px;">→</span>
+      <span id="alTopStep4" class="loop-step">④ 同步追踪表</span>
+      <span style="color:var(--muted);font-size:11px;">→</span>
+      <span id="alTopStep5" class="loop-step">⑤ 防吃书抽检</span>
+    </div>
+    <div class="al-progress-track"><div id="alBannerFill" class="al-progress-fill"></div></div>
+    <span id="alBannerPct" style="font-size:11.5px;color:var(--muted);font-family:Consolas,monospace;white-space:nowrap;">0%</span>
+  </div>
+</div>
 
 <div id="globalAiBar">
   <div class="global-ai-row">
@@ -2943,6 +2989,7 @@ async function runStream(polishOnly, opts = {}) {
         const prefix = data.stage === "draft" ? "🧠 [初稿思考中]" : "🧠 [润色思考中]";
         statusText.textContent = `${prefix} 模型正在推理规划（已思考 ${data.chars} 字）...`;
         showGlobalAiBar(opts.progressTitle || (polishOnly ? "✨ 流式润色正文" : "✍️ 流式生成章节正文"), statusText.textContent, `思考 ${data.chars} 字`, "", streamCancel);
+        if (autoLoopRunning) updateAutoLoopBannerDetail(`步骤 2/5：${statusText.textContent}`);
       } else if (state.curEvent === "delta") {
         streamGotFirstDelta = true;
         if (data.stage === "draft") {
@@ -2955,6 +3002,7 @@ async function runStream(polishOnly, opts = {}) {
           }
           const tail = lastResult.draft.slice(-100).replace(/[\r\n]+/g, " ").trim();
           showGlobalAiBar(opts.progressTitle || "✍️ 流式生成章节正文", "📝 正在吐字生成初稿...", `初稿 ${lastResult.draft.length} 字`, tail, streamCancel);
+          if (autoLoopRunning) updateAutoLoopBannerDetail(`步骤 2/5：📝 流式写初稿中（已写 ${lastResult.draft.length} 字）`);
         } else if (data.stage === "polish") {
           lastResult.final += data.text;
           if (outTab === "final") {
@@ -2965,6 +3013,7 @@ async function runStream(polishOnly, opts = {}) {
           }
           const tail = lastResult.final.slice(-100).replace(/[\r\n]+/g, " ").trim();
           showGlobalAiBar(opts.progressTitle || "✨ 流式润色正文", "✨ 正在主编去油润色...", `定稿 ${lastResult.final.length} 字`, tail, streamCancel);
+          if (autoLoopRunning) updateAutoLoopBannerDetail(`步骤 2/5：✨ 主编去油润色中（已写 ${lastResult.final.length} 字）`);
         }
       } else if (state.curEvent === "done") {
         lastResult.draft = normalizeHardcodedEntitiesOnly(data.draft || "");
@@ -3130,19 +3179,93 @@ function detectSevereBibleConflict(reportText) {
   return { severe: false, reason: "" };
 }
 
+const AL_STEP_BASE_LABELS = {
+  1: "① 生成导演卡",
+  2: "② 流式写正文",
+  3: "③ 落盘入卷",
+  4: "④ 同步追踪表",
+  5: "⑤ 防吃书抽检"
+};
+let autoLoopBannerTimer = null;
+let autoLoopStepStartedAt = 0;
+
+function formatMmSs(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const m = String(Math.floor(totalSec / 60)).padStart(2, "0");
+  const s = String(totalSec % 60).padStart(2, "0");
+  return `${m}:${s}`;
+}
+
+function hideAutoLoopBanner() {
+  const b = document.getElementById("autoLoopBanner");
+  if (b) b.style.display = "none";
+}
+
+function updateAutoLoopBannerHeader(badgeText, badgeKind = "running", targetText = null, detailText = null) {
+  const b = document.getElementById("autoLoopBanner");
+  if (b) b.style.display = "flex";
+  const badge = document.getElementById("alBannerBadge");
+  const target = document.getElementById("alBannerTarget");
+  const detail = document.getElementById("alBannerDetail");
+  if (badge && badgeText !== null) {
+    badge.textContent = badgeText;
+    badge.className = "al-banner-badge" + (badgeKind === "done" ? " done" : (badgeKind === "error" ? " error" : ""));
+  }
+  if (target && targetText !== null) target.textContent = targetText;
+  if (detail && detailText !== null) detail.textContent = detailText;
+}
+
+function updateAutoLoopBannerDetail(detailText) {
+  const detail = document.getElementById("alBannerDetail");
+  if (detail && detailText !== null) detail.textContent = detailText;
+}
+
+function updateAutoLoopOverallProgress(chapIdx, totalChaps, stepProgressFraction) {
+  const pct = Math.max(0, Math.min(100, Math.round((((chapIdx - 1) + stepProgressFraction) / Math.max(1, totalChaps)) * 100)));
+  const fill = document.getElementById("alBannerFill");
+  const pctEl = document.getElementById("alBannerPct");
+  if (fill) fill.style.width = pct + "%";
+  if (pctEl) pctEl.textContent = `${pct}%`;
+}
+
+function configureAutoLoopCheckStepLabel(chapIdx, checkEvery) {
+  const willCheck = checkEvery > 0 && (chapIdx % checkEvery === 0);
+  let label5 = "⑤ 防吃书抽检";
+  if (checkEvery <= 0) {
+    label5 = "⑤ 抽检(已关闭)";
+  } else if (!willCheck) {
+    const nextCheck = Math.ceil(chapIdx / checkEvery) * checkEvery;
+    label5 = `⑤ 抽检(第${nextCheck}章触发)`;
+  }
+  ["alStep5", "alTopStep5"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = label5;
+  });
+}
+
 function setAutoLoopStepState(stepIdx, state) {
   const wrap = document.getElementById("autoLoopSteps");
   if (wrap) wrap.style.display = "flex";
+  if (state === "active") autoLoopStepStartedAt = Date.now();
+  const prefix = state === "done" ? "✓ " : (state === "active" ? "● " : (state === "error" ? "✕ " : ""));
   for (let i = 1; i <= 5; i++) {
-    const el = document.getElementById("alStep" + i);
-    if (!el) continue;
-    if (stepIdx === 0) {
-      el.className = "loop-step";
-    } else if (i === stepIdx) {
-      el.className = "loop-step " + state;
-    } else if (i < stepIdx && !el.classList.contains("error")) {
-      el.className = "loop-step done";
-    }
+    ["alStep" + i, "alTopStep" + i].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const baseText = (i === 5 && el.textContent.includes("抽检("))
+        ? el.textContent.replace(/^[✓●✕]\s*/, "")
+        : AL_STEP_BASE_LABELS[i];
+      if (stepIdx === 0) {
+        el.className = "loop-step";
+        el.textContent = baseText;
+      } else if (i === stepIdx) {
+        el.className = "loop-step " + state;
+        el.textContent = (state === "skipped" ? "" : prefix) + baseText;
+      } else if (i < stepIdx && !el.classList.contains("error")) {
+        el.className = "loop-step done";
+        el.textContent = "✓ " + baseText;
+      }
+    });
   }
 }
 
@@ -3211,6 +3334,7 @@ async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, 
         const data = JSON.parse(line.slice(5).trim());
         if (curEvent === "thinking") {
           const msg = `🧠 抽检深度推理中（已思考 ${data.chars} 字）...`;
+          updateAutoLoopBannerDetail(`步骤 5/5：${msg}`);
           mirrorAutoLoopToRightPanel(`${chapterTag} ⑤ ${msg}`, `思考 ${data.chars} 字`);
           showGlobalAiBar(titleLabel, msg, `思考 ${data.chars} 字`, "", () => stopAutoLoop());
         } else if (curEvent === "delta") {
@@ -3218,6 +3342,7 @@ async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, 
           if (outBox) outBox.innerHTML = renderMarkdownHtml(lastBibleAuditReport);
           if (liveChars) liveChars.textContent = lastBibleAuditReport.length + " 字";
           const tail = lastBibleAuditReport.slice(-100).replace(/[\r\n]+/g, " ").trim();
+          updateAutoLoopBannerDetail(`步骤 5/5：🛡️ 防吃书抽检报告生成中（已写 ${lastBibleAuditReport.length} 字）`);
           mirrorAutoLoopToRightPanel(`${chapterTag} ⑤ 正在生成防吃书抽检报告...`, `${lastBibleAuditReport.length} 字`);
           showGlobalAiBar(titleLabel, "🛡️ 正在输出防吃书抽检报告...", `${lastBibleAuditReport.length} 字`, tail, () => stopAutoLoop());
         } else if (curEvent === "done") {
@@ -3298,6 +3423,19 @@ async function startAutoLoop() {
   const lockIds = ["btnStartAutoLoop", "genBtn", "repolishBtn", "aiCardBtn", "saveChapBtn", "syncTrackerBtn"];
   lockIds.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
   stopBtn.style.display = "inline-block";
+  document.getElementById("alBannerStopBtn").style.display = "inline-block";
+  document.getElementById("alBannerCloseBtn").style.display = "none";
+  document.getElementById("alBannerReportBtn").style.display = "none";
+
+  const loopStartedAt = Date.now();
+  autoLoopStepStartedAt = loopStartedAt;
+  if (autoLoopBannerTimer) clearInterval(autoLoopBannerTimer);
+  autoLoopBannerTimer = setInterval(() => {
+    const tEl = document.getElementById("alBannerTimer");
+    if (tEl) tEl.textContent = `总 ${formatMmSs(Date.now() - loopStartedAt)} · 本步 ${((Date.now() - autoLoopStepStartedAt) / 1000).toFixed(0)}s`;
+  }, 500);
+  updateAutoLoopBannerHeader(`🤖 自动连载中 · 第 1/${totalChaps} 章`, "running", `📂 ${activeVol}`, "正在准备第 1 章...");
+  updateAutoLoopOverallProgress(1, totalChaps, 0);
 
   let completedChaps = 0;
   let haltedReason = "";
@@ -3308,19 +3446,25 @@ async function startAutoLoop() {
     for (let idx = 1; idx <= totalChaps; idx++) {
       if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
       setAutoLoopStepState(0, "");
+      configureAutoLoopCheckStepLabel(idx, checkEvery);
       const curVol = getActiveVolumeName() || activeVol;
       const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
       const chTag = `第 ${idx}/${totalChaps} 章`;
+      const pendingPrefix = computeSuggestedChapterName(ACTIVE_BOOK).replace(/_$/, "");
+      updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${pendingPrefix}...`, `步骤 1/5：准备场景导演卡...`);
+      updateAutoLoopOverallProgress(idx, totalChaps, 0.05);
 
       // Step 1: Scene Director Card
       setAutoLoopStepState(1, "active");
       const existingCard = document.getElementById("sceneCardInput").value.trim();
       if (idx === 1 && useCurrentFirst && existingCard.length >= 20) {
         setAutoLoopStatus(chTag, `🎬 ${chTag}：沿用当前已有场景导演卡`);
+        updateAutoLoopBannerDetail(`步骤 1/5：沿用已有场景导演卡 (${existingCard.length} 字)`);
         mirrorAutoLoopToRightPanel(`🤖 自动循环 [${chTag}] ① 沿用已有导演卡，准备流式写章...`, `${existingCard.length} 字`);
         appendAutoLoopLog(`[${chTag}] 1/5 沿用当前已有场景导演卡 (${existingCard.length} 字)`);
       } else {
         setAutoLoopStatus(chTag, `🎬 ${chTag}：AI 按当前卷细纲与最新记忆表生成导演卡...`);
+        updateAutoLoopBannerDetail(`步骤 1/5：🎬 AI 按当前卷细纲生成场景导演卡...`);
         mirrorAutoLoopToRightPanel(`🤖 自动循环 [${chTag}] ① 正在生成场景导演卡（实时进度见顶部栏）...`, "0 字");
         appendAutoLoopLog(`[${chTag}] 1/5 AI 生成场景导演卡...`);
         const cardRes = await apiTracked("/api/projects/gen_scene_card", {
@@ -3335,6 +3479,8 @@ async function startAutoLoop() {
           label: `🤖 自动连载 [${chTag}] ① AI 生成场景导演卡`,
           signal: autoLoopAbortCtrl.signal,
           onProgress: (p) => {
+            const msg = `步骤 1/5：🎬 导演卡 ${p.stage || "生成中..."} (${p.metricsText})`;
+            updateAutoLoopBannerDetail(msg);
             mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ① 导演卡：${p.stage || "生成中..."} (${p.elapsedSec}s)`, p.metricsText);
             if (p.preview) {
               document.getElementById("sceneCardInput").value = `⏳ 正在实时生成本章导演卡（已输出 ${p.chars || 0} 字，耗时 ${p.elapsedSec}s）...\n\n...${p.preview}`;
@@ -3347,6 +3493,7 @@ async function startAutoLoop() {
         appendAutoLoopLog(`[${chTag}] 1/5 导演卡就绪 (${(cardRes.scene_card || "").length} 字)`);
       }
       setAutoLoopStepState(1, "done");
+      updateAutoLoopOverallProgress(idx, totalChaps, 0.2);
       if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
 
       // Compute unique next chapter filename
@@ -3361,6 +3508,7 @@ async function startAutoLoop() {
 
       // Step 2: Stream Draft (+ Optional Polish)
       setAutoLoopStepState(2, "active");
+      updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${targetFilename}`, `步骤 2/5：✍️ 流式生成正文中...`);
       setAutoLoopStatus(chTag, `✍️ ${chTag}：流式生成「${targetFilename}」中...`);
       appendAutoLoopLog(`[${chTag}] 2/5 流式生成正文「${targetFilename}」...`);
       const genRes = await runStream(false, {
@@ -3378,10 +3526,12 @@ async function startAutoLoop() {
         break;
       }
       setAutoLoopStepState(2, "done");
+      updateAutoLoopOverallProgress(idx, totalChaps, 0.55);
       appendAutoLoopLog(`[${chTag}] 2/5 正文生成完成 (${genRes.text.length} 字)`);
 
       // Step 3: Save Chapter to Disk (never overwrite existing chapter)
       setAutoLoopStepState(3, "active");
+      updateAutoLoopBannerDetail(`步骤 3/5：💾 正在落盘保存「${targetFilename}」(${genRes.text.length} 字)...`);
       setAutoLoopStatus(chTag, `💾 ${chTag}：落盘入卷「${targetFilename}」...`);
       mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ③ 正在落盘保存「${targetFilename}」...`, `${genRes.text.length} 字`);
       let saveRes = await api("/api/projects/save_chapter", {
@@ -3411,11 +3561,13 @@ async function startAutoLoop() {
       lockIds.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
       completedChaps++;
       setAutoLoopStepState(3, "done");
+      updateAutoLoopOverallProgress(idx, totalChaps, 0.7);
       appendAutoLoopLog(`[${chTag}] 3/5 已落盘 → ${saveRes.rel_path || (curVol + "/" + savedFileName)}`);
       if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
 
       // Step 4: Auto AI Sync Memory Tracker (with anti-truncation safety guard)
       setAutoLoopStepState(4, "active");
+      updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${savedBaseName}`, `步骤 4/5：🔄 AI 正在同步记忆追踪表...`);
       setAutoLoopStatus(chTag, `🔄 ${chTag}：AI 同步记忆与状态追踪表...`);
       mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ④ AI 正在分析新章并同步记忆追踪表...`, "0 字");
       appendAutoLoopLog(`[${chTag}] 4/5 AI 同步记忆追踪表...`);
@@ -3428,6 +3580,7 @@ async function startAutoLoop() {
         label: `🤖 自动连载 [${chTag}] ④ AI 同步记忆追踪表`,
         signal: autoLoopAbortCtrl.signal,
         onProgress: (p) => {
+          updateAutoLoopBannerDetail(`步骤 4/5：🔄 同步追踪表 ${p.stage || "分析中..."} (${p.metricsText})`);
           mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ④ 同步追踪表：${p.stage || "分析中..."} (${p.elapsedSec}s)`, p.metricsText);
         }
       });
@@ -3449,12 +3602,14 @@ async function startAutoLoop() {
       renderBookEditorContent();
       renderPromptPreview();
       setAutoLoopStepState(4, "done");
+      updateAutoLoopOverallProgress(idx, totalChaps, 0.85);
       appendAutoLoopLog(`[${chTag}] 4/5 记忆追踪表已自动更新并备份旧版 (${newTr.length} 字)`);
       if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
 
       // Step 5: Interval Anti-Retcon Bible Check
       if (checkEvery > 0 && (idx % checkEvery === 0)) {
         setAutoLoopStepState(5, "active");
+        updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}（抽检中）`, "running", `📂 ${curVol} / 📄 ${savedBaseName}`, `步骤 5/5：🛡️ 触发每 ${checkEvery} 章防吃书抽检中...`);
         setAutoLoopStatus(`${chTag} · 抽检中`, `🛡️ ${chTag}：架构模型抽检防吃书...`);
         mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ⑤ 触发每 ${checkEvery} 章防吃书抽检中...`, "0 字");
         appendAutoLoopLog(`[${chTag}] 5/5 触发间隔抽检（每 ${checkEvery} 章），正在对照圣经与追踪表核查...`);
@@ -3469,6 +3624,7 @@ async function startAutoLoop() {
         );
         lastAutoLoopReport = report;
         document.getElementById("btnViewAutoLoopReport").style.display = "inline-block";
+        document.getElementById("alBannerReportBtn").style.display = "inline-block";
         const verdict = detectSevereBibleConflict(report);
         if (verdict.severe) {
           setAutoLoopStepState(5, "error");
@@ -3480,10 +3636,12 @@ async function startAutoLoop() {
           }
         } else {
           setAutoLoopStepState(5, "done");
+          updateAutoLoopOverallProgress(idx, totalChaps, 1);
           appendAutoLoopLog(`✅ [${chTag}] 5/5 防吃书抽检通过！`);
         }
       } else {
-        setAutoLoopStepState(5, "done");
+        setAutoLoopStepState(5, "skipped");
+        updateAutoLoopOverallProgress(idx, totalChaps, 1);
       }
     }
   } catch (err) {
@@ -3495,6 +3653,7 @@ async function startAutoLoop() {
       toast("❌ 自动循环异常中断：" + err.message);
     }
   } finally {
+    if (autoLoopBannerTimer) { clearInterval(autoLoopBannerTimer); autoLoopBannerTimer = null; }
     autoLoopRunning = false;
     autoLoopAbortCtrl = null;
     const isArch = !!(ACTIVE_BOOK && ACTIVE_BOOK.archived);
@@ -3503,14 +3662,20 @@ async function startAutoLoop() {
       if (el) el.disabled = (id === "saveChapBtn" || id === "syncTrackerBtn" || id === "btnStartAutoLoop") ? isArch : false;
     });
     stopBtn.style.display = "none";
+    document.getElementById("alBannerStopBtn").style.display = "none";
+    document.getElementById("alBannerCloseBtn").style.display = "inline-block";
 
     if (!haltedReason) {
+      updateAutoLoopOverallProgress(totalChaps, totalChaps, 1);
+      updateAutoLoopBannerHeader(`✅ 自动连载完成 · ${completedChaps}/${totalChaps} 章`, "done", null, `🎉 全部 ${completedChaps} 章已落盘并同步记忆追踪表`);
       setAutoLoopStatus(`✅ 完成 ${completedChaps} 章`, `🎉 自动连载循环全部完成！共落盘并同步 ${completedChaps} 章`);
       appendAutoLoopLog(`🎉 自动循环全部完成：共完成 ${completedChaps}/${totalChaps} 章！`);
       toast(`🎉 自动连载循环完成！共落盘并同步 ${completedChaps} 章`);
     } else if (haltedReason === "手动停止") {
+      updateAutoLoopBannerHeader(`⏹️ 已手动停止 · ${completedChaps}/${totalChaps} 章`, "error", null, `已落盘的 ${completedChaps} 章已安全保留`);
       setAutoLoopStatus(`⏹️ 已停止 (${completedChaps}/${totalChaps})`, `已手动停止循环；已落盘 ${completedChaps} 章安全保留`);
     } else {
+      updateAutoLoopBannerHeader(`⚠️ 自动循环暂停 · ${completedChaps}/${totalChaps} 章`, "error", null, haltedReason);
       setAutoLoopStatus(`⚠️ 已暂停 (${completedChaps}/${totalChaps})`, haltedReason);
     }
     saveWorkspaceDraft();
