@@ -378,8 +378,13 @@
           <span id="wbBookBadge" class="tag">自由构思模式</span>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex:0;flex-wrap:wrap;">
-          <span class="inline-model-picker" data-model-picker="1"></span>
-          <select id="wbFocusSelect" style="width:162px;padding:4px 7px;font-size:11.5px;">
+          <span class="inline-model-picker" title="世界观问答、三件套沉淀与圣经检查专用独立模型（修改不影响写作台正文模型）">
+            <span style="font-size:11px;color:var(--muted);white-space:nowrap;">🧠 架构模型:</span>
+            <select id="wbProviderSelect" class="sync-provider-sel" onchange="onWbProviderChange()"></select>
+            <select id="wbModelSelect" class="sync-model-sel" onchange="onWbModelSelectChange()"></select>
+            <button class="btn btn-sm sync-refresh-btn" title="拉取当前架构平台在线模型列表" onclick="fetchModelsForProvider(wbProviderVal, false)">🔄</button>
+          </span>
+          <select id="wbFocusSelect" style="width:154px;padding:4px 7px;font-size:11.5px;">
             <option value="worldbuild">🧭 全流程世界观访谈</option>
             <option value="bible">📖 深化《00_设定圣经》</option>
             <option value="outline">🗺️ 规划《01_全书总纲》</option>
@@ -387,6 +392,10 @@
           </select>
           <button class="btn btn-sm btn-danger" onclick="clearWorldbuildChat()">🗑️ 清空</button>
         </div>
+      </div>
+      <div id="wbCustomApiWrap" class="row" style="display:none;flex:0;">
+        <input type="text" id="wbCustomApiBase" style="font-size:12px;padding:5px 8px;" placeholder="架构模型自定义 API 地址（留空默认 Ollama：http://127.0.0.1:11434/v1/chat/completions）" oninput="saveWorkspaceDraft()" />
+        <input type="password" id="wbCustomApiKey" style="flex:0 0 210px;font-size:12px;padding:5px 8px;" placeholder="临时 Key（本地模型可留空）" />
       </div>
 
       <div class="wb-chips">
@@ -406,7 +415,7 @@
       <div style="display:flex;flex-direction:column;gap:8px;flex:0;">
         <textarea id="wbInput" rows="3" onkeydown="onWbInputKeydown(event)" placeholder="输入你的世界观想法，或直接回答模型给出的选择题（如：1选A，2改成规则每天午夜刷新，3主角有……）  Ctrl+Enter 发送"></textarea>
         <div class="row" style="flex:0;">
-          <span style="font-size:11.5px;color:var(--muted);">使用写作台当前已配置的平台/模型，对话按当前作品自动保存。</span>
+          <span style="font-size:11.5px;color:var(--muted);">使用上方独立「🧠 架构模型」（不干扰写作台初稿/润色模型），对话按作品自动保存。</span>
           <button id="wbStopBtn" class="btn btn-danger" style="display:none;flex:0 0 92px;" onclick="stopWorldbuildChat()">⏹️ 停止</button>
           <button id="wbSendBtn" class="btn btn-primary" style="flex:0 0 132px;" onclick="sendWorldbuildChat()">🚀 发送问答</button>
         </div>
@@ -718,6 +727,9 @@ let customModelsByProvider = {};
 let lastModelByProvider = { ...PROVIDER_DEFAULTS };
 let polishProviderVal = "deepseek";
 let polishModelVal = "deepseek-chat";
+let wbProviderVal = "deepseek";
+let wbModelVal = "deepseek-chat";
+let wbModelCustomized = false;
 
 let STATE = {
   has_key: false,
@@ -757,6 +769,21 @@ function getConfiguredModelParams() {
     api_base: document.getElementById("customApiBase").value.trim(),
     api_key: document.getElementById("customApiKey").value.trim(),
     model: document.getElementById("modelInput").value.trim() || "deepseek-chat"
+  };
+}
+
+function getWorldbuildModelParams() {
+  const studioCfg = getConfiguredModelParams();
+  if (!wbModelCustomized) {
+    return studioCfg;
+  }
+  const wbBase = document.getElementById("wbCustomApiBase")?.value.trim() || "";
+  const wbKey = document.getElementById("wbCustomApiKey")?.value.trim() || "";
+  return {
+    provider: wbProviderVal || studioCfg.provider,
+    api_base: wbBase || (wbProviderVal === studioCfg.provider ? studioCfg.api_base : ""),
+    api_key: wbKey || (wbProviderVal === studioCfg.provider ? studioCfg.api_key : ""),
+    model: wbModelVal || PROVIDER_DEFAULTS[wbProviderVal] || "deepseek-chat"
   };
 }
 
@@ -823,13 +850,16 @@ async function fetchModelsForProvider(provider, silent = false) {
   if (!provider) return;
   liveModelsAttempted[provider] = true;
   const curProv = document.getElementById("providerSelect").value;
-  const isPolishCustom = provider === "custom" && document.getElementById("polishProviderSelect")?.value === "custom" && curProv !== "custom";
-  const api_base = isPolishCustom
-    ? (document.getElementById("polishCustomApiBase")?.value.trim() || "")
-    : (provider === curProv ? document.getElementById("customApiBase").value.trim() : "");
-  const api_key = isPolishCustom
-    ? (document.getElementById("polishCustomApiKey")?.value.trim() || "")
-    : (provider === curProv ? document.getElementById("customApiKey").value.trim() : "");
+  let api_base = provider === curProv ? document.getElementById("customApiBase").value.trim() : "";
+  let api_key = provider === curProv ? document.getElementById("customApiKey").value.trim() : "";
+  if (provider === "custom") {
+    const wbBase = document.getElementById("wbCustomApiBase")?.value.trim() || "";
+    const wbKey = document.getElementById("wbCustomApiKey")?.value.trim() || "";
+    const pBase = document.getElementById("polishCustomApiBase")?.value.trim() || "";
+    const pKey = document.getElementById("polishCustomApiKey")?.value.trim() || "";
+    if (!api_base) api_base = wbBase || pBase;
+    if (!api_key) api_key = wbKey || pKey;
+  }
 
   if (!silent) toast(`🔄 正在从 ${PROVIDER_LABELS[provider] || provider} 拉取在线模型列表...`);
   try {
@@ -964,6 +994,54 @@ function mountInlineModelPickers() {
   });
 }
 
+function onWbProviderChange() {
+  wbModelCustomized = true;
+  wbProviderVal = document.getElementById("wbProviderSelect").value;
+  wbModelVal = lastModelByProvider[wbProviderVal] || PROVIDER_DEFAULTS[wbProviderVal] || "deepseek-chat";
+  renderWbModelControls();
+  maybeAutoFetchModels(wbProviderVal);
+  saveWorkspaceDraft();
+}
+
+function onWbModelSelectChange() {
+  wbModelCustomized = true;
+  const sel = document.getElementById("wbModelSelect");
+  if (sel.value === CUSTOM_MODEL_SENTINEL) {
+    const custom = promptCustomModel(wbProviderVal, wbModelVal);
+    if (custom) wbModelVal = custom;
+  } else {
+    wbModelVal = sel.value;
+  }
+  lastModelByProvider[wbProviderVal] = wbModelVal;
+  renderWbModelControls();
+  saveWorkspaceDraft();
+}
+
+function renderWbModelControls() {
+  const pSel = document.getElementById("wbProviderSelect");
+  const mSel = document.getElementById("wbModelSelect");
+  if (!pSel || !mSel) return;
+  if (!wbModelCustomized) {
+    const studioCfg = getConfiguredModelParams();
+    wbProviderVal = studioCfg.provider;
+    wbModelVal = studioCfg.model;
+  }
+  const provOpts = buildProviderOptionsHtml();
+  if (pSel.dataset.optsHtml !== provOpts) {
+    pSel.innerHTML = provOpts;
+    pSel.dataset.optsHtml = provOpts;
+  }
+  pSel.value = wbProviderVal;
+  const modelOpts = buildModelOptionsHtml(wbProviderVal, wbModelVal);
+  if (mSel.dataset.optsHtml !== modelOpts) {
+    mSel.innerHTML = modelOpts;
+    mSel.dataset.optsHtml = modelOpts;
+  }
+  mSel.value = wbModelVal;
+  const wrap = document.getElementById("wbCustomApiWrap");
+  if (wrap) wrap.style.display = wbProviderVal === "custom" ? "flex" : "none";
+}
+
 function renderAllModelSelectors() {
   const cfg = getConfiguredModelParams();
   const mainSel = document.getElementById("modelSelect");
@@ -976,6 +1054,7 @@ function renderAllModelSelectors() {
     mainSel.value = cfg.model;
   }
   renderPolishModelControls();
+  renderWbModelControls();
   mountInlineModelPickers();
 }
 
@@ -1055,6 +1134,10 @@ function saveWorkspaceDraft() {
       polishProviderVal,
       polishModelVal,
       polishCustomApiBase: document.getElementById("polishCustomApiBase")?.value || "",
+      wbProviderVal,
+      wbModelVal,
+      wbModelCustomized,
+      wbCustomApiBase: document.getElementById("wbCustomApiBase")?.value || "",
       lastModelByProvider,
       customModelsByProvider,
       sceneCard: document.getElementById("sceneCardInput").value,
@@ -2638,7 +2721,7 @@ async function sendWorldbuildChat() {
         messages: wbMessages.slice(0, assistantIdx),
         character_ids: checkedChars,
         temp: 0.75,
-        ...getConfiguredModelParams()
+        ...getWorldbuildModelParams()
       })
     });
 
@@ -2722,7 +2805,7 @@ async function synthesizeWorldbuild(docType) {
       doc_type: docType,
       messages: wbMessages,
       character_ids: checkedChars,
-      ...getConfiguredModelParams()
+      ...getWorldbuildModelParams()
     });
     const label = DOC_TYPE_LABELS[docType] || docType;
     openDocDiffModal(docType, `🧭 从世界观问答沉淀《${label}》（Diff 审核）`, res.old_content, res.proposed_content);
@@ -2746,7 +2829,7 @@ async function createBookFromWorldbuild() {
       doc_type: "all",
       messages: wbMessages,
       character_ids: checkedChars,
-      ...getConfiguredModelParams()
+      ...getWorldbuildModelParams()
     });
     const title = prompt("确认新书书名（已从问答自动拟定，可修改）：", syn.title || "未命名新书");
     if (!title || !title.trim()) return;
@@ -2798,7 +2881,7 @@ async function runBibleCheck(mode, overrideMeta = null) {
     book_id: ACTIVE_BOOK.id,
     archived: !!ACTIVE_BOOK.archived,
     character_ids: [...document.querySelectorAll(".char-chk:checked")].map(e => e.value),
-    ...getConfiguredModelParams()
+    ...getWorldbuildModelParams()
   };
 
   if (mode === "bible_self") {
@@ -2929,7 +3012,7 @@ async function proposeBibleFix(docType) {
       book_id: ACTIVE_BOOK.id,
       doc_type: docType,
       audit_report: lastBibleAuditReport,
-      ...getConfiguredModelParams()
+      ...getWorldbuildModelParams()
     });
     openDocDiffModal(docType, `🛠️ 按圣经检查报告修订《${label}》（Diff 审核）`, res.old_content, res.proposed_content);
   } catch (e) {
@@ -3002,6 +3085,12 @@ loadState().then(async () => {
     if (saved.polishProviderVal) polishProviderVal = saved.polishProviderVal;
     if (saved.polishModelVal) polishModelVal = saved.polishModelVal;
     if (saved.polishCustomApiBase) document.getElementById("polishCustomApiBase").value = saved.polishCustomApiBase;
+    if (saved.wbModelCustomized) {
+      wbModelCustomized = true;
+      if (saved.wbProviderVal) wbProviderVal = saved.wbProviderVal;
+      if (saved.wbModelVal) wbModelVal = saved.wbModelVal;
+    }
+    if (saved.wbCustomApiBase) document.getElementById("wbCustomApiBase").value = saved.wbCustomApiBase;
     if (saved.useSeparatePolishModel) {
       document.getElementById("chkSeparatePolishModel").checked = true;
       document.getElementById("separatePolishModelWrap").style.display = "flex";
