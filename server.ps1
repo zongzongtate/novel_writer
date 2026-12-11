@@ -195,7 +195,7 @@ function Get-ProjectList {
             @{ id = $_.Name; title = $_.Name; genre = ""; created_at = "" }
         }
         $chapDir = Join-Path $_.FullName "chapters"
-        $chapCount = if (Test-Path $chapDir) { @(Get-ChildItem -Path $chapDir -Recurse -Filter "*.md").Count } else { 0 }
+        $chapCount = if (Test-Path $chapDir) { @(Get-ChildItem -Path $chapDir -Recurse -Filter "*.md" | Where-Object { -not $_.Name.StartsWith("_") }).Count } else { 0 }
         $active += [ordered]@{
             id            = $_.Name
             title         = if ($meta.title) { [string]$meta.title } else { $_.Name }
@@ -215,7 +215,7 @@ function Get-ProjectList {
                 @{ id = $_.Name; title = $_.Name; genre = "" }
             }
             $chapDir = Join-Path $_.FullName "chapters"
-            $chapCount = if (Test-Path $chapDir) { @(Get-ChildItem -Path $chapDir -Recurse -Filter "*.md").Count } else { 0 }
+            $chapCount = if (Test-Path $chapDir) { @(Get-ChildItem -Path $chapDir -Recurse -Filter "*.md" | Where-Object { -not $_.Name.StartsWith("_") }).Count } else { 0 }
             $archived += [ordered]@{
                 id            = $_.Name
                 title         = if ($meta.title) { [string]$meta.title } else { $_.Name }
@@ -262,7 +262,7 @@ function Get-ProjectDetail {
         Get-ChildItem -Path $chapDir -Directory | Sort-Object Name | ForEach-Object {
             $vName = $_.Name
             $vChaps = @()
-            Get-ChildItem -Path $_.FullName -Filter "*.md" | Sort-Object Name | ForEach-Object {
+            Get-ChildItem -Path $_.FullName -Filter "*.md" | Where-Object { -not $_.Name.StartsWith("_") } | Sort-Object Name | ForEach-Object {
                 $cObj = [ordered]@{
                     volume   = $vName
                     filename = $_.Name
@@ -272,7 +272,8 @@ function Get-ProjectDetail {
                 $vChaps += $cObj
                 $allChapters += $cObj
             }
-            $volumes += [ordered]@{ name = $vName; chapters = $vChaps }
+            $vOutline = Read-TextSafe (Join-Path $_.FullName "_volume_outline.md")
+            $volumes += [ordered]@{ name = $vName; outline = $vOutline; chapters = $vChaps }
         }
     }
 
@@ -298,6 +299,20 @@ function Get-ProjectDetail {
         last_chapter_name = $lastChapterName
         last_chapter_tail = $lastChapterTail
     }
+}
+
+function Get-VolumeOutlineText {
+    param($Detail, [string]$VolumeName)
+    if (-not $Detail -or -not $Detail.volumes) { return @{ Name = ""; Content = "" } }
+    $vols = @($Detail.volumes)
+    if ($vols.Count -eq 0) { return @{ Name = ""; Content = "" } }
+    $target = $null
+    if ($VolumeName) {
+        $vClean = Sanitize-Id $VolumeName
+        $target = $vols | Where-Object { $_.name -eq $VolumeName -or $_.name -eq $vClean } | Select-Object -First 1
+    }
+    if (-not $target) { $target = $vols[$vols.Count - 1] }
+    return @{ Name = [string]$target.name; Content = [string]$target.outline }
 }
 
 function Write-SseEvent {
@@ -761,7 +776,10 @@ try {
                     "# 00_设定圣经（$title）`n`n## 1. 核心基调与世界观`n* 题材：$($body.genre)`n* 核心冲突：`n`n## 2. 核心角色设定`n$($bibleCharLines -join "`n")`n`n## 3. 核心红线与伏笔规则`n* `n"
                 }
                 $defaultOutline = if ($body.outline) { [string]$body.outline } else {
-                    "# 01_全书总纲与分卷计划（$title）`n`n## 第一卷：`n* 核心看点：`n* 关键节点：`n  1. `n  2. `n`n## 第二卷：`n* 核心看点：`n"
+                    "# 01_全书总纲与分卷计划（$title）`n`n> 本文件保持轻薄，只记录全书主线终局与各卷卷旨/钩子；每卷的逐章细纲请写在「📋 分卷细纲」中按卷独立维护与挂载。`n`n## 全书核心主线与终局`n* 主线目标：`n* 终局收束：`n`n## 第一卷：`n* 本卷舞台与核心冲突：`n* 卷末大钩子：`n`n## 第二卷：`n* 本卷舞台与核心冲突：`n* 卷末大钩子：`n"
+                }
+                $defaultVolOutline = if ($body.volume_outline) { [string]$body.volume_outline } else {
+                    "# 本卷细纲（01_第一卷）`n`n## 本卷核心目标与压迫源`n* `n`n## 逐章细纲`n* **第001章**：`n* **第002章**：`n* **第003章**：`n`n## 卷末高潮与下卷过渡钩子`n* `n"
                 }
                 $defaultTracker = if ($body.tracker) { [string]$body.tracker } else {
                     "# 02_记忆与状态追踪表（$title）`n`n## 1. 当前时间线与进度`n* **当前卷**：第一卷（尚未开篇）`n* **当前时间**：`n* **核心关系状态**：`n`n## 2. 角色状态追踪`n| 角色 | 当前位置/身份 | 情感与关系状态 | 关键伏笔 |`n| :--- | :--- | :--- | :--- |`n$($charRows -join "`n")`n`n## 3. 未回收伏笔与关键物品`n* `n`n## 4. 上章定格与下章承接锚点（纯状态摘要）`n* **上一章收尾定格**：尚未开篇`n* **下章紧接动作/情绪余波**：`n"
@@ -770,6 +788,7 @@ try {
                 Write-TextSafe (Join-Path $bDir "00_设定圣经.md") $defaultBible
                 Write-TextSafe (Join-Path $bDir "01_全书总纲与分卷计划.md") $defaultOutline
                 Write-TextSafe (Join-Path $bDir "02_记忆与状态追踪表.md") $defaultTracker
+                Write-TextSafe (Join-Path $bDir "chapters\01_第一卷\_volume_outline.md") $defaultVolOutline
 
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; project = (Get-ProjectDetail -BookId $id) } | ConvertTo-Json -Depth 10)
                 continue
@@ -844,7 +863,61 @@ try {
                 $vName = Sanitize-Id $rawVol
                 $vDir = Join-Path $bDir "chapters\$vName"
                 New-Item -ItemType Directory -Path $vDir -Force | Out-Null
+                $voPath = Join-Path $vDir "_volume_outline.md"
+                if (-not (Test-Path $voPath)) {
+                    $voTpl = "# 本卷细纲（$vName）`n`n## 本卷核心目标与压迫源`n* `n`n## 逐章细纲`n* **本章节点1**：`n* **本章节点2**：`n`n## 卷末高潮与下卷过渡钩子`n* `n"
+                    Write-TextSafe $voPath $voTpl
+                }
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; volume = $vName } | ConvertTo-Json)
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/projects/save_volume_outline") {
+                $body = Read-RequestJson $req
+                $id = Sanitize-Id ([string]$body.book_id)
+                $bDir = Join-Path $ProjectsDir $id
+                if (-not (Test-Path $bDir)) { throw "未找到连载中作品（归档作品需先恢复才能修改）: $id" }
+                $rawVol = ([string]$body.volume).Trim()
+                if (-not $rawVol) { throw "分卷名不能为空" }
+                $vName = Sanitize-Id $rawVol
+                $vDir = Join-Path $bDir "chapters\$vName"
+                if (-not (Test-Path $vDir)) { New-Item -ItemType Directory -Path $vDir -Force | Out-Null }
+                Write-TextSafe (Join-Path $vDir "_volume_outline.md") ([string]$body.content)
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; volume = $vName } | ConvertTo-Json)
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/projects/gen_volume_outline") {
+                $body = Read-RequestJson $req
+                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
+                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
+                $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
+                $bookId = [string]$body.book_id
+                if (-not $bookId) { throw "缺少作品 ID" }
+
+                $detail = Get-ProjectDetail -BookId $bookId
+                $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
+                if (-not $vInfo.Name) { throw "本书尚无分卷目录，请先新建分卷。" }
+                $charsTxt = Get-CharactersContextText -CharacterIds $body.character_ids -BookId $bookId -IncludeAllIfUnfiltered $true
+
+                $sys = "你是资深的长篇小说分卷总策划。请结合本书《00_设定圣经》《01_全书总纲与分卷计划》《02_记忆与状态追踪表》以及作者意图，为【当前分卷：《$($vInfo.Name)》】规划或升级一份精炼、高张力、可直接指导写章的独立【本卷逐章细纲】。`n【要求】`n1. 只聚焦本卷剧情（绝不越界重写其他卷细纲），严格对齐《全书总纲》中本卷的定位与卷末钩子；`n2. 必须包含：`n   - ## 本卷核心舞台、核心反派/压迫源与核心看点`n   - ## 逐章细纲（拆出 6~15 章，每章用 2~4 行点明：核心事件、情绪/关系推进、关键反转或伏笔埋设/回收，严格承接当前记忆追踪表进度）`n   - ## 卷末高潮与下卷过渡钩子`n3. 如提供了旧版《本卷细纲》，保留未被推翻的有效章节规划并与新想法融合；`n4. 篇幅紧凑精炼（控制上下文体积，适配 128k 续写），只输出完整 Markdown 正文，严禁加代码块围栏或多余寒暄。"
+                $usrParts = @(
+                    "=== 本书《00_设定圣经》 ===`n$($detail.bible)",
+                    "=== 本书《01_全书总纲与分卷计划》（轻总纲） ===`n$($detail.outline)",
+                    "=== 本书当前《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
+                )
+                if ($charsTxt) { $usrParts += "=== 本书专属角色卡 ===`n$charsTxt" }
+                if ($vInfo.Content) { $usrParts += "=== 旧版《$($vInfo.Name)》本卷细纲 ===`n$($vInfo.Content)" }
+                if ($body.idea -and ([string]$body.idea).Trim()) { $usrParts += "=== 作者对本卷的重点要求 / 调整方向 ===`n$([string]$body.idea)" }
+                $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.45 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144
+                $proposed = Clean-MarkdownFence $rawOut
+
+                Send-Response $req $res 200 "application/json" (@{
+                    ok               = $true
+                    volume           = $vInfo.Name
+                    old_content      = $vInfo.Content
+                    proposed_content = $proposed
+                } | ConvertTo-Json -Depth 4)
                 continue
             }
 
@@ -956,16 +1029,19 @@ try {
                 $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
                 $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
 
-                $mountBible   = if ($null -ne $body.mount_bible)   { [bool]$body.mount_bible }   else { $true }
-                $mountOutline = if ($null -ne $body.mount_outline) { [bool]$body.mount_outline } else { $true }
-                $mountTracker = if ($null -ne $body.mount_tracker) { [bool]$body.mount_tracker } else { $true }
-                $mountPrev    = if ($null -ne $body.mount_prev)    { [bool]$body.mount_prev }    else { $false }
+                $mountBible      = if ($null -ne $body.mount_bible)       { [bool]$body.mount_bible }       else { $true }
+                $mountOutline    = if ($null -ne $body.mount_outline)     { [bool]$body.mount_outline }     else { $true }
+                $mountVolOutline = if ($null -ne $body.mount_vol_outline) { [bool]$body.mount_vol_outline } else { $true }
+                $mountTracker    = if ($null -ne $body.mount_tracker)     { [bool]$body.mount_tracker }     else { $true }
+                $mountPrev       = if ($null -ne $body.mount_prev)        { [bool]$body.mount_prev }        else { $false }
 
                 $detail = Get-ProjectDetail -BookId ([string]$body.book_id)
-                $sys = "你是专业的小说分章策划导演。请仅根据给出的《设定圣经》、《全书总纲》、《当前记忆与状态追踪表》以及作者的本章简短意图，输出一份结构极其清晰、可直接喂给写作模型的【场景导演卡】。`n必须包含：1. 章节标题建议 2. 空间与外部压迫/氛围 3. 角色当前状态与心理暗流（严格承接记忆追踪表中的当前位置、伤势、物品与上章定格） 4. 3~4个必写的电影级微动作与潜台词钩子 5. 伏笔衔接点与目标字数（1600~2500字）。禁止直接写正文，只输出精炼的场景导演卡。"
+                $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
+                $sys = "你是专业的小说分章策划导演。请仅根据给出的《设定圣经》、《全书轻总纲》、《当前卷逐章细纲》、《当前记忆与状态追踪表》以及作者的本章简短意图，输出一份结构极其清晰、可直接喂给写作模型的【场景导演卡】。`n必须包含：1. 章节标题建议 2. 空间与外部压迫/氛围 3. 角色当前状态与心理暗流（严格承接记忆追踪表中的当前位置、伤势、物品与上章定格） 4. 3~4个必写的电影级微动作与潜台词钩子 5. 伏笔衔接点与目标字数（1600~2500字）。禁止直接写正文，只输出精炼的场景导演卡。"
                 $usrParts = @()
                 if ($mountBible -and $detail.bible) { $usrParts += "=== 设定圣经 ===`n$($detail.bible)" }
-                if ($mountOutline -and $detail.outline) { $usrParts += "=== 全书总纲 ===`n$($detail.outline)" }
+                if ($mountOutline -and $detail.outline) { $usrParts += "=== 全书轻总纲 ===`n$($detail.outline)" }
+                if ($mountVolOutline -and $vInfo.Content) { $usrParts += "=== 当前卷《$($vInfo.Name)》细纲（本章核心依据） ===`n$($vInfo.Content)" }
                 if ($mountTracker -and $detail.tracker) { $usrParts += "=== 当前记忆与状态追踪表（严格承接状态与定格锚点） ===`n$($detail.tracker)" }
                 if ($mountPrev -and $detail.last_chapter_tail) { $usrParts += "=== 上一章结尾参考 ===`n$($detail.last_chapter_tail)" }
                 $usrParts += "=== 作者对本章的意图 ===`n$([string]$body.idea)"
@@ -1025,24 +1101,27 @@ try {
                 $focus = if ($body.focus) { [string]$body.focus } else { "worldbuild" }
 
                 $focusGuide = switch ($focus) {
-                    "bible"   { "当前聚焦阶段：【构建与深化《00_设定圣经》】——重点敲定世界观底层规则、压迫源、力量/金手指与代价、核心角色人设与不可逾越的红线。" }
-                    "outline" { "当前聚焦阶段：【构建《01_全书总纲与分卷计划》】——重点敲定主线终局目标、每一卷的核心舞台/反派/爽点爆发节点与卷末钩子。" }
-                    "tracker" { "当前聚焦阶段：【初始化《02_记忆与状态追踪表》】——重点敲定开篇时间线、角色初始位置/物品/关系状态与首卷待回收伏笔池。" }
-                    default   { "当前聚焦阶段：【全流程世界观问答访谈】——循序渐进帮作者把灵感打磨成高张力、无逻辑硬伤的设定圣经、分卷总纲与开篇记忆状态表。" }
+                    "bible"       { "当前聚焦阶段：【构建与深化《00_设定圣经》】——重点敲定世界观底层规则、压迫源、力量/金手指与代价、核心角色人设与不可逾越的红线。" }
+                    "outline"     { "当前聚焦阶段：【构建《01_全书轻总纲》】——保持轻薄高层视角，只敲定全书主线终局以及各卷的一段话卷旨、核心舞台与卷末大钩子（不要写逐章细节，逐章细纲放到每卷独立细纲中）。" }
+                    "vol_outline" { "当前聚焦阶段：【拆解当前卷《分卷逐章细纲》】——紧贴当前卷的舞台、核心反派、逐章爽点节奏、反转节点与伏笔埋设/回收，为单卷拆出高密度逐章细纲。" }
+                    "tracker"     { "当前聚焦阶段：【初始化《02_记忆与状态追踪表》】——重点敲定开篇时间线、角色初始位置/物品/关系状态与首卷待回收伏笔池。" }
+                    default       { "当前聚焦阶段：【全流程世界观问答访谈】——循序渐进帮作者把灵感打磨成高张力、无逻辑硬伤的设定圣经、轻总纲、单卷细纲与开篇记忆状态表。" }
                 }
 
                 $sysParts = @(
-                    "你是资深的长篇小说世界观架构师与总策划编辑。你正在通过【多轮问答访谈】的方式，与作者一步步共创并完善小说的世界观、设定圣经、人物关系、规则体系与分卷大纲。",
+                    "你是资深的长篇小说世界观架构师与总策划编辑。你正在通过【多轮问答访谈】的方式，与作者一步步共创并完善小说的世界观、设定圣经、人物关系、全书轻总纲与分卷逐章细纲。",
                     $focusGuide,
-                    "【访谈交互铁律】`n1. 每次回复先用简洁要点【沉淀确认】作者刚才定下的新设定（让作者一眼看到进度，不重复空话）；`n2. 如发现潜在逻辑漏洞、同质化套路或可增强戏剧张力的切入点，直接点出并给优化建议；`n3. 随后提出 **3~4 个聚焦且高价值的关键追问**，每个问题给出 2~3 个具体可选方向（如 A/B/C，方便作者只需回『1选A，2改成……』即可高效推进）；`n4. 切勿一次性写小说正文，也不要在信息不足时擅自替作者决定核心人设；`n5. 当某块设定已经足够丰满时，主动提示作者可以点击右侧按钮将对话一键沉淀生成《00_设定圣经》《01_全书总纲》或《02_记忆追踪表》。"
+                    "【访谈交互铁律】`n1. 每次回复先用简洁要点【沉淀确认】作者刚才定下的新设定（让作者一眼看到进度，不重复空话）；`n2. 如发现潜在逻辑漏洞、同质化套路或可增强戏剧张力的切入点，直接点出并给优化建议；`n3. 随后提出 **3~4 个聚焦且高价值的关键追问**，每个问题给出 2~3 个具体可选方向（如 A/B/C，方便作者只需回『1选A，2改成……』即可高效推进）；`n4. 切勿一次性写小说正文，也不要在信息不足时擅自替作者决定核心人设；`n5. 当某块设定已经足够丰满时，主动提示作者可以点击右侧按钮将对话一键沉淀生成《00_设定圣经》《01_全书轻总纲》《当前卷细纲》或《02_记忆追踪表》。"
                 )
 
                 if ($bookId) {
                     try {
                         $detail = Get-ProjectDetail -BookId $bookId
+                        $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
                         $sysParts += "=== 当前绑定作品：《$($detail.meta.title)》（题材：$($detail.meta.genre)） ==="
                         if ($detail.bible)   { $sysParts += "--- 现有《00_设定圣经.md》 ---`n$($detail.bible)" }
-                        if ($detail.outline) { $sysParts += "--- 现有《01_全书总纲与分卷计划.md》 ---`n$($detail.outline)" }
+                        if ($detail.outline) { $sysParts += "--- 现有《01_全书总纲与分卷计划.md》（全书轻总纲） ---`n$($detail.outline)" }
+                        if ($vInfo.Content)  { $sysParts += "--- 当前选中卷《$($vInfo.Name)》细纲 ---`n$($vInfo.Content)" }
                         if ($detail.tracker) { $sysParts += "--- 现有《02_记忆与状态追踪表.md》 ---`n$($detail.tracker)" }
                     } catch {}
                 }
@@ -1133,22 +1212,30 @@ try {
                 }
 
                 $oldContent = ""
+                $targetVolName = ""
                 if ($detail) {
                     if ($docType -eq "bible") { $oldContent = [string]$detail.bible }
                     elseif ($docType -eq "outline") { $oldContent = [string]$detail.outline }
                     elseif ($docType -eq "tracker") { $oldContent = [string]$detail.tracker }
+                    elseif ($docType -eq "vol_outline") {
+                        $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
+                        $targetVolName = $vInfo.Name
+                        $oldContent = $vInfo.Content
+                    }
                 }
 
                 $docInstruction = switch ($docType) {
-                    "outline" { "目标文档：《01_全书总纲与分卷计划.md》（《$titleHint》）。请把问答中敲定的主线、分卷舞台、核心冲突、每卷关键章节节点与高潮收束整合进这份总纲；如提供了旧版总纲，保留未被推翻的有效内容并与新设定无缝融合。" }
-                    "tracker" { "目标文档：《02_记忆与状态追踪表.md》（《$titleHint》）。请把问答中敲定的开篇时间线、角色初始位置/身份/物品/关系状态表、初始未回收伏笔池，以及『## 4. 上章定格与下章承接锚点（纯状态摘要）』整理为结构紧凑的 Markdown（后续写新章时不读前文，完全靠圣经+本表续写）。" }
-                    default   { "目标文档：《00_设定圣经.md》（《$titleHint》）。请把问答中敲定的世界观底层规则、核心压迫源、力量/金手指与代价、核心角色外貌/性格/关系锚点、势力设定以及不可逾越的防吃书红线，整理为清晰、可执行、无废话的 Markdown 圣经；如提供了旧版圣经，请保留未被推翻的有效设定并整合新增或修订的内容。" }
+                    "outline"     { "目标文档：《01_全书总纲与分卷计划.md》（《$titleHint》的全书轻总纲）。请保持篇幅精炼：只记录全书核心主线/终局，以及每一卷的舞台定位、核心矛盾与卷末大钩子（不要堆砌逐章细纲，逐章细纲由各卷独立细纲承载）；如提供了旧版总纲，保留未被推翻的有效内容并与新设定无缝融合。" }
+                    "vol_outline" { "目标文档：当前分卷《$targetVolName》的独立【本卷逐章细纲】（《$titleHint》）。请把问答中敲定的本卷舞台、核心反派、逐章事件推进（6~15章）、反转与伏笔节点及卷末过渡钩子整理为结构清晰的本卷细纲（只聚焦本卷，不越界写其他卷）。" }
+                    "tracker"     { "目标文档：《02_记忆与状态追踪表.md》（《$titleHint》）。请把问答中敲定的开篇时间线、角色初始位置/身份/物品/关系状态表、初始未回收伏笔池，以及『## 4. 上章定格与下章承接锚点（纯状态摘要）』整理为结构紧凑的 Markdown（后续写新章时不读前文，完全靠圣经+本表续写）。" }
+                    default       { "目标文档：《00_设定圣经.md》（《$titleHint》）。请把问答中敲定的世界观底层规则、核心压迫源、力量/金手指与代价、核心角色外貌/性格/关系锚点、势力设定以及不可逾越的防吃书红线，整理为清晰、可执行、无废话的 Markdown 圣经；如提供了旧版圣经，请保留未被推翻的有效设定并整合新增或修订的内容。" }
                 }
 
                 $sys = "你是严谨的长篇小说总策划与设定编辑。$docInstruction`n【严格要求】`n1. 只以作者在问答中确认的事实与原有文档为准，禁止自行编造与作者决定冲突的设定；`n2. 排版清晰、条目精炼（适配 128k 上下文预算，方便后续直接挂载写章）；`n3. 只输出最终完整 Markdown 正文，严禁使用 Markdown 代码块围栏包裹或添加任何额外解释。"
                 $usrParts = @()
                 if ($oldContent) { $usrParts += "=== 现有旧版文档（请在此基础上融合升级） ===`n$oldContent" }
                 if ($detail -and $docType -ne "bible" -and $detail.bible) { $usrParts += "=== 本书《00_设定圣经》参考 ===`n$($detail.bible)" }
+                if ($detail -and $docType -eq "vol_outline" -and $detail.outline) { $usrParts += "=== 本书《01_全书轻总纲》参考 ===`n$($detail.outline)" }
                 if ($charsTxt) { $usrParts += "=== 角色卡参考 ===`n$charsTxt" }
                 $usrParts += "=== 世界观问答实录 ===`n$transcript"
                 $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.35 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144
@@ -1157,6 +1244,7 @@ try {
                 Send-Response $req $res 200 "application/json" (@{
                     ok               = $true
                     doc_type         = $docType
+                    volume           = $targetVolName
                     old_content      = $oldContent
                     proposed_content = $proposed
                 } | ConvertTo-Json -Depth 4)
@@ -1173,6 +1261,7 @@ try {
                 $checkType = if ($body.check_type) { [string]$body.check_type } else { "bible_self" }
                 $preferArch = [bool]$body.archived
                 $detail = Get-ProjectDetail -BookId $bookId -PreferArchived $preferArch
+                $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
                 $charsTxt = Get-CharactersContextText -CharacterIds $body.character_ids -BookId $bookId -PreferArchived $preferArch -IncludeAllIfUnfiltered $true
 
                 $sys = ""
@@ -1192,25 +1281,27 @@ try {
                     }
                     if (-not $chapContent.Trim()) { throw "待检章节正文为空，请先生成正文或在下方选择已存章节。" }
 
-                    $stageMsg = "正在对照《设定圣经》与《记忆追踪表》核查章节防吃书..."
-                    $sys = "你是极其严苛的长篇连载『防吃书审查官（圣经检查专家）』。`n请将【待检章节正文】逐条对照【《00_设定圣经》】【《01_全书总纲》】【《02_记忆与状态追踪表》】进行一致性审查（严格基于设定与记忆状态核查，不臆测未给出内容）。`n请按以下结构输出清晰、可直接执行的审查报告：`n## 1. 总体一致性评级（✅ 通过 / ⚠️ 存在轻微瑕疵 / ❌ 存在吃书硬伤）`n## 2. 🔴 严重吃书与硬冲突（违背世界观规则/红线、时间线矛盾、伤势/位置/物品与追踪表打架，务必引用原句并说明冲突点与改法）`n## 3. 🟡 人设 OOC 与细节隐患（外貌锚点、称呼、性格、关系进度偏差，或未承接追踪表关键状态）`n## 4. 🟢 伏笔承接与记忆表更新提示（本章回应了哪些旧伏笔、新埋了哪些需要在同步追踪表时记录的状态变化）`n若某一项完全没有问题，请明确写『无问题』，切勿强行挑刺。"
+                    $stageMsg = "正在对照《设定圣经》《当前卷细纲》与《记忆追踪表》核查章节防吃书..."
+                    $sys = "你是极其严苛的长篇连载『防吃书审查官（圣经检查专家）』。`n请将【待检章节正文】逐条对照【《00_设定圣经》】【《01_全书轻总纲》】【当前卷细纲】【《02_记忆与状态追踪表》】进行一致性审查（严格基于设定与记忆状态核查，不臆测未给出内容）。`n请按以下结构输出清晰、可直接执行的审查报告：`n## 1. 总体一致性评级（✅ 通过 / ⚠️ 存在轻微瑕疵 / ❌ 存在吃书硬伤）`n## 2. 🔴 严重吃书与硬冲突（违背世界观规则/红线、时间线矛盾、伤势/位置/物品与追踪表打架，务必引用原句并说明冲突点与改法）`n## 3. 🟡 人设 OOC 与细节隐患（外貌锚点、称呼、性格、关系进度偏差，或未承接当前卷细纲与追踪表关键状态）`n## 4. 🟢 伏笔承接与记忆表更新提示（本章回应了哪些旧伏笔、新埋了哪些需要在同步追踪表时记录的状态变化）`n若某一项完全没有问题，请明确写『无问题』，切勿强行挑刺。"
                     $usrParts = @(
                         "=== 本书《00_设定圣经》 ===`n$($detail.bible)",
-                        "=== 本书《01_全书总纲与分卷计划》 ===`n$($detail.outline)",
-                        "=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
+                        "=== 本书《01_全书轻总纲》 ===`n$($detail.outline)"
                     )
+                    if ($vInfo.Content) { $usrParts += "=== 当前卷《$($vInfo.Name)》细纲 ===`n$($vInfo.Content)" }
+                    $usrParts += "=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
                     if ($charsTxt) { $usrParts += "=== 角色卡设定 ===`n$charsTxt" }
                     $usrParts += "=== 待检章节（$chapTitle） ===`n$chapContent"
                     $usr = $usrParts -join "`n`n"
                 } else {
-                    $stageMsg = "正在对《设定圣经》《全书总纲》《记忆追踪表》执行全书逻辑与一致性体检..."
-                    $sys = "你是顶级的长篇小说设定架构审查官（圣经检查专家）。请对本书的《00_设定圣经》《01_全书总纲与分卷计划》《02_记忆与状态追踪表》以及挂载角色卡进行深度逻辑自检与三表交叉核验。`n请重点检查：`n1. 【世界观内部漏洞】：核心规则、力量/金手指与代价机制是否存在自相矛盾或可被轻易钻空子的致命漏洞；`n2. 【三表交叉冲突】：圣经、总纲、记忆追踪表与角色卡之间，是否存在人名、年龄、外貌锚点、物品归属、位置、时间线或关系进度的前后打架；`n3. 【长篇续写盲区预警】：因为后续写新章将【纯靠圣经+总纲+记忆状态续写，不读取前文全文】，请特别排查圣经或追踪表中缺失哪些关键状态/锚点会导致后续写崩或吃书；`n4. 【可执行修订清单】：按『🔴 严重冲突』『🟡 逻辑隐患与设定空白』『🟢 优化与精炼建议』分类列出，每条都给出具体可落地的修改建议。"
+                    $stageMsg = "正在对《设定圣经》《全书总纲》《当前卷细纲》《记忆追踪表》执行全书逻辑与一致性体检..."
+                    $sys = "你是顶级的长篇小说设定架构审查官（圣经检查专家）。请对本书的《00_设定圣经》《01_全书轻总纲》《当前卷细纲》《02_记忆与状态追踪表》以及本书角色卡进行深度逻辑自检与交叉核验。`n请重点检查：`n1. 【世界观内部漏洞】：核心规则、力量/金手指与代价机制是否存在自相矛盾或可被轻易钻空子的致命漏洞；`n2. 【跨文档交叉冲突】：圣经、全书总纲、当前卷细纲、记忆追踪表与角色卡之间，是否存在人名、年龄、外貌锚点、物品归属、位置、时间线、分卷剧情或关系进度的前后打架；`n3. 【长篇续写盲区预警】：因为后续写新章将【纯靠圣经+总纲+当前卷细纲+记忆状态续写，不读取前文全文】，请特别排查圣经或追踪表中缺失哪些关键状态/锚点会导致后续写崩或吃书；`n4. 【可执行修订清单】：按『🔴 严重冲突』『🟡 逻辑隐患与设定空白』『🟢 优化与精炼建议』分类列出，每条都给出具体可落地的修改建议。"
                     $usrParts = @(
                         "=== 本书《00_设定圣经》 ===`n$($detail.bible)",
-                        "=== 本书《01_全书总纲与分卷计划》 ===`n$($detail.outline)",
-                        "=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
+                        "=== 本书《01_全书轻总纲》 ===`n$($detail.outline)"
                     )
-                    if ($charsTxt) { $usrParts += "=== 挂载角色卡 ===`n$charsTxt" }
+                    if ($vInfo.Content) { $usrParts += "=== 当前卷《$($vInfo.Name)》细纲 ===`n$($vInfo.Content)" }
+                    $usrParts += "=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
+                    if ($charsTxt) { $usrParts += "=== 本书专属角色卡 ===`n$charsTxt" }
                     $usr = $usrParts -join "`n`n"
                 }
 
@@ -1246,15 +1337,23 @@ try {
                 if (-not $bookId -or -not $auditReport.Trim()) { throw "缺少作品 ID 或圣经检查报告" }
 
                 $detail = Get-ProjectDetail -BookId $bookId
-                $oldContent = switch ($docType) {
-                    "outline" { [string]$detail.outline }
-                    "tracker" { [string]$detail.tracker }
-                    default   { [string]$detail.bible }
-                }
-                $docTitle = switch ($docType) {
-                    "outline" { "01_全书总纲与分卷计划.md" }
-                    "tracker" { "02_记忆与状态追踪表.md" }
-                    default   { "00_设定圣经.md" }
+                $targetVolName = ""
+                if ($docType -eq "vol_outline") {
+                    $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
+                    $targetVolName = $vInfo.Name
+                    $oldContent = $vInfo.Content
+                    $docTitle = "当前卷《$targetVolName》细纲"
+                } else {
+                    $oldContent = switch ($docType) {
+                        "outline" { [string]$detail.outline }
+                        "tracker" { [string]$detail.tracker }
+                        default   { [string]$detail.bible }
+                    }
+                    $docTitle = switch ($docType) {
+                        "outline" { "01_全书总纲与分卷计划.md" }
+                        "tracker" { "02_记忆与状态追踪表.md" }
+                        default   { "00_设定圣经.md" }
+                    }
                 }
 
                 $sys = "你是严谨的小说设定修订编辑。请根据【圣经检查报告】中指出的冲突与改进建议，对【旧版《$docTitle》】进行精准修订。`n要求：`n1. 严格保留原有 Markdown 结构与未被报告指出问题的有效设定，绝不随意删减原有核心设定；`n2. 精准修正报告中涉及本文件的冲突、补齐缺失的防吃书锚点；`n3. 只输出修订后的完整 Markdown 内容，不要加代码块包裹或多余解释。"
@@ -1265,6 +1364,7 @@ try {
                 Send-Response $req $res 200 "application/json" (@{
                     ok               = $true
                     doc_type         = $docType
+                    volume           = $targetVolName
                     old_content      = $oldContent
                     proposed_content = $proposed
                 } | ConvertTo-Json -Depth 4)

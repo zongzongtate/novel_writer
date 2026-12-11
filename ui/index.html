@@ -241,8 +241,13 @@
           <span id="mountedBookTag" class="tag">自由模式</span>
         </div>
         <div id="bookMountControls" class="check-list">
+          <div class="row" style="margin-bottom:2px;">
+            <span style="font-size:11.5px;color:var(--muted);flex:0 0 66px;">当前分卷:</span>
+            <select id="studioVolSelect" style="flex:1;padding:4px 8px;font-size:12px;" onchange="onStudioVolumeChange(this.value)"></select>
+          </div>
           <label class="check-item"><input type="checkbox" id="chkMountBible" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">00_设定圣经.md</div><div class="check-desc">防吃书：注入世界观规则、红线与角色关系</div></div></label>
-          <label class="check-item"><input type="checkbox" id="chkMountOutline" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">01_全书总纲与分卷计划.md</div><div class="check-desc">锚定当前卷主线与节奏</div></div></label>
+          <label class="check-item"><input type="checkbox" id="chkMountOutline" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">01_全书轻总纲.md</div><div class="check-desc">保持轻薄：锚定全书主线与各卷卷旨</div></div></label>
+          <label class="check-item"><input type="checkbox" id="chkMountVolOutline" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">📋 当前卷细纲 <span id="mountedVolOutlineTag" class="tag">未选卷</span></div><div class="check-desc" id="volOutlineStatusLabel">仅挂载当前卷逐章细纲（不带其他卷，省上下文防剧透）</div></div></label>
           <label class="check-item"><input type="checkbox" id="chkMountTracker" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">02_记忆与状态追踪表.md</div><div class="check-desc">核心续写引擎：锁定时间线、人物状态、伏笔与上章定格</div></div></label>
           <label class="check-item"><input type="checkbox" id="chkMountPrev" onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">可选：附带上一章结尾（默认关闭）</div><div class="check-desc" id="prevChapLabel">默认不读前文正文，仅按设定与记忆状态续写</div></div></label>
         </div>
@@ -394,7 +399,7 @@
           <span style="font-size:11px;color:var(--muted);">支持定稿手动修字 → 入卷 → 同步记忆表</span>
         </div>
         <div class="row">
-          <select id="saveVolSelect" style="flex:0 0 130px;"></select>
+          <select id="saveVolSelect" style="flex:0 0 130px;" onchange="onStudioVolumeChange(this.value)"></select>
           <input type="text" id="saveChapFilename" placeholder="如：第001章_规则盲区" oninput="saveWorkspaceDraft()" />
           <button class="btn btn-sm" style="flex:0 0 58px;padding:7px 6px;" title="推算下一章序号" onclick="advanceNextChapterName()">+下章</button>
           <button id="saveChapBtn" class="btn btn-success" style="flex:0 0 102px;" onclick="saveToBookChapter()">💾 落盘入卷</button>
@@ -422,7 +427,8 @@
           <select id="wbFocusSelect" style="width:154px;padding:4px 7px;font-size:11.5px;">
             <option value="worldbuild">🧭 全流程世界观访谈</option>
             <option value="bible">📖 深化《00_设定圣经》</option>
-            <option value="outline">🗺️ 规划《01_全书总纲》</option>
+            <option value="outline">🗺️ 规划《01_全书轻总纲》</option>
+            <option value="vol_outline">📋 拆解《当前卷细纲》</option>
             <option value="tracker">🧠 梳理《02_记忆追踪表》</option>
           </select>
           <button class="btn btn-sm btn-danger" onclick="clearWorldbuildChat()">🗑️ 清空</button>
@@ -437,7 +443,8 @@
         <button class="wb-chip" onclick="useWorldbuildStarter('从零开始通过问答帮我构建一个新世界观和《设定圣经》，请先问我最核心的3个问题。')">🌱 从零开启世界观访谈</button>
         <button class="wb-chip" onclick="useWorldbuildStarter('基于当前已有设定，帮我深挖世界观的底层规则、力量/金手指代价与潜在漏洞，给我出几道选择题。')">⚙️ 深挖规则与代价体系</button>
         <button class="wb-chip" onclick="useWorldbuildStarter('帮我通过问答梳理核心主角之间的人物关系、隐藏秘密、反差人设以及绝不能踩的红线。')">👥 打磨人设与关系红线</button>
-        <button class="wb-chip" onclick="useWorldbuildStarter('根据当前圣经，通过问答帮我拆解全书主线终局、各卷舞台与核心高潮节点，准备沉淀成《01_全书总纲》。')">🗺️ 问答规划全书分卷总纲</button>
+        <button class="wb-chip" onclick="useWorldbuildStarter('根据当前圣经，通过问答帮我拆解全书主线终局与各卷卷旨钩子，准备沉淀成轻薄的《01_全书总纲》。')">🗺️ 问答规划全书轻总纲</button>
+        <button class="wb-chip" onclick="useWorldbuildStarter('根据当前圣经与总纲，通过问答帮我把当前分卷拆成 8~12 章的高张力逐章细纲（含反转与伏笔回收）。')">📋 问答拆解当前卷细纲</button>
       </div>
 
       <div id="wbChatMessages" class="chat-feed"></div>
@@ -466,9 +473,14 @@
         <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;line-height:1.5;">
           聊完一轮即可将对话沉淀进当前作品的三件套（经红绿 Diff 预览与手动微调后写入），或直接基于本对话一键建新书。
         </div>
+        <div class="row" style="margin-bottom:8px;">
+          <span style="font-size:11.5px;color:var(--muted);flex:0 0 62px;">目标分卷:</span>
+          <select id="wbTargetVolSelect" style="flex:1;padding:4px 8px;font-size:12px;" onchange="onStudioVolumeChange(this.value)"></select>
+          <button id="btnSynVolOutline" class="btn btn-warn btn-sm" style="flex:0 0 156px;padding:6px 8px;" onclick="synthesizeWorldbuild('vol_outline')">📋 生成/更新《当前卷细纲》</button>
+        </div>
         <div class="grid-2">
           <button id="btnSynBible" class="btn btn-primary" onclick="synthesizeWorldbuild('bible')">📜 生成/更新《设定圣经》</button>
-          <button id="btnSynOutline" class="btn" onclick="synthesizeWorldbuild('outline')">🗺️ 生成/更新《全书总纲》</button>
+          <button id="btnSynOutline" class="btn" onclick="synthesizeWorldbuild('outline')">🗺️ 生成/更新《全书轻总纲》</button>
           <button id="btnSynTracker" class="btn" onclick="synthesizeWorldbuild('tracker')">🧠 生成/更新《记忆追踪表》</button>
           <button id="btnSynNewBook" class="btn btn-success" onclick="createBookFromWorldbuild()">📚 基于对话一键建新书</button>
         </div>
@@ -504,7 +516,8 @@
         <div id="bcFixBar" style="display:none;gap:6px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border);">
           <span style="font-size:11px;color:var(--muted);width:100%;">✨ 根据上方检查报告，一键生成修订提案（经 Diff 预览后写入）：</span>
           <button class="btn btn-sm btn-success" onclick="proposeBibleFix('bible')">🛠️ AI修订《设定圣经》</button>
-          <button class="btn btn-sm" onclick="proposeBibleFix('outline')">🛠️ AI修订《全书总纲》</button>
+          <button class="btn btn-sm" onclick="proposeBibleFix('outline')">🛠️ AI修订《全书轻总纲》</button>
+          <button class="btn btn-sm btn-warn" onclick="proposeBibleFix('vol_outline')">🛠️ AI修订《当前卷细纲》</button>
           <button class="btn btn-sm" onclick="proposeBibleFix('tracker')">🛠️ AI修订《记忆追踪表》</button>
         </div>
       </div>
@@ -533,10 +546,11 @@
       </div>
       <div class="tabs" style="flex:0;">
         <button id="btBible" class="active" onclick="switchBookDocTab('bible')">📖 00_设定圣经.md</button>
-        <button id="btOutline" onclick="switchBookDocTab('outline')">🗺️ 01_全书总纲与卷纲.md</button>
-        <button id="btTracker" onclick="switchBookDocTab('tracker')">🧠 02_记忆与状态追踪表.md</button>
+        <button id="btOutline" onclick="switchBookDocTab('outline')">🗺️ 01_全书轻总纲.md</button>
+        <button id="btVolOutline" onclick="switchBookDocTab('volOutline')">📋 分卷细纲</button>
+        <button id="btTracker" onclick="switchBookDocTab('tracker')">🧠 02_记忆追踪表.md</button>
         <button id="btChars" onclick="switchBookDocTab('chars')">👤 本书角色卡</button>
-        <button id="btChapters" onclick="switchBookDocTab('chapters')">📑 分卷与正文章节库</button>
+        <button id="btChapters" onclick="switchBookDocTab('chapters')">📑 正文章节库</button>
       </div>
 
       <div id="bookDocEditorWrap" style="flex:1;display:flex;flex-direction:column;gap:10px;overflow:hidden;">
@@ -546,6 +560,33 @@
           <span id="bookDocHint" style="font-size:12px;color:var(--muted);">修改后点击保存，写作台会自动实时读取最新内容。</span>
           <button id="btnToggleBookDocPreview" class="btn" style="flex:0 0 132px;" onclick="toggleBookDocPreview()">👁️ 富文本预览</button>
           <button id="btnSaveBookDoc" class="btn btn-primary" style="flex:0 0 160px;" onclick="saveActiveBookDoc()">💾 保存当前文档</button>
+        </div>
+      </div>
+
+      <div id="bookVolOutlineWrap" style="flex:1;display:none;gap:14px;overflow:hidden;">
+        <div style="width:260px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;">
+          <button id="btnAddVolumeInOutline" class="btn btn-primary btn-sm" onclick="addVolumeToBook()">+ 新建分卷目录</button>
+          <div class="section-label">📋 分卷独立细纲（写章仅挂当前卷）</div>
+          <div id="bookVolOutlineList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:10px;overflow:hidden;">
+          <div class="card" style="border-color:rgba(245,185,66,0.4);padding:10px;flex:0;">
+            <div class="card-title" style="margin-bottom:6px;flex-wrap:wrap;">
+              <span id="volOutlineEditorHeading">✨ AI 按圣经 + 全书轻总纲生成本卷逐章细纲</span>
+              <span style="font-size:11px;color:var(--muted);">使用「🧠 架构模型」，经 Diff 预览确认写入</span>
+            </div>
+            <div class="row">
+              <input type="text" id="voAiIdea" placeholder="可输入本卷重点剧情/反转要求（留空则按圣经与全书轻总纲自动拆解本卷逐章细纲）..." />
+              <button id="btnAiGenVolOutline" class="btn btn-warn" style="flex:0 0 162px;" onclick="aiGenerateVolumeOutline()">✨ AI 生成/更新本卷细纲</button>
+            </div>
+          </div>
+          <textarea id="volOutlineTextarea" style="flex:1;min-height:320px;font-family:Consolas,'PingFang SC',monospace;font-size:13.5px;" placeholder="选择左侧分卷即可编辑该卷的独立逐章细纲（chapters/<卷名>/_volume_outline.md）。"></textarea>
+          <div id="volOutlinePreview" class="output-box md-render" style="display:none;flex:1;font-size:13.5px;"></div>
+          <div class="row" style="flex:0;">
+            <span id="volOutlineHint" style="font-size:12px;color:var(--muted);">保存后，写作台选中该卷时自动挂载本卷细纲（不加载其他卷）。</span>
+            <button id="btnToggleVolOutlinePreview" class="btn" style="flex:0 0 132px;" onclick="toggleVolOutlinePreview()">👁️ 富文本预览</button>
+            <button id="btnSaveVolOutline" class="btn btn-primary" style="flex:0 0 160px;" onclick="saveCurrentVolumeOutline()">💾 保存本卷细纲</button>
+          </div>
         </div>
       </div>
 
@@ -793,10 +834,14 @@ let wbAbortCtrl = null;
 let bcAbortCtrl = null;
 let lastBibleAuditReport = "";
 let pendingDiffDocType = "tracker";
+let pendingDiffVolume = "";
+let selectedBookVolume = "";
+let volOutlinePreviewMode = false;
 const WB_FREE_STORAGE_KEY = "novel_writer_v2_wb_free_chat";
 const DOC_TYPE_LABELS = {
   bible: "00_设定圣经.md",
-  outline: "01_全书总纲与分卷计划.md",
+  outline: "01_全书轻总纲.md",
+  vol_outline: "当前卷细纲",
   tracker: "02_记忆与状态追踪表.md"
 };
 
@@ -1386,6 +1431,7 @@ function saveWorkspaceDraft() {
       draft: lastResult.draft,
       final: lastResult.final,
       lastSavedChapMeta,
+      selectedBookVolume,
       activeBookKey: document.getElementById("globalBookSelect").value
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(snap));
@@ -1565,6 +1611,68 @@ function advanceNextChapterName() {
   saveWorkspaceDraft();
 }
 
+function getActiveVolumeName() {
+  if (!ACTIVE_BOOK || !ACTIVE_BOOK.volumes || !ACTIVE_BOOK.volumes.length) return "";
+  if (selectedBookVolume && ACTIVE_BOOK.volumes.some(v => v.name === selectedBookVolume)) return selectedBookVolume;
+  const selVal = document.getElementById("studioVolSelect")?.value || document.getElementById("saveVolSelect")?.value;
+  if (selVal && ACTIVE_BOOK.volumes.some(v => v.name === selVal)) return selVal;
+  return ACTIVE_BOOK.volumes[ACTIVE_BOOK.volumes.length - 1].name;
+}
+
+function getActiveVolumeObj() {
+  if (!ACTIVE_BOOK || !ACTIVE_BOOK.volumes || !ACTIVE_BOOK.volumes.length) return null;
+  const vName = getActiveVolumeName();
+  return ACTIVE_BOOK.volumes.find(v => v.name === vName) || ACTIVE_BOOK.volumes[ACTIVE_BOOK.volumes.length - 1] || null;
+}
+
+function updateMountedVolumeOutlineLabel() {
+  const tag = document.getElementById("mountedVolOutlineTag");
+  const desc = document.getElementById("volOutlineStatusLabel");
+  if (!tag || !desc) return;
+  const v = getActiveVolumeObj();
+  if (!v) {
+    tag.textContent = "未选卷";
+    desc.textContent = "选定作品后仅挂载当前卷细纲（不带其他卷，省上下文）";
+    return;
+  }
+  tag.textContent = v.name;
+  const len = (v.outline || "").trim().length;
+  desc.textContent = len
+    ? `已写 ${len} 字 · 仅挂载本卷细纲（不加载其他卷，防串卷防剧透）`
+    : "本卷细纲尚为空，可在「📚 书库 → 📋 分卷细纲」一键 AI 生成";
+}
+
+function syncVolumeSelectors(preferredVol = "") {
+  const sels = ["studioVolSelect", "saveVolSelect", "wbTargetVolSelect"]
+    .map(id => document.getElementById(id))
+    .filter(Boolean);
+  if (!ACTIVE_BOOK || !ACTIVE_BOOK.volumes || !ACTIVE_BOOK.volumes.length) {
+    selectedBookVolume = "";
+    sels.forEach(s => { s.innerHTML = `<option value="">先选择作品</option>`; });
+    updateMountedVolumeOutlineLabel();
+    return;
+  }
+  const opts = ACTIVE_BOOK.volumes.map(v => `<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)}</option>`).join("");
+  let targetVol = preferredVol;
+  if (!targetVol || !ACTIVE_BOOK.volumes.some(v => v.name === targetVol)) {
+    targetVol = ACTIVE_BOOK.volumes[ACTIVE_BOOK.volumes.length - 1].name;
+  }
+  selectedBookVolume = targetVol;
+  sels.forEach(s => {
+    s.innerHTML = opts;
+    s.value = targetVol;
+  });
+  updateMountedVolumeOutlineLabel();
+}
+
+function onStudioVolumeChange(volName) {
+  if (!volName || !ACTIVE_BOOK) return;
+  syncVolumeSelectors(volName);
+  renderBookVolOutlineEditor();
+  renderPromptPreview();
+  saveWorkspaceDraft();
+}
+
 async function selectActiveBook(bookId, isArchived = false, options = {}) {
   const { preserveChapterInputs = false } = options;
   const gs = document.getElementById("globalBookSelect");
@@ -1574,7 +1682,7 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
     ACTIVE_BOOK = null;
     document.getElementById("mountedBookTag").textContent = "自由模式";
     document.getElementById("prevChapLabel").textContent = "默认不读前文正文，仅按设定与记忆状态续写";
-    document.getElementById("saveVolSelect").innerHTML = `<option value="">先选择作品</option>`;
+    syncVolumeSelectors("");
     document.getElementById("bookEditorHeading").textContent = "请选择或新建一本作品";
     document.getElementById("btnManageBookChars").style.display = "none";
     document.getElementById("btnArchiveBook").style.display = "inline-block";
@@ -1582,6 +1690,7 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
     renderGlobalBooks();
     renderStudioBookChars(false);
     renderBookCharsManager();
+    renderBookVolOutlineEditor();
     renderWorldbuildChapterSelect();
     await loadWorldbuildHistory();
     renderPromptPreview();
@@ -1598,7 +1707,7 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
   document.getElementById("mountedBookTag").textContent = (arch ? "[归档] " : "") + ACTIVE_BOOK.meta.title;
   document.getElementById("prevChapLabel").textContent = ACTIVE_BOOK.last_chapter_name
     ? `默认关闭（已有上一章：${ACTIVE_BOOK.last_chapter_name}，如需再勾选）`
-    : "默认关闭（纯按设定圣经+总纲+记忆状态续写，适配 128k 上下文）";
+    : "默认关闭（纯按设定圣经+总纲+当前卷细纲+记忆状态续写）";
   document.getElementById("bookEditorHeading").textContent = `${arch ? "📦 [已归档只读]" : "📖"} ${ACTIVE_BOOK.meta.title}（共 ${ACTIVE_BOOK.chapter_count} 章 · ${ACTIVE_BOOK.characters.length} 角色）`;
   document.getElementById("btnManageBookChars").style.display = "inline-block";
 
@@ -1615,25 +1724,20 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
   document.getElementById("saveChapBtn").disabled = arch;
   document.getElementById("syncTrackerBtn").disabled = arch;
 
-  // Toggle read-only controls for book characters
-  ["btnNewBookChar", "btnExtractBookChars", "btnAiFillBookChar", "btnSaveBookChar", "btnDeleteBookChar"].forEach(id => {
+  // Toggle read-only controls for book characters & volume outlines
+  ["btnNewBookChar", "btnExtractBookChars", "btnAiFillBookChar", "btnSaveBookChar", "btnDeleteBookChar",
+   "btnAddVolumeInOutline", "btnAiGenVolOutline", "btnSaveVolOutline"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.disabled = arch;
   });
-  ["bchId", "bchName", "bchRole", "bchContent", "bchAiIdea"].forEach(id => {
+  ["bchId", "bchName", "bchRole", "bchContent", "bchAiIdea", "volOutlineTextarea", "voAiIdea"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.readOnly = arch;
   });
 
-  // Populate volume selector and chapter filename
-  const vs = document.getElementById("saveVolSelect");
-  const prevVol = vs.value;
-  vs.innerHTML = ACTIVE_BOOK.volumes.map(v => `<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)}</option>`).join("");
-  if (preserveChapterInputs && prevVol && ACTIVE_BOOK.volumes.some(v => v.name === prevVol)) {
-    vs.value = prevVol;
-  } else if (ACTIVE_BOOK.volumes.length) {
-    vs.value = ACTIVE_BOOK.volumes[ACTIVE_BOOK.volumes.length - 1].name;
-  }
+  // Populate & sync all volume selectors
+  const prevVol = preserveChapterInputs ? getActiveVolumeName() : "";
+  syncVolumeSelectors(prevVol);
 
   if (!preserveChapterInputs) {
     document.getElementById("saveChapFilename").value = computeSuggestedChapterName(ACTIVE_BOOK);
@@ -1672,13 +1776,122 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
 
 function switchBookDocTab(tab) {
   activeBookDocTab = tab;
-  ["bible", "outline", "tracker", "chars", "chapters"].forEach(k => {
-    document.getElementById("bt" + k[0].toUpperCase() + k.slice(1)).classList.toggle("active", k === tab);
+  ["bible", "outline", "volOutline", "tracker", "chars", "chapters"].forEach(k => {
+    const el = document.getElementById("bt" + k[0].toUpperCase() + k.slice(1));
+    if (el) el.classList.toggle("active", k === tab);
   });
   document.getElementById("bookDocEditorWrap").style.display = (tab === "bible" || tab === "outline" || tab === "tracker") ? "flex" : "none";
+  document.getElementById("bookVolOutlineWrap").style.display = tab === "volOutline" ? "flex" : "none";
   document.getElementById("bookCharsWrap").style.display = tab === "chars" ? "flex" : "none";
   document.getElementById("bookChaptersWrap").style.display = tab === "chapters" ? "flex" : "none";
   renderBookEditorContent();
+}
+
+function toggleVolOutlinePreview(forceMode = null) {
+  volOutlinePreviewMode = forceMode !== null ? !!forceMode : !volOutlinePreviewMode;
+  const ta = document.getElementById("volOutlineTextarea");
+  const pv = document.getElementById("volOutlinePreview");
+  const btn = document.getElementById("btnToggleVolOutlinePreview");
+  if (!ta || !pv || !btn) return;
+  if (volOutlinePreviewMode) {
+    pv.innerHTML = renderMarkdownHtml(ta.value || "（本卷细纲为空）");
+    ta.style.display = "none";
+    pv.style.display = "block";
+    btn.textContent = "✏️ 返回编辑源码";
+  } else {
+    pv.style.display = "none";
+    ta.style.display = "block";
+    btn.textContent = "👁️ 富文本预览";
+  }
+}
+
+function renderBookVolOutlineEditor() {
+  const listEl = document.getElementById("bookVolOutlineList");
+  const ta = document.getElementById("volOutlineTextarea");
+  const pv = document.getElementById("volOutlinePreview");
+  const hd = document.getElementById("volOutlineEditorHeading");
+  if (!listEl || !ta) return;
+
+  if (!ACTIVE_BOOK || !ACTIVE_BOOK.volumes || !ACTIVE_BOOK.volumes.length) {
+    listEl.innerHTML = `<div style="font-size:12px;color:var(--muted);padding:6px;">请先选择作品或新建分卷</div>`;
+    ta.value = "";
+    if (pv && volOutlinePreviewMode) pv.innerHTML = "";
+    return;
+  }
+
+  const curVol = getActiveVolumeObj();
+  listEl.innerHTML = ACTIVE_BOOK.volumes.map(v => {
+    const oLen = (v.outline || "").trim().length;
+    const isAct = curVol && curVol.name === v.name;
+    return `
+      <div class="list-item ${isAct ? "active" : ""}" data-vol="${escapeHtml(v.name)}">
+        <div class="list-item-title">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📂 ${escapeHtml(v.name)}</span>
+          <span class="tag">${v.chapters.length} 章</span>
+        </div>
+        <div class="list-item-sub">${oLen ? `细纲已写 ${oLen} 字` : "待规划细纲"}</div>
+      </div>`;
+  }).join("");
+  listEl.querySelectorAll(".list-item[data-vol]").forEach(el => {
+    el.onclick = () => selectBookVolumeForOutline(el.dataset.vol);
+  });
+
+  if (curVol) {
+    if (hd) hd.textContent = `✨ AI 生成/更新《${curVol.name}》逐章细纲`;
+    ta.value = curVol.outline || "";
+    if (pv && volOutlinePreviewMode) {
+      pv.innerHTML = renderMarkdownHtml(curVol.outline || "（本卷细纲为空）");
+    }
+  }
+}
+
+function selectBookVolumeForOutline(volName) {
+  syncVolumeSelectors(volName);
+  renderBookVolOutlineEditor();
+  renderPromptPreview();
+}
+
+async function saveCurrentVolumeOutline() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
+  const curVol = getActiveVolumeObj();
+  if (!curVol) return toast("请先选择或新建一个分卷");
+  const content = document.getElementById("volOutlineTextarea").value;
+  await api("/api/projects/save_volume_outline", {
+    book_id: ACTIVE_BOOK.id,
+    volume: curVol.name,
+    content
+  });
+  curVol.outline = content;
+  renderBookVolOutlineEditor();
+  updateMountedVolumeOutlineLabel();
+  renderPromptPreview();
+  toast(`💾 已保存《${curVol.name}》本卷细纲并实时同步到写作台！`);
+}
+
+async function aiGenerateVolumeOutline() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
+  const curVol = getActiveVolumeObj();
+  if (!curVol) return toast("请先新建或选择一个分卷目录");
+  const btn = document.getElementById("btnAiGenVolOutline");
+  const oldLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "⏳ AI 规划本卷细纲...";
+  try {
+    const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
+    const res = await api("/api/projects/gen_volume_outline", {
+      book_id: ACTIVE_BOOK.id,
+      volume: curVol.name,
+      idea: document.getElementById("voAiIdea").value.trim(),
+      character_ids: checkedChars,
+      ...getWorldbuildModelParams()
+    });
+    openDocDiffModal("vol_outline", `📋 AI 规划《${res.volume}》本卷逐章细纲（Diff 审核）`, res.old_content, res.proposed_content, res.volume);
+  } catch (e) {
+    toast("❌ 生成本卷细纲失败：" + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+  }
 }
 
 let bookDocPreviewMode = false;
@@ -1703,7 +1916,9 @@ function toggleBookDocPreview(forceMode = null) {
 
 function renderBookEditorContent() {
   if (!ACTIVE_BOOK) return;
-  if (activeBookDocTab === "chars") {
+  if (activeBookDocTab === "volOutline") {
+    renderBookVolOutlineEditor();
+  } else if (activeBookDocTab === "chars") {
     renderBookCharsManager();
   } else if (activeBookDocTab !== "chapters") {
     document.getElementById("bookDocTextarea").value = ACTIVE_BOOK[activeBookDocTab] || "";
@@ -1788,13 +2003,15 @@ function sendChapterToRepolish() {
   lastResult.draft = txt;
   lastResult.final = txt;
   if (currentReadChapMeta.volume && !ACTIVE_BOOK?.archived) {
-    document.getElementById("saveVolSelect").value = currentReadChapMeta.volume;
+    syncVolumeSelectors(currentReadChapMeta.volume);
     document.getElementById("saveChapFilename").value = currentReadChapMeta.filename.replace(/\.md$/i, "");
     lastSavedChapMeta = {
       bookId: ACTIVE_BOOK.id,
       volume: currentReadChapMeta.volume,
       filename: currentReadChapMeta.filename.replace(/\.md$/i, "")
     };
+    renderBookVolOutlineEditor();
+    renderPromptPreview();
   }
   switchView("studio");
   switchOutTab("draft");
@@ -1977,12 +2194,12 @@ async function addVolumeToBook() {
   if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的书");
   const vName = prompt("输入新分卷目录名（如：02_第二卷_血月降临）：");
   if (!vName || !vName.trim()) return;
-  await api("/api/projects/add_volume", { book_id: ACTIVE_BOOK.id, volume_name: vName.trim() });
+  const res = await api("/api/projects/add_volume", { book_id: ACTIVE_BOOK.id, volume_name: vName.trim() });
   await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
-  // Ensure new volume is selected in saveVolSelect
-  const vs = document.getElementById("saveVolSelect");
-  if (ACTIVE_BOOK.volumes.length) vs.value = ACTIVE_BOOK.volumes[ACTIVE_BOOK.volumes.length - 1].name;
-  toast("已新建分卷：" + vName.trim());
+  syncVolumeSelectors(res.volume || vName.trim());
+  renderBookVolOutlineEditor();
+  renderPromptPreview();
+  toast("已新建分卷及细纲模板：" + (res.volume || vName.trim()));
 }
 
 async function archiveCurrentBook() {
@@ -2030,9 +2247,11 @@ async function aiGenerateSceneCard() {
   try {
     const res = await api("/api/projects/gen_scene_card", {
       book_id: ACTIVE_BOOK.id,
+      volume: getActiveVolumeName(),
       idea,
       mount_bible: document.getElementById("chkMountBible").checked,
       mount_outline: document.getElementById("chkMountOutline").checked,
+      mount_vol_outline: document.getElementById("chkMountVolOutline").checked,
       mount_tracker: document.getElementById("chkMountTracker").checked,
       mount_prev: document.getElementById("chkMountPrev").checked,
       ...getConfiguredModelParams()
@@ -2108,9 +2327,12 @@ async function proposeTrackerSync() {
   }
 }
 
-function openDocDiffModal(docType, heading, oldText, proposedText) {
+function openDocDiffModal(docType, heading, oldText, proposedText, volumeName = "") {
   pendingDiffDocType = docType || "tracker";
-  const label = DOC_TYPE_LABELS[pendingDiffDocType] || pendingDiffDocType;
+  pendingDiffVolume = volumeName || getActiveVolumeName() || "";
+  const label = pendingDiffDocType === "vol_outline"
+    ? `当前卷《${pendingDiffVolume}》细纲`
+    : (DOC_TYPE_LABELS[pendingDiffDocType] || pendingDiffDocType);
   document.getElementById("trackerModalHeading").textContent = heading || `🧠 审核写入《${label}》`;
   document.getElementById("btnConfirmDocDiff").textContent = `✅ 确认写入《${label}》`;
   document.getElementById("trackerDiffBox").innerHTML = computeChineseDiffHtml(oldText || "", proposedText || "");
@@ -2124,6 +2346,19 @@ async function confirmWriteTracker() {
   if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("当前作品为只读或未选中，无法写入");
   const newMd = document.getElementById("trackerEditTextarea").value;
   const docType = pendingDiffDocType || "tracker";
+  if (docType === "vol_outline") {
+    const volName = pendingDiffVolume || getActiveVolumeName();
+    if (!volName) return toast("未找到目标分卷");
+    await api("/api/projects/save_volume_outline", { book_id: ACTIVE_BOOK.id, volume: volName, content: newMd });
+    const vObj = (ACTIVE_BOOK.volumes || []).find(v => v.name === volName);
+    if (vObj) vObj.outline = newMd;
+    renderBookVolOutlineEditor();
+    updateMountedVolumeOutlineLabel();
+    renderPromptPreview();
+    closeTrackerModal();
+    toast(`✅ 已更新《${volName}》本卷细纲并同步到写作台！`);
+    return;
+  }
   const label = DOC_TYPE_LABELS[docType] || docType;
   await api("/api/projects/save_doc", { book_id: ACTIVE_BOOK.id, doc_type: docType, content: newMd });
   ACTIVE_BOOK[docType] = newMd;
@@ -2266,7 +2501,11 @@ function buildSystemPrompt() {
       parts.push("\n=== 本书《00_设定圣经》 ===\n" + ACTIVE_BOOK.bible);
     }
     if (document.getElementById("chkMountOutline").checked && ACTIVE_BOOK.outline) {
-      parts.push("\n=== 本书《01_全书总纲与分卷计划》 ===\n" + ACTIVE_BOOK.outline);
+      parts.push("\n=== 本书《01_全书轻总纲》 ===\n" + ACTIVE_BOOK.outline);
+    }
+    const activeVol = getActiveVolumeObj();
+    if (document.getElementById("chkMountVolOutline")?.checked && activeVol && activeVol.outline) {
+      parts.push(`\n=== 当前卷《${activeVol.name}》细纲（仅挂载本卷，防串卷） ===\n` + activeVol.outline);
     }
     if (document.getElementById("chkMountTracker").checked && ACTIVE_BOOK.tracker) {
       parts.push("\n=== 本书当前《02_记忆与状态追踪表》（严格承接） ===\n" + ACTIVE_BOOK.tracker);
@@ -2992,6 +3231,7 @@ async function sendWorldbuildChat() {
       signal: wbAbortCtrl.signal,
       body: JSON.stringify({
         book_id: ACTIVE_BOOK ? ACTIVE_BOOK.id : "",
+        volume: getActiveVolumeName(),
         focus: document.getElementById("wbFocusSelect").value,
         messages: wbMessages.slice(0, assistantIdx),
         character_ids: checkedChars,
@@ -3068,22 +3308,27 @@ async function synthesizeWorldbuild(docType) {
   if (!ACTIVE_BOOK) return toast("当前为自由构思模式：请先在顶部选定一本书，或点击「📚 基于对话一键建新书」！");
   if (ACTIVE_BOOK.archived) return toast("当前作品为已归档只读状态，请先在书库恢复连载后再更新文档！");
 
-  const btnMap = { bible: "btnSynBible", outline: "btnSynOutline", tracker: "btnSynTracker" };
+  const btnMap = { bible: "btnSynBible", outline: "btnSynOutline", vol_outline: "btnSynVolOutline", tracker: "btnSynTracker" };
   const btn = document.getElementById(btnMap[docType]);
   const oldLabel = btn ? btn.textContent : "";
   if (btn) { btn.disabled = true; btn.textContent = "⏳ 提炼整合中..."; }
 
   try {
     const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
+    const volName = getActiveVolumeName();
+    if (docType === "vol_outline" && !volName) {
+      return toast("本书尚无分卷目录，请先在书库新建分卷！");
+    }
     const res = await api("/api/worldbuild/synthesize", {
       book_id: ACTIVE_BOOK.id,
+      volume: volName,
       doc_type: docType,
       messages: wbMessages,
       character_ids: checkedChars,
       ...getWorldbuildModelParams()
     });
-    const label = DOC_TYPE_LABELS[docType] || docType;
-    openDocDiffModal(docType, `🧭 从世界观问答沉淀《${label}》（Diff 审核）`, res.old_content, res.proposed_content);
+    const label = docType === "vol_outline" ? `当前卷《${res.volume || volName}》细纲` : (DOC_TYPE_LABELS[docType] || docType);
+    openDocDiffModal(docType, `🧭 从世界观问答沉淀《${label}》（Diff 审核）`, res.old_content, res.proposed_content, res.volume || volName);
   } catch (e) {
     toast("❌ 沉淀生成失败：" + e.message);
   } finally {
@@ -3154,6 +3399,7 @@ async function runBibleCheck(mode, overrideMeta = null) {
 
   const payload = {
     book_id: ACTIVE_BOOK.id,
+    volume: getActiveVolumeName(),
     archived: !!ACTIVE_BOOK.archived,
     character_ids: [...document.querySelectorAll(".char-chk:checked")].map(e => e.value),
     ...getWorldbuildModelParams()
@@ -3280,16 +3526,19 @@ async function runBibleCheck(mode, overrideMeta = null) {
 async function proposeBibleFix(docType) {
   if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
   if (!lastBibleAuditReport.trim()) return toast("请先运行一次圣经检查生成报告");
-  const label = DOC_TYPE_LABELS[docType] || docType;
+  const volName = getActiveVolumeName();
+  if (docType === "vol_outline" && !volName) return toast("本书尚无分卷目录");
+  const label = docType === "vol_outline" ? `当前卷《${volName}》细纲` : (DOC_TYPE_LABELS[docType] || docType);
   toast(`⏳ 正在根据检查报告生成《${label}》修订提案...`);
   try {
     const res = await api("/api/bible/propose_fix", {
       book_id: ACTIVE_BOOK.id,
+      volume: volName,
       doc_type: docType,
       audit_report: lastBibleAuditReport,
       ...getWorldbuildModelParams()
     });
-    openDocDiffModal(docType, `🛠️ 按圣经检查报告修订《${label}》（Diff 审核）`, res.old_content, res.proposed_content);
+    openDocDiffModal(docType, `🛠️ 按圣经检查报告修订《${label}》（Diff 审核）`, res.old_content, res.proposed_content, res.volume || volName);
   } catch (e) {
     toast("❌ 生成修订提案失败：" + e.message);
   }
@@ -3374,6 +3623,11 @@ loadState().then(async () => {
     if (saved.polishTemp) document.getElementById("polishTemp").value = saved.polishTemp;
     if (saved.sceneCard) document.getElementById("sceneCardInput").value = saved.sceneCard;
     if (saved.saveChapFilename) document.getElementById("saveChapFilename").value = saved.saveChapFilename;
+    if (saved.selectedBookVolume && ACTIVE_BOOK && ACTIVE_BOOK.volumes?.some(v => v.name === saved.selectedBookVolume)) {
+      syncVolumeSelectors(saved.selectedBookVolume);
+      renderBookVolOutlineEditor();
+      renderPromptPreview();
+    }
     if (saved.lastSavedChapMeta) lastSavedChapMeta = saved.lastSavedChapMeta;
     if (saved.draft || saved.final) {
       lastResult = { draft: saved.draft || "", final: saved.final || "" };
