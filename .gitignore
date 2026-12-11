@@ -1,0 +1,11 @@
+# Secrets & API Keys (NEVER commit)
+.tmp
+.env
+*.key
+config.local.json
+
+# Generated drafts / personal outputs
+outputs/
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Novel Writer Studio — 轻量化 ST 风格小说写作台</title>
+<style>
+  :root {
+    --bg: #0d1017;
+    --panel: #151a24;
+    --panel-2: #1b2230;
+    --border: #283246;
+    --text: #e6edf7;
+    --muted: #8b9bb4;
+    --accent: #6c8cff;
+    --accent-hover: #8aa4ff;
+    --green: #38d39f;
+    --amber: #f5b942;
+    --red: #ff6b7a;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+  }
+  header {
+    height: 54px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+  }
+  .brand { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 10px; letter-spacing: 0.3px; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+  .badge-ok { background: rgba(56,211,159,0.16); color: var(--green); border: 1px solid rgba(56,211,159,0.35); }
+  .badge-warn { background: rgba(245,185,66,0.16); color: var(--amber); border: 1px solid rgba(245,185,66,0.35); }
+  .badge-pending { background: rgba(245,185,66,0.15); color: var(--amber); }
+  .badge-approved { background: rgba(56,211,159,0.15); color: var(--green); }
+  nav { display: flex; gap: 6px; }
+  nav button {
+    background: transparent; border: 1px solid transparent; color: var(--muted); padding: 7px 14px;
+    border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; transition: all .15s;
+  }
+  nav button:hover { color: var(--text); background: var(--panel-2); }
+  nav button.active { color: #fff; background: rgba(108,140,255,0.18); border-color: rgba(108,140,255,0.45); }
+
+  main { flex: 1; overflow: hidden; display: flex; }
+  .view { display: none; width: 100%; height: 100%; overflow: hidden; }
+  .view.active { display: flex; }
+
+  /* Studio 3-column layout */
+  .col-left { width: 340px; border-right: 1px solid var(--border); background: var(--panel); padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .col-mid { flex: 1; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; min-width: 360px; }
+  .col-right { width: 44%; border-left: 1px solid var(--border); background: var(--panel); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+
+  .card { background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; }
+  .card-title { font-size: 13px; font-weight: 700; color: #c9d6ec; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input[type="text"], input[type="number"], select, textarea {
+    width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    border-radius: 7px; padding: 8px 10px; font-size: 13px; font-family: inherit; outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  textarea { resize: vertical; line-height: 1.65; }
+
+  .btn {
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+    padding: 7px 12px; border-radius: 7px; cursor: pointer; font-size: 12px; font-weight: 600; transition: all .15s;
+  }
+  .btn:hover { border-color: var(--accent); color: #fff; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-success { background: rgba(56,211,159,0.2); border-color: var(--green); color: var(--green); }
+  .btn-success:hover { background: var(--green); color: #0b1410; }
+  .btn-danger { background: rgba(255,107,122,0.14); border-color: rgba(255,107,122,0.45); color: var(--red); }
+  .btn-danger:hover { background: var(--red); color: #fff; }
+  .btn-sm { padding: 4px 8px; font-size: 11px; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .check-list { display: flex; flex-direction: column; gap: 6px; }
+  .check-item {
+    display: flex; align-items: flex-start; gap: 8px; padding: 7px 9px; border-radius: 7px;
+    background: var(--bg); border: 1px solid var(--border); cursor: pointer; transition: border-color .15s;
+  }
+  .check-item:hover { border-color: #3b4b68; }
+  .check-item input { margin-top: 3px; accent-color: var(--accent); cursor: pointer; }
+  .check-meta { flex: 1; }
+  .check-name { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .check-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: rgba(108,140,255,0.14); color: #9cb2ff; }
+
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; }
+  .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .tabs button { background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: 12.5px; font-weight: 600; padding: 5px 10px; border-radius: 6px; }
+  .tabs button.active { background: var(--panel-2); color: #fff; }
+
+  .output-box {
+    flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px;
+    overflow-y: auto; white-space: pre-wrap; line-height: 1.85; font-size: 14.5px; color: #eef3fb;
+  }
+
+  /* Manager split layout (Styles / Rules / Characters) */
+  .mgr-list { width: 320px; border-right: 1px solid var(--border); background: var(--panel); padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .mgr-editor { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; max-width: 920px; }
+  .list-item {
+    padding: 10px 12px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border);
+    cursor: pointer; transition: all .15s;
+  }
+  .list-item:hover { border-color: #465878; }
+  .list-item.selected { border-color: var(--accent); background: rgba(108,140,255,0.12); }
+  .list-item-title { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .list-item-sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+  .section-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); margin-top: 6px; }
+
+  #toast {
+    position: fixed; bottom: 20px; right: 20px; background: #202a3c; border: 1px solid var(--accent);
+    color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13px; display: none; z-index: 999;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span>🖋️ Novel Writer Studio</span>
+    <span id="keyBadge" class="badge badge-warn">检测 API 中...</span>
+  </div>
+  <nav>
+    <button class="active" onclick="switchView('studio', this)">✍️ 写作与组合台</button>
+    <button onclick="switchView('styles', this)">🎨 文风库与审核台 <span id="pendingCountBadge" class="badge badge-pending">0</span></button>
+    <button onclick="switchView('rules', this)">🧱 铁律分块管理</button>
+    <button onclick="switchView('chars', this)">👤 角色卡</button>
+  </nav>
+</header>
+
+<main>
+  <!-- VIEW 1: STUDIO -->
+  <section id="view-studio" class="view active">
+    <div class="col-left">
+      <div class="card">
+        <div class="card-title">
+          <span>📦 配套组合预设 (Presets)</span>
+          <button class="btn btn-sm" onclick="saveCurrentAsPreset()">+ 存为新组合</button>
+        </div>
+        <select id="presetSelect" onchange="applyPreset(this.value)"></select>
+        <div id="presetDesc" style="font-size:11.5px;color:var(--muted);margin-top:6px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>🎨 当前文风</span>
+          <span id="styleStatusBadge" class="badge"></span>
+        </div>
+        <select id="styleSelect" onchange="renderPromptPreview()"></select>
+        <div style="font-size:11px;color:var(--muted);margin-top:5px;">提示：待审核文风可在此试写测试，满意后前往「文风库与审核台」一键入档。</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>🧱 勾选铁律分块（按需开关）</span>
+          <button class="btn btn-sm" onclick="toggleAllRules()">全选/反选</button>
+        </div>
+        <div id="studioRulesList" class="check-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>👤 挂载角色卡</span></div>
+        <div id="studioCharsList" class="check-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>⚙️ 生成与二轮润色参数</span></div>
+        <label>二轮去油润色器</label>
+        <select id="polisherSelect" onchange="renderPromptPreview()"></select>
+        <div class="row" style="margin-top:8px;">
+          <div>
+            <label>模型</label>
+            <input type="text" id="modelInput" value="deepseek-chat" />
+          </div>
+          <div>
+            <label>初稿 Temp</label>
+            <input type="number" id="draftTemp" step="0.05" min="0.1" max="1.5" value="0.85" />
+          </div>
+          <div>
+            <label>润色 Temp</label>
+            <input type="number" id="polishTemp" step="0.05" min="0.1" max="1.5" value="0.65" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-mid">
+      <div class="card" style="display:flex;flex-direction:column;gap:8px;flex:1;">
+        <div class="card-title">
+          <span>🎬 场景导演卡（输入本章具体冲突与微动作）</span>
+          <div class="row" style="flex:0;gap:5px;">
+            <button class="btn btn-sm" onclick="fillSampleCard('infinite')">示例：无限流</button>
+            <button class="btn btn-sm" onclick="fillSampleCard('apocalypse')">示例：末世战损</button>
+            <button class="btn btn-sm" onclick="fillSampleCard('urban')">示例：茶艺修罗场</button>
+          </div>
+        </div>
+        <textarea id="sceneCardInput" style="flex:1;min-height:240px;" placeholder="写明：1. 空间与外部威胁  2. 角色状态  3. 3~4个必写微动作  4. 目标字数..."></textarea>
+        <div class="row" style="margin-top:4px;">
+          <input type="text" id="saveFilename" placeholder="可选：自动保存到 outputs/ 的文件名（不含.md）" />
+          <button id="genBtn" class="btn btn-primary" style="flex:0 0 180px;padding:9px 14px;" onclick="runGenerate()">🚀 开始双段生成</button>
+        </div>
+      </div>
+
+      <div class="card" style="max-height:240px;display:flex;flex-direction:column;">
+        <div class="card-title">
+          <span>🧩 实时组装的最终 System Prompt 预览</span>
+          <button class="btn btn-sm" onclick="copyPrompt()">复制 Prompt</button>
+        </div>
+        <div id="promptPreview" style="overflow-y:auto;font-size:12px;color:var(--muted);white-space:pre-wrap;line-height:1.55;"></div>
+      </div>
+    </div>
+
+    <div class="col-right">
+      <div class="tabs">
+        <button id="tabFinal" class="active" onclick="switchOutTab('final')">✨ 润色定稿</button>
+        <button id="tabDraft" onclick="switchOutTab('draft')">📝 初稿对比</button>
+        <div style="flex:1"></div>
+        <span id="outCount" style="font-size:12px;color:var(--muted);align-self:center;">0 字</span>
+        <button class="btn btn-sm" onclick="copyOutput()">复制正文</button>
+      </div>
+      <div id="outputDisplay" class="output-box">在中间填写「场景导演卡」，点击「🚀 开始双段生成」，即可调用 DeepSeek 生成去 AI 味的电影级正文。</div>
+    </div>
+  </section>
+
+  <!-- VIEW 2: STYLE REVIEW -->
+  <section id="view-styles" class="view">
+    <div class="mgr-list">
+      <button class="btn btn-primary" onclick="newStyleForm()">+ 新建待审核文风</button>
+      <div class="section-label">⏳ 待审核文风（试写满意后入档）</div>
+      <div id="pendingStylesList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <div class="section-label" style="margin-top:14px;">✅ 已入档正式文风库</div>
+      <div id="approvedStylesList" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+    <div class="mgr-editor">
+      <div class="row" style="justify-content:space-between;">
+        <h3 style="margin:0;" id="styleEditorHeading">选择左侧文风进行审核或编辑</h3>
+        <div class="row" style="flex:0;gap:8px;">
+          <button id="btnTestStyle" class="btn" onclick="sendStyleToStudio()">🧪 带入写作台试写</button>
+          <button id="btnApproveStyle" class="btn btn-success" onclick="approveCurrentStyle()">✅ 审核通过并入档</button>
+          <button id="btnUnapproveStyle" class="btn" style="display:none;" onclick="unapproveCurrentStyle()">↩️ 退回待审核</button>
+          <button id="btnDeleteStyle" class="btn btn-danger" onclick="deleteCurrentStyle()">删除</button>
+        </div>
+      </div>
+      <div class="row">
+        <div><label>文风 ID（英文/下划线）</label><input type="text" id="stId" /></div>
+        <div><label>文风名称</label><input type="text" id="stName" /></div>
+        <div><label>标签（逗号分隔）</label><input type="text" id="stTags" /></div>
+      </div>
+      <div><label>简短说明</label><input type="text" id="stDesc" /></div>
+      <div><label>核心文风指令 (Style Prompt)</label><textarea id="stPrompt" rows="7"></textarea></div>
+      <div><label>Few-Shot 范文锚点（最影响成片质感，建议放 150~400 字最满意的样段）</label><textarea id="stAnchor" rows="6"></textarea></div>
+      <div><button class="btn btn-primary" onclick="saveCurrentStyle()">💾 保存文风修改</button></div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: RULE BLOCKS -->
+  <section id="view-rules" class="view">
+    <div class="mgr-list">
+      <button class="btn btn-primary" onclick="newRuleForm()">+ 新建铁律分块</button>
+      <div class="section-label">🧱 所有铁律积木块</div>
+      <div id="rulesMgrList" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+    <div class="mgr-editor">
+      <div class="row" style="justify-content:space-between;">
+        <h3 style="margin:0;">铁律分块编辑器</h3>
+        <button class="btn btn-danger" onclick="deleteCurrentRule()">删除此分块</button>
+      </div>
+      <div class="row">
+        <div><label>分块 ID</label><input type="text" id="rlId" /></div>
+        <div><label>分块名称</label><input type="text" id="rlName" /></div>
+        <div><label>分类标签</label><input type="text" id="rlCat" placeholder="如：文风净化 / 镜头节奏" /></div>
+        <div style="flex:0 0 80px;"><label>排序</label><input type="number" id="rlOrder" value="10" /></div>
+      </div>
+      <div><label>用途说明</label><input type="text" id="rlDesc" /></div>
+      <div><label>铁律指令正文</label><textarea id="rlContent" rows="9"></textarea></div>
+      <div class="row">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;">
+          <input type="checkbox" id="rlDefault" style="width:auto;" /> 默认勾选启用
+        </label>
+        <button class="btn btn-primary" style="flex:0 0 160px;" onclick="saveCurrentRule()">💾 保存铁律分块</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 4: CHARACTERS -->
+  <section id="view-chars" class="view">
+    <div class="mgr-list">
+      <button class="btn btn-primary" onclick="newCharForm()">+ 新建角色卡</button>
+      <div class="section-label">👤 轻量化角色卡</div>
+      <div id="charsMgrList" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+    <div class="mgr-editor">
+      <h3 style="margin:0;">角色卡编辑器</h3>
+      <div class="row">
+        <div><label>角色 ID</label><input type="text" id="chId" /></div>
+        <div><label>角色名称</label><input type="text" id="chName" /></div>
+        <div><label>定位（男主/女主/情敌等）</label><input type="text" id="chRole" /></div>
+      </div>
+      <div><label>人设、外貌、声纹与性格锚点</label><textarea id="chContent" rows="10"></textarea></div>
+      <div><button class="btn btn-primary" onclick="saveCurrentChar()">💾 保存角色卡</button></div>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+
+<script>
+let STATE = { styles: { approved: [], pending: [] }, rules: [], polishers: [], characters: [], presets: [] };
+let lastResult = { draft: "", final: "" };
+let outTab = "final";
+let editingStyleStatus = "pending";
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.style.display = "block";
+  clearTimeout(window._tt);
+  window._tt = setTimeout(() => el.style.display = "none", 2600);
+}
+
+async function api(path, payload) {
+  const opt = payload ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : {};
+  const res = await fetch(path, opt);
+  const data = await res.json();
+  if (!res.ok || data.ok === false) throw new Error(data.error || "请求失败");
+  return data;
+}
+
+function switchView(name, btn) {
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.getElementById("view-" + name).classList.add("active");
+  document.querySelectorAll("header nav button").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+}
+
+function allStyles() {
+  return [...STATE.styles.approved, ...STATE.styles.pending];
+}
+
+async function loadState(preservePresetId) {
+  STATE = await api("/api/state");
+  const kb = document.getElementById("keyBadge");
+  if (STATE.has_key) { kb.textContent = "API Key 已就绪"; kb.className = "badge badge-ok"; }
+  else { kb.textContent = "未检测到 API Key (.env / .tmp)"; kb.className = "badge badge-warn"; }
+  document.getElementById("pendingCountBadge").textContent = STATE.styles.pending.length;
+
+  renderStudioSelectors(preservePresetId);
+  renderStylesManager();
+  renderRulesManager();
+  renderCharsManager();
+  renderPromptPreview();
+}
+
+function renderStudioSelectors(preservePresetId) {
+  // Presets
+  const ps = document.getElementById("presetSelect");
+  ps.innerHTML = `<option value="">-- 自定义自由拼装 --</option>` +
+    STATE.presets.map(p => `<option value="${p.id}">${p.name}</option>`).join("");
+  if (preservePresetId) ps.value = preservePresetId;
+
+  // Styles
+  const ss = document.getElementById("styleSelect");
+  const prevStyle = ss.value;
+  let html = "";
+  if (STATE.styles.approved.length) {
+    html += `<optgroup label="✅ 已审核入档文风">` + STATE.styles.approved.map(s => `<option value="${s.id}">${s.name}</option>`).join("") + `</optgroup>`;
+  }
+  if (STATE.styles.pending.length) {
+    html += `<optgroup label="⏳ 待审核候选文风（可试写）">` + STATE.styles.pending.map(s => `<option value="${s.id}">[待审] ${s.name}</option>`).join("") + `</optgroup>`;
+  }
+  ss.innerHTML = html;
+  if (prevStyle && allStyles().some(s => s.id === prevStyle)) ss.value = prevStyle;
+
+  // Rules checkboxes
+  const rl = document.getElementById("studioRulesList");
+  rl.innerHTML = STATE.rules.map(r => `
+    <label class="check-item">
+      <input type="checkbox" class="rule-chk" value="${r.id}" ${r.enabled_default ? "checked" : ""} onchange="renderPromptPreview()" />
+      <div class="check-meta">
+        <div class="check-name">${r.name} <span class="tag">${r.category || "通用"}</span></div>
+        <div class="check-desc">${r.description || ""}</div>
+      </div>
+    </label>
+  `).join("");
+
+  // Characters checkboxes
+  const cl = document.getElementById("studioCharsList");
+  cl.innerHTML = STATE.characters.map(c => `
+    <label class="check-item">
+      <input type="checkbox" class="char-chk" value="${c.id}" checked onchange="renderPromptPreview()" />
+      <div class="check-meta">
+        <div class="check-name">${c.name} <span class="tag">${c.role || "角色"}</span></div>
+      </div>
+    </label>
+  `).join("");
+
+  // Polishers
+  const pol = document.getElementById("polisherSelect");
+  pol.innerHTML = `<option value="">关闭二轮润色（仅生成初稿）</option>` +
+    STATE.polishers.map(p => `<option value="${p.id}">${p.name}</option>`).join("");
+  if (STATE.polishers.length) pol.value = STATE.polishers[0].id;
+}
+
+function applyPreset(id) {
+  const p = STATE.presets.find(x => x.id === id);
+  document.getElementById("presetDesc").textContent = p ? p.description : "";
+  if (!p) return;
+  document.getElementById("styleSelect").value = p.style_id;
+  document.querySelectorAll(".rule-chk").forEach(el => el.checked = p.rule_ids.includes(el.value));
+  document.querySelectorAll(".char-chk").forEach(el => el.checked = p.character_ids.includes(el.value));
+  document.getElementById("polisherSelect").value = p.polisher_id || "";
+  document.getElementById("modelInput").value = p.model || "deepseek-chat";
+  document.getElementById("draftTemp").value = p.draft_temp ?? 0.85;
+  document.getElementById("polishTemp").value = p.polish_temp ?? 0.65;
+  renderPromptPreview();
+  toast("已切换组合预设：" + p.name);
+}
+
+function toggleAllRules() {
+  const boxes = [...document.querySelectorAll(".rule-chk")];
+  const allChecked = boxes.every(b => b.checked);
+  boxes.forEach(b => b.checked = !allChecked);
+  renderPromptPreview();
+}
+
+function buildSystemPrompt() {
+  const parts = ["你是一位擅长高张力情感描写与电影级叙事的顶尖中文小说作家。请严格遵循以下文风、角色与铁律要求进行创作。\n"];
+  const styleId = document.getElementById("styleSelect").value;
+  const st = allStyles().find(s => s.id === styleId);
+  const badge = document.getElementById("styleStatusBadge");
+  if (st) {
+    badge.textContent = st.status === "approved" ? "已入档" : "待审核";
+    badge.className = "badge " + (st.status === "approved" ? "badge-approved" : "badge-pending");
+    parts.push(st.prompt);
+    if (st.sample_anchor) parts.push("\n【范文风格锚点（请严格模仿其句式节奏与感官密度）】\n" + st.sample_anchor);
+  }
+  const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
+  if (checkedChars.length) {
+    parts.push("\n=== 挂载角色卡 ===");
+    checkedChars.forEach(cid => {
+      const c = STATE.characters.find(x => x.id === cid);
+      if (c) parts.push(c.content);
+    });
+  }
+  const checkedRules = [...document.querySelectorAll(".rule-chk:checked")].map(e => e.value);
+  if (checkedRules.length) {
+    parts.push("\n=== 本章启用铁律分块 ===");
+    checkedRules.forEach(rid => {
+      const r = STATE.rules.find(x => x.id === rid);
+      if (r) parts.push(r.content);
+    });
+  }
+  return parts.join("\n\n");
+}
+
+function renderPromptPreview() {
+  document.getElementById("promptPreview").textContent = buildSystemPrompt();
+}
+
+async function saveCurrentAsPreset() {
+  const name = prompt("输入新组合预设名称（例如：民国旧宅·礼教反叛组合）：");
+  if (!name) return;
+  const desc = prompt("输入一句组合用途说明：", "自定义文风与铁律组合") || "";
+  const id = "preset_" + Date.now();
+  await api("/api/presets/save", {
+    id, name, description: desc,
+    style_id: document.getElementById("styleSelect").value,
+    rule_ids: [...document.querySelectorAll(".rule-chk:checked")].map(e => e.value),
+    character_ids: [...document.querySelectorAll(".char-chk:checked")].map(e => e.value),
+    polisher_id: document.getElementById("polisherSelect").value,
+    model: document.getElementById("modelInput").value,
+    draft_temp: parseFloat(document.getElementById("draftTemp").value) || 0.85,
+    polish_temp: parseFloat(document.getElementById("polishTemp").value) || 0.65
+  });
+  await loadState(id);
+  toast("已保存组合预设：" + name);
+}
+
+async function runGenerate() {
+  const sceneCard = document.getElementById("sceneCardInput").value.trim();
+  if (!sceneCard) return toast("请先填写场景导演卡！");
+  const btn = document.getElementById("genBtn");
+  btn.disabled = true; btn.textContent = "⏳ 正在双段生成中...";
+  const out = document.getElementById("outputDisplay");
+  out.textContent = "正在调用 DeepSeek 生成初稿并执行二轮润色，通常需要 15~40 秒，请稍候...";
+  try {
+    const polId = document.getElementById("polisherSelect").value;
+    const pol = STATE.polishers.find(p => p.id === polId);
+    const res = await api("/api/generate", {
+      system_prompt: buildSystemPrompt(),
+      scene_card: sceneCard,
+      enable_polish: !!pol,
+      polisher_prompt: pol ? pol.prompt : "",
+      model: document.getElementById("modelInput").value.trim() || "deepseek-chat",
+      draft_temp: parseFloat(document.getElementById("draftTemp").value) || 0.85,
+      polish_temp: parseFloat(document.getElementById("polishTemp").value) || 0.65,
+      save_filename: document.getElementById("saveFilename").value.trim()
+    });
+    lastResult = { draft: res.draft, final: res.final };
+    switchOutTab("final");
+    toast(res.saved_path ? "生成完毕并已保存！" : "生成完毕！");
+  } catch (err) {
+    out.textContent = "❌ 生成失败：" + err.message;
+  } finally {
+    btn.disabled = false; btn.textContent = "🚀 开始双段生成";
+  }
+}
+
+function switchOutTab(tab) {
+  outTab = tab;
+  document.getElementById("tabFinal").classList.toggle("active", tab === "final");
+  document.getElementById("tabDraft").classList.toggle("active", tab === "draft");
+  const txt = tab === "final" ? lastResult.final : lastResult.draft;
+  document.getElementById("outputDisplay").textContent = txt || "暂无内容";
+  document.getElementById("outCount").textContent = (txt ? txt.length : 0) + " 字";
+}
+
+function copyPrompt() { navigator.clipboard.writeText(buildSystemPrompt()); toast("已复制完整 System Prompt"); }
+function copyOutput() { navigator.clipboard.writeText(document.getElementById("outputDisplay").textContent); toast("已复制正文"); }
+
+function fillSampleCard(type) {
+  const samples = {
+    infinite: "【题材】：无限流规则怪谈\n【场景导演卡】：\n1. 诡异副本《红月疗养院》304病房深夜11:50，规则第三条规定：午夜巡查期间严禁超过一秒肢体接触，违者处决。天花板绿光机械眼每3分钟扫一圈，衣柜与床头夹角有45秒盲区。\n2. 门外响起铁链拖地声与隔壁惨叫。\n3. 绿光移开瞬间，陈汐光脚跨坐上陈纵大腿，陈纵一手按怀表默数45秒、一手扣住她后颈深吻；门外护士长敲响探视窗、绿光剩3秒扫回时极限分开装睡。\n4. 字数约1600字。",
+    apocalypse: "【题材】：冰河末世庇护所·战损反客为主\n【场景导演卡】：\n1. 室外零下五十度暴风雪，地下防空安全屋烧着橘红炭火，旧世界法律道德全毁。\n2. 陈纵为护妹妹左肩被畸变兽划开深口，刚退烧虚弱靠在狼皮毯上。\n3. 陈汐边发抖边用酒精棉利落清创，随后直接跨坐上他的腰、按住他右肩：‘旧世界都死了，今晚你动不了了，乖乖听我的好不好？’随后主动主导了一场带着泪意与偏执的深吻。\n4. 字数约1600字。",
+    urban: "【题材】：都市高张力修罗场\n【场景导演卡】：\n1. 顶奢晚宴VIP休息室，门外满是商界名流与媒体。\n2. 试图勾引陈纵的豪门千金刚被陈汐用三句潜台词优雅击退，陈汐转身反锁休息室门。\n3. 陈汐把陈纵抵在落地窗前，用微哑声线吃醋质问他刚才为什么多看了对方一秒，陈纵直接扣住她的腰低头深吻安抚。\n4. 字数约1500字。"
+  };
+  document.getElementById("sceneCardInput").value = samples[type];
+}
+
+// --- STYLES MANAGER & APPROVAL WORKFLOW ---
+function renderStylesManager() {
+  const mk = (list, status) => list.length ? list.map(s => `
+    <div class="list-item" onclick="selectStyle('${s.id}','${status}')">
+      <div class="list-item-title">
+        <span>${s.name}</span>
+        <span class="badge ${status==='approved'?'badge-approved':'badge-pending'}">${status==='approved'?'已入档':'待审核'}</span>
+      </div>
+      <div class="list-item-sub">${s.description || ""}</div>
+    </div>
+  `).join("") : `<div style="font-size:12px;color:var(--muted);padding:6px;">暂无条目</div>`;
+  document.getElementById("pendingStylesList").innerHTML = mk(STATE.styles.pending, "pending");
+  document.getElementById("approvedStylesList").innerHTML = mk(STATE.styles.approved, "approved");
+}
+
+function selectStyle(id, status) {
+  const s = STATE.styles[status].find(x => x.id === id);
+  if (!s) return;
+  editingStyleStatus = status;
+  document.getElementById("styleEditorHeading").textContent = (status === "approved" ? "✅ 已入档文风：" : "⏳ 待审核文风：") + s.name;
+  document.getElementById("stId").value = s.id;
+  document.getElementById("stName").value = s.name;
+  document.getElementById("stTags").value = (s.tags || []).join(", ");
+  document.getElementById("stDesc").value = s.description || "";
+  document.getElementById("stPrompt").value = s.prompt || "";
+  document.getElementById("stAnchor").value = s.sample_anchor || "";
+  document.getElementById("btnApproveStyle").style.display = status === "pending" ? "inline-block" : "none";
+  document.getElementById("btnUnapproveStyle").style.display = status === "approved" ? "inline-block" : "none";
+}
+
+function newStyleForm() {
+  editingStyleStatus = "pending";
+  document.getElementById("styleEditorHeading").textContent = "⏳ 新建待审核文风";
+  document.getElementById("stId").value = "style_" + Date.now();
+  document.getElementById("stName").value = "";
+  document.getElementById("stTags").value = "";
+  document.getElementById("stDesc").value = "";
+  document.getElementById("stPrompt").value = "";
+  document.getElementById("stAnchor").value = "";
+  document.getElementById("btnApproveStyle").style.display = "inline-block";
+  document.getElementById("btnUnapproveStyle").style.display = "none";
+}
+
+async function saveCurrentStyle() {
+  const id = document.getElementById("stId").value.trim();
+  const name = document.getElementById("stName").value.trim();
+  if (!id || !name) return toast("ID 和名称不能为空");
+  await api("/api/styles/save", {
+    id, name, status: editingStyleStatus,
+    tags: document.getElementById("stTags").value.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+    description: document.getElementById("stDesc").value.trim(),
+    prompt: document.getElementById("stPrompt").value,
+    sample_anchor: document.getElementById("stAnchor").value
+  });
+  await loadState();
+  selectStyle(id, editingStyleStatus);
+  toast("文风已保存");
+}
+
+async function approveCurrentStyle() {
+  const id = document.getElementById("stId").value.trim();
+  if (!id) return;
+  await saveCurrentStyle();
+  await api("/api/styles/approve", { id });
+  await loadState();
+  selectStyle(id, "approved");
+  toast("🎉 审核通过！该文风已正式入档");
+}
+
+async function unapproveCurrentStyle() {
+  const id = document.getElementById("stId").value.trim();
+  if (!id) return;
+  await api("/api/styles/unapprove", { id });
+  await loadState();
+  selectStyle(id, "pending");
+  toast("已退回待审核区");
+}
+
+async function deleteCurrentStyle() {
+  const id = document.getElementById("stId").value.trim();
+  if (!id || !confirm("确定删除文风 " + id + "？")) return;
+  await api("/api/styles/delete", { id, status: editingStyleStatus });
+  await loadState();
+  newStyleForm();
+  toast("已删除");
+}
+
+function sendStyleToStudio() {
+  const id = document.getElementById("stId").value.trim();
+  if (!id) return;
+  document.getElementById("styleSelect").value = id;
+  renderPromptPreview();
+  switchView("studio", document.querySelector("header nav button"));
+  toast("已带入写作台，可直接跑试写样张验证效果");
+}
+
+// --- RULES MANAGER ---
+function renderRulesManager() {
+  document.getElementById("rulesMgrList").innerHTML = STATE.rules.map(r => `
+    <div class="list-item" onclick="selectRule('${r.id}')">
+      <div class="list-item-title"><span>${r.order}. ${r.name}</span><span class="tag">${r.category || ""}</span></div>
+      <div class="list-item-sub">${r.description || ""}</div>
+    </div>
+  `).join("");
+}
+function selectRule(id) {
+  const r = STATE.rules.find(x => x.id === id);
+  if (!r) return;
+  document.getElementById("rlId").value = r.id;
+  document.getElementById("rlName").value = r.name;
+  document.getElementById("rlCat").value = r.category || "";
+  document.getElementById("rlOrder").value = r.order ?? 10;
+  document.getElementById("rlDesc").value = r.description || "";
+  document.getElementById("rlContent").value = r.content || "";
+  document.getElementById("rlDefault").checked = !!r.enabled_default;
+}
+function newRuleForm() {
+  document.getElementById("rlId").value = "rule_" + Date.now();
+  document.getElementById("rlName").value = "";
+  document.getElementById("rlCat").value = "自定义";
+  document.getElementById("rlOrder").value = STATE.rules.length + 1;
+  document.getElementById("rlDesc").value = "";
+  document.getElementById("rlContent").value = "";
+  document.getElementById("rlDefault").checked = true;
+}
+async function saveCurrentRule() {
+  const id = document.getElementById("rlId").value.trim();
+  const name = document.getElementById("rlName").value.trim();
+  if (!id || !name) return toast("ID 和名称不能为空");
+  await api("/api/rules/save", {
+    id, name,
+    category: document.getElementById("rlCat").value.trim(),
+    order: parseInt(document.getElementById("rlOrder").value) || 10,
+    enabled_default: document.getElementById("rlDefault").checked,
+    description: document.getElementById("rlDesc").value.trim(),
+    content: document.getElementById("rlContent").value
+  });
+  await loadState();
+  selectRule(id);
+  toast("铁律分块已保存");
+}
+async function deleteCurrentRule() {
+  const id = document.getElementById("rlId").value.trim();
+  if (!id || !confirm("确定删除铁律分块 " + id + "？")) return;
+  await api("/api/rules/delete", { id });
+  await loadState();
+  newRuleForm();
+  toast("已删除铁律分块");
+}
+
+// --- CHARACTERS MANAGER ---
+function renderCharsManager() {
+  document.getElementById("charsMgrList").innerHTML = STATE.characters.map(c => `
+    <div class="list-item" onclick="selectChar('${c.id}')">
+      <div class="list-item-title"><span>${c.name}</span><span class="tag">${c.role || ""}</span></div>
+    </div>
+  `).join("");
+}
+function selectChar(id) {
+  const c = STATE.characters.find(x => x.id === id);
+  if (!c) return;
+  document.getElementById("chId").value = c.id;
+  document.getElementById("chName").value = c.name;
+  document.getElementById("chRole").value = c.role || "";
+  document.getElementById("chContent").value = c.content || "";
+}
+function newCharForm() {
+  document.getElementById("chId").value = "char_" + Date.now();
+  document.getElementById("chName").value = "";
+  document.getElementById("chRole").value = "";
+  document.getElementById("chContent").value = "";
+}
+async function saveCurrentChar() {
+  const id = document.getElementById("chId").value.trim();
+  const name = document.getElementById("chName").value.trim();
+  if (!id || !name) return toast("ID 和名称不能为空");
+  await api("/api/characters/save", {
+    id, name,
+    role: document.getElementById("chRole").value.trim(),
+    content: document.getElementById("chContent").value
+  });
+  await loadState();
+  selectChar(id);
+  toast("角色卡已保存");
+}
+
+loadState().then(() => {
+  if (STATE.presets.length) {
+    document.getElementById("presetSelect").value = STATE.presets[0].id;
+    applyPreset(STATE.presets[0].id);
+  }
+  if (STATE.styles.pending.length) selectStyle(STATE.styles.pending[0].id, "pending");
+  if (STATE.rules.length) selectRule(STATE.rules[0].id);
+  if (STATE.characters.length) selectChar(STATE.characters[0].id);
+});
+</script>
+</body>
+</html>
