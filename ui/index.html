@@ -46,18 +46,17 @@
   .view { display: none; width: 100%; height: 100%; overflow: hidden; }
   .view.active { display: flex; }
 
-  /* Studio 3-column layout */
-  .col-left { width: 340px; border-right: 1px solid var(--border); background: var(--panel); padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
-  .col-mid { flex: 1; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; min-width: 360px; }
-  .col-right { width: 44%; border-left: 1px solid var(--border); background: var(--panel); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .col-left { width: 345px; border-right: 1px solid var(--border); background: var(--panel); padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .col-mid { flex: 1; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; min-width: 340px; }
+  .col-right { width: 46%; border-left: 1px solid var(--border); background: var(--panel); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 
   .card { background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; }
   .card-title { font-size: 13px; font-weight: 700; color: #c9d6ec; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
 
   label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-  input[type="text"], input[type="number"], select, textarea {
+  input[type="text"], input[type="password"], input[type="number"], select, textarea {
     width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
-    border-radius: 7px; padding: 8px 10px; font-size: 13px; font-family: inherit; outline: none;
+    border-radius: 7px; padding: 7px 10px; font-size: 13px; font-family: inherit; outline: none;
   }
   input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   textarea { resize: vertical; line-height: 1.65; }
@@ -90,16 +89,29 @@
 
   .row { display: flex; gap: 8px; align-items: center; }
   .row > * { flex: 1; }
-  .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; align-items: center; }
   .tabs button { background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: 12.5px; font-weight: 600; padding: 5px 10px; border-radius: 6px; }
   .tabs button.active { background: var(--panel-2); color: #fff; }
 
+  .status-bar {
+    font-size: 12px; color: #9cb2ff; background: rgba(108,140,255,0.1); border: 1px solid rgba(108,140,255,0.28);
+    padding: 6px 10px; border-radius: 7px; display: none; align-items: center; justify-content: space-between;
+  }
   .output-box {
     flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px;
-    overflow-y: auto; white-space: pre-wrap; line-height: 1.85; font-size: 14.5px; color: #eef3fb;
+    overflow-y: auto; white-space: pre-wrap; line-height: 1.9; font-size: 14.5px; color: #eef3fb;
   }
+  /* Visual Diff Highlights */
+  .diff-del {
+    background: rgba(255, 107, 122, 0.22); color: #ff9aa4; text-decoration: line-through;
+    padding: 0 2px; border-radius: 3px;
+  }
+  .diff-ins {
+    background: rgba(56, 211, 159, 0.22); color: #7af0c5; font-weight: 500;
+    padding: 0 2px; border-radius: 3px; border-bottom: 1px solid rgba(56,211,159,0.55);
+  }
+  .diff-legend { font-size: 11.5px; color: var(--muted); display: flex; gap: 14px; align-items: center; }
 
-  /* Manager split layout (Styles / Rules / Characters) */
   .mgr-list { width: 320px; border-right: 1px solid var(--border); background: var(--panel); padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
   .mgr-editor { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; max-width: 920px; }
   .list-item {
@@ -107,7 +119,6 @@
     cursor: pointer; transition: all .15s;
   }
   .list-item:hover { border-color: #465878; }
-  .list-item.selected { border-color: var(--accent); background: rgba(108,140,255,0.12); }
   .list-item-title { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
   .list-item-sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
   .section-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); margin-top: 6px; }
@@ -152,7 +163,6 @@
           <span id="styleStatusBadge" class="badge"></span>
         </div>
         <select id="styleSelect" onchange="renderPromptPreview()"></select>
-        <div style="font-size:11px;color:var(--muted);margin-top:5px;">提示：待审核文风可在此试写测试，满意后前往「文风库与审核台」一键入档。</div>
       </div>
 
       <div class="card">
@@ -169,23 +179,32 @@
       </div>
 
       <div class="card">
-        <div class="card-title"><span>⚙️ 生成与二轮润色参数</span></div>
-        <label>二轮去油润色器</label>
-        <select id="polisherSelect" onchange="renderPromptPreview()"></select>
+        <div class="card-title"><span>🔌 模型平台与二轮润色参数</span></div>
+        <label>模型平台（支持所有 OpenAI 兼容接口）</label>
+        <select id="providerSelect" onchange="onProviderChange()">
+          <option value="deepseek">DeepSeek 官方 (deepseek-chat)</option>
+          <option value="minimax">MiniMax (RP/中文情感强推)</option>
+          <option value="venice">Venice AI (无审查 128k RP)</option>
+          <option value="openrouter">OpenRouter 聚合网关</option>
+          <option value="qwen">Qwen 通义千问 (DashScope)</option>
+          <option value="custom">自定义兼容接口</option>
+        </select>
         <div class="row" style="margin-top:8px;">
-          <div>
-            <label>模型</label>
-            <input type="text" id="modelInput" value="deepseek-chat" />
-          </div>
-          <div>
-            <label>初稿 Temp</label>
-            <input type="number" id="draftTemp" step="0.05" min="0.1" max="1.5" value="0.85" />
-          </div>
-          <div>
-            <label>润色 Temp</label>
-            <input type="number" id="polishTemp" step="0.05" min="0.1" max="1.5" value="0.65" />
-          </div>
+          <div><label>模型名</label><input type="text" id="modelInput" value="deepseek-chat" /></div>
+          <div style="flex:0 0 76px;"><label>初稿T</label><input type="number" id="draftTemp" step="0.05" min="0.1" max="1.5" value="0.85" /></div>
+          <div style="flex:0 0 76px;"><label>润色T</label><input type="number" id="polishTemp" step="0.05" min="0.1" max="1.5" value="0.65" /></div>
         </div>
+        <div style="margin-top:8px;">
+          <label>二轮去油润色器</label>
+          <select id="polisherSelect" onchange="renderPromptPreview()"></select>
+        </div>
+        <details style="margin-top:8px;font-size:11.5px;color:var(--muted);">
+          <summary style="cursor:pointer;">高级：临时覆盖 API 地址 / Key（不落盘）</summary>
+          <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px;">
+            <input type="text" id="customApiBase" placeholder="可选：自定义 /v1/chat/completions 地址" />
+            <input type="password" id="customApiKey" placeholder="可选：临时 Key（不填则自动读 .env/.tmp）" />
+          </div>
+        </details>
       </div>
     </div>
 
@@ -194,19 +213,20 @@
         <div class="card-title">
           <span>🎬 场景导演卡（输入本章具体冲突与微动作）</span>
           <div class="row" style="flex:0;gap:5px;">
-            <button class="btn btn-sm" onclick="fillSampleCard('infinite')">示例：无限流</button>
-            <button class="btn btn-sm" onclick="fillSampleCard('apocalypse')">示例：末世战损</button>
-            <button class="btn btn-sm" onclick="fillSampleCard('urban')">示例：茶艺修罗场</button>
+            <button class="btn btn-sm" onclick="fillSampleCard('infinite')">无限流</button>
+            <button class="btn btn-sm" onclick="fillSampleCard('apocalypse')">末世战损</button>
+            <button class="btn btn-sm" onclick="fillSampleCard('urban')">茶艺修罗场</button>
           </div>
         </div>
         <textarea id="sceneCardInput" style="flex:1;min-height:240px;" placeholder="写明：1. 空间与外部威胁  2. 角色状态  3. 3~4个必写微动作  4. 目标字数..."></textarea>
         <div class="row" style="margin-top:4px;">
-          <input type="text" id="saveFilename" placeholder="可选：自动保存到 outputs/ 的文件名（不含.md）" />
-          <button id="genBtn" class="btn btn-primary" style="flex:0 0 180px;padding:9px 14px;" onclick="runGenerate()">🚀 开始双段生成</button>
+          <input type="text" id="saveFilename" placeholder="可选：自动保存到 outputs/ 的文件名" />
+          <button id="repolishBtn" class="btn" style="flex:0 0 116px;padding:9px 10px;" onclick="runStream(true)" title="保留当前初稿，仅重跑二轮润色并高亮 Diff">🔁 仅重跑润色</button>
+          <button id="genBtn" class="btn btn-primary" style="flex:0 0 156px;padding:9px 12px;" onclick="runStream(false)">🚀 双段流式生成</button>
         </div>
       </div>
 
-      <div class="card" style="max-height:240px;display:flex;flex-direction:column;">
+      <div class="card" style="max-height:220px;display:flex;flex-direction:column;">
         <div class="card-title">
           <span>🧩 实时组装的最终 System Prompt 预览</span>
           <button class="btn btn-sm" onclick="copyPrompt()">复制 Prompt</button>
@@ -218,12 +238,21 @@
     <div class="col-right">
       <div class="tabs">
         <button id="tabFinal" class="active" onclick="switchOutTab('final')">✨ 润色定稿</button>
-        <button id="tabDraft" onclick="switchOutTab('draft')">📝 初稿对比</button>
+        <button id="tabDiff" onclick="switchOutTab('diff')">🔍 润色对比 Diff</button>
+        <button id="tabDraft" onclick="switchOutTab('draft')">📝 初稿原文</button>
         <div style="flex:1"></div>
-        <span id="outCount" style="font-size:12px;color:var(--muted);align-self:center;">0 字</span>
+        <span id="outCount" style="font-size:12px;color:var(--muted);">0 字</span>
         <button class="btn btn-sm" onclick="copyOutput()">复制正文</button>
       </div>
-      <div id="outputDisplay" class="output-box">在中间填写「场景导演卡」，点击「🚀 开始双段生成」，即可调用 DeepSeek 生成去 AI 味的电影级正文。</div>
+      <div id="streamStatus" class="status-bar">
+        <span id="streamStatusText">准备就绪</span>
+        <span id="streamLiveChars"></span>
+      </div>
+      <div id="diffLegend" class="diff-legend" style="display:none;">
+        <span><span class="diff-del">红色删除线</span> = 主编砍掉的AI套话/多余对话</span>
+        <span><span class="diff-ins">绿色高亮</span> = 主编润色重写/新增细节</span>
+      </div>
+      <div id="outputDisplay" class="output-box">在中间填写「场景导演卡」，点击「🚀 双段流式生成」即可实时流式输出初稿与润色定稿，并可在「🔍 润色对比 Diff」中一眼看清每一处删改。</div>
     </div>
   </section>
 
@@ -253,7 +282,7 @@
       </div>
       <div><label>简短说明</label><input type="text" id="stDesc" /></div>
       <div><label>核心文风指令 (Style Prompt)</label><textarea id="stPrompt" rows="7"></textarea></div>
-      <div><label>Few-Shot 范文锚点（最影响成片质感，建议放 150~400 字最满意的样段）</label><textarea id="stAnchor" rows="6"></textarea></div>
+      <div><label>Few-Shot 范文锚点（建议放 150~400 字最满意的样段）</label><textarea id="stAnchor" rows="6"></textarea></div>
       <div><button class="btn btn-primary" onclick="saveCurrentStyle()">💾 保存文风修改</button></div>
     </div>
   </section>
@@ -322,6 +351,70 @@ function toast(msg) {
   window._tt = setTimeout(() => el.style.display = "none", 2600);
 }
 
+function escapeHtml(s) {
+  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+// Lightweight clause/char LCS diff for crystal-clear polish visualization
+function computeChineseDiffHtml(oldText, newText) {
+  if (!oldText) return escapeHtml(newText || "");
+  if (!newText || oldText === newText) return escapeHtml(newText || oldText);
+
+  // Tokenize into short Chinese chunks/punctuation for fast accurate LCS
+  const tok = s => s.match(/[\u4e00-\u9fa5]{1,2}|[A-Za-z0-9]+|\n|./g) || [];
+  const a = tok(oldText), b = tok(newText);
+  // Guard max matrix size
+  if (a.length * b.length > 2500000) {
+    return paragraphDiff(oldText, newText);
+  }
+  const n = a.length, m = b.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  let i = 0, j = 0, out = [], delBuf = "", insBuf = "";
+  const flush = () => {
+    if (delBuf) { out.push(`<span class="diff-del">${escapeHtml(delBuf)}</span>`); delBuf = ""; }
+    if (insBuf) { out.push(`<span class="diff-ins">${escapeHtml(insBuf)}</span>`); insBuf = ""; }
+  };
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { flush(); out.push(escapeHtml(a[i])); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { delBuf += a[i++]; }
+    else { insBuf += b[j++]; }
+  }
+  while (i < n) delBuf += a[i++];
+  while (j < m) insBuf += b[j++];
+  flush();
+  return out.join("");
+}
+
+function paragraphDiff(oldText, newText) {
+  const a = oldText.split("\n"), b = newText.split("\n");
+  const maxL = Math.max(a.length, b.length);
+  const res = [];
+  for (let k = 0; k < maxL; k++) {
+    const p1 = a[k] || "", p2 = b[k] || "";
+    if (p1 === p2) res.push(escapeHtml(p2));
+    else res.push(computeChineseDiffHtml(p1, p2));
+  }
+  return res.join("\n");
+}
+
+function onProviderChange() {
+  const p = document.getElementById("providerSelect").value;
+  const defaults = {
+    deepseek: "deepseek-chat",
+    minimax: "MiniMax-M2.5",
+    venice: "venice-uncensored",
+    openrouter: "deepseek/deepseek-chat",
+    qwen: "qwen-plus",
+    custom: ""
+  };
+  if (defaults[p] !== undefined && defaults[p]) document.getElementById("modelInput").value = defaults[p];
+}
+
 async function api(path, payload) {
   const opt = payload ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : {};
   const res = await fetch(path, opt);
@@ -337,9 +430,7 @@ function switchView(name, btn) {
   if (btn) btn.classList.add("active");
 }
 
-function allStyles() {
-  return [...STATE.styles.approved, ...STATE.styles.pending];
-}
+function allStyles() { return [...STATE.styles.approved, ...STATE.styles.pending]; }
 
 async function loadState(preservePresetId) {
   STATE = await api("/api/state");
@@ -356,13 +447,11 @@ async function loadState(preservePresetId) {
 }
 
 function renderStudioSelectors(preservePresetId) {
-  // Presets
   const ps = document.getElementById("presetSelect");
   ps.innerHTML = `<option value="">-- 自定义自由拼装 --</option>` +
     STATE.presets.map(p => `<option value="${p.id}">${p.name}</option>`).join("");
   if (preservePresetId) ps.value = preservePresetId;
 
-  // Styles
   const ss = document.getElementById("styleSelect");
   const prevStyle = ss.value;
   let html = "";
@@ -375,7 +464,6 @@ function renderStudioSelectors(preservePresetId) {
   ss.innerHTML = html;
   if (prevStyle && allStyles().some(s => s.id === prevStyle)) ss.value = prevStyle;
 
-  // Rules checkboxes
   const rl = document.getElementById("studioRulesList");
   rl.innerHTML = STATE.rules.map(r => `
     <label class="check-item">
@@ -387,7 +475,6 @@ function renderStudioSelectors(preservePresetId) {
     </label>
   `).join("");
 
-  // Characters checkboxes
   const cl = document.getElementById("studioCharsList");
   cl.innerHTML = STATE.characters.map(c => `
     <label class="check-item">
@@ -398,7 +485,6 @@ function renderStudioSelectors(preservePresetId) {
     </label>
   `).join("");
 
-  // Polishers
   const pol = document.getElementById("polisherSelect");
   pol.innerHTML = `<option value="">关闭二轮润色（仅生成初稿）</option>` +
     STATE.polishers.map(p => `<option value="${p.id}">${p.name}</option>`).join("");
@@ -480,47 +566,143 @@ async function saveCurrentAsPreset() {
   toast("已保存组合预设：" + name);
 }
 
-async function runGenerate() {
+async function runStream(polishOnly) {
   const sceneCard = document.getElementById("sceneCardInput").value.trim();
-  if (!sceneCard) return toast("请先填写场景导演卡！");
-  const btn = document.getElementById("genBtn");
-  btn.disabled = true; btn.textContent = "⏳ 正在双段生成中...";
+  if (!polishOnly && !sceneCard) return toast("请先填写场景导演卡！");
+  if (polishOnly && !lastResult.draft) return toast("还没有初稿，请先生成一次！");
+
+  const polId = document.getElementById("polisherSelect").value;
+  const pol = STATE.polishers.find(p => p.id === polId);
+  if (polishOnly && !pol) return toast("请先选择一个二轮润色器！");
+
+  const genBtn = document.getElementById("genBtn");
+  const repBtn = document.getElementById("repolishBtn");
+  genBtn.disabled = true; repBtn.disabled = true;
+  const statusBar = document.getElementById("streamStatus");
+  const statusText = document.getElementById("streamStatusText");
+  const liveChars = document.getElementById("streamLiveChars");
+  statusBar.style.display = "flex";
+  statusText.textContent = polishOnly ? "正在流式重跑二轮润色..." : "正在连接模型...";
+  liveChars.textContent = "0 字";
+
+  if (!polishOnly) lastResult = { draft: "", final: "" };
+  else lastResult.final = "";
+
   const out = document.getElementById("outputDisplay");
-  out.textContent = "正在调用 DeepSeek 生成初稿并执行二轮润色，通常需要 15~40 秒，请稍候...";
+  document.getElementById("diffLegend").style.display = "none";
+
   try {
-    const polId = document.getElementById("polisherSelect").value;
-    const pol = STATE.polishers.find(p => p.id === polId);
-    const res = await api("/api/generate", {
-      system_prompt: buildSystemPrompt(),
-      scene_card: sceneCard,
-      enable_polish: !!pol,
-      polisher_prompt: pol ? pol.prompt : "",
-      model: document.getElementById("modelInput").value.trim() || "deepseek-chat",
-      draft_temp: parseFloat(document.getElementById("draftTemp").value) || 0.85,
-      polish_temp: parseFloat(document.getElementById("polishTemp").value) || 0.65,
-      save_filename: document.getElementById("saveFilename").value.trim()
+    const resp = await fetch("/api/generate_stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider: document.getElementById("providerSelect").value,
+        api_base: document.getElementById("customApiBase").value.trim(),
+        api_key: document.getElementById("customApiKey").value.trim(),
+        system_prompt: buildSystemPrompt(),
+        scene_card: sceneCard,
+        polish_only: polishOnly,
+        existing_draft: lastResult.draft,
+        enable_polish: !!pol,
+        polisher_prompt: pol ? pol.prompt : "",
+        model: document.getElementById("modelInput").value.trim() || "deepseek-chat",
+        draft_temp: parseFloat(document.getElementById("draftTemp").value) || 0.85,
+        polish_temp: parseFloat(document.getElementById("polishTemp").value) || 0.65,
+        save_filename: document.getElementById("saveFilename").value.trim()
+      })
     });
-    lastResult = { draft: res.draft, final: res.final };
-    switchOutTab("final");
-    toast(res.saved_path ? "生成完毕并已保存！" : "生成完毕！");
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "", curEvent = "";
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+
+      for (const rawLine of lines) {
+        const line = rawLine.trimEnd();
+        if (line.startsWith("event:")) {
+          curEvent = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          const data = JSON.parse(line.slice(5).trim());
+          if (curEvent === "stage") {
+            statusText.textContent = (data.stage === "draft" ? "📝 [阶段 1/2] " : "✨ [阶段 2/2] ") + data.message;
+            if (data.stage === "draft") switchOutTab("draft");
+            if (data.stage === "polish") switchOutTab("final");
+          } else if (curEvent === "delta") {
+            if (data.stage === "draft") {
+              lastResult.draft += data.text;
+              if (outTab === "draft") {
+                out.textContent = lastResult.draft;
+                out.scrollTop = out.scrollHeight;
+                liveChars.textContent = lastResult.draft.length + " 字";
+                document.getElementById("outCount").textContent = lastResult.draft.length + " 字";
+              }
+            } else if (data.stage === "polish") {
+              lastResult.final += data.text;
+              if (outTab === "final") {
+                out.textContent = lastResult.final;
+                out.scrollTop = out.scrollHeight;
+                liveChars.textContent = lastResult.final.length + " 字";
+                document.getElementById("outCount").textContent = lastResult.final.length + " 字";
+              }
+            }
+          } else if (curEvent === "done") {
+            lastResult.draft = data.draft;
+            lastResult.final = data.final;
+            statusText.textContent = pol ? "✅ 双段生成完毕！点上方「🔍 润色对比 Diff」可查看每处改动" : "✅ 初稿生成完毕";
+            liveChars.textContent = lastResult.final.length + " 字";
+            switchOutTab(pol ? "diff" : "final");
+            toast(data.saved_path ? "生成完毕并已保存！" : "流式生成完毕！");
+          } else if (curEvent === "error") {
+            throw new Error(data.error);
+          }
+        }
+      }
+    }
   } catch (err) {
+    statusText.textContent = "❌ 失败：" + err.message;
     out.textContent = "❌ 生成失败：" + err.message;
   } finally {
-    btn.disabled = false; btn.textContent = "🚀 开始双段生成";
+    genBtn.disabled = false; repBtn.disabled = false;
   }
 }
 
 function switchOutTab(tab) {
   outTab = tab;
   document.getElementById("tabFinal").classList.toggle("active", tab === "final");
+  document.getElementById("tabDiff").classList.toggle("active", tab === "diff");
   document.getElementById("tabDraft").classList.toggle("active", tab === "draft");
-  const txt = tab === "final" ? lastResult.final : lastResult.draft;
-  document.getElementById("outputDisplay").textContent = txt || "暂无内容";
-  document.getElementById("outCount").textContent = (txt ? txt.length : 0) + " 字";
+  const out = document.getElementById("outputDisplay");
+  const legend = document.getElementById("diffLegend");
+
+  if (tab === "diff") {
+    legend.style.display = "flex";
+    if (!lastResult.draft || !lastResult.final) {
+      out.textContent = "开启二轮润色并生成后，此处将用红/绿高亮逐字对比初稿与润色定稿的差异。";
+      document.getElementById("outCount").textContent = "0 字";
+    } else {
+      out.innerHTML = computeChineseDiffHtml(lastResult.draft, lastResult.final);
+      document.getElementById("outCount").textContent = `初稿 ${lastResult.draft.length} 字 → 润色 ${lastResult.final.length} 字`;
+    }
+  } else {
+    legend.style.display = "none";
+    const txt = tab === "final" ? lastResult.final : lastResult.draft;
+    out.textContent = txt || "暂无内容";
+    document.getElementById("outCount").textContent = (txt ? txt.length : 0) + " 字";
+  }
 }
 
 function copyPrompt() { navigator.clipboard.writeText(buildSystemPrompt()); toast("已复制完整 System Prompt"); }
-function copyOutput() { navigator.clipboard.writeText(document.getElementById("outputDisplay").textContent); toast("已复制正文"); }
+function copyOutput() {
+  const txt = outTab === "draft" ? lastResult.draft : (lastResult.final || document.getElementById("outputDisplay").textContent);
+  navigator.clipboard.writeText(txt);
+  toast("已复制纯文本正文");
+}
 
 function fillSampleCard(type) {
   const samples = {
@@ -624,7 +806,7 @@ function sendStyleToStudio() {
   document.getElementById("styleSelect").value = id;
   renderPromptPreview();
   switchView("studio", document.querySelector("header nav button"));
-  toast("已带入写作台，可直接跑试写样张验证效果");
+  toast("已带入写作台，可直接流式试写验证效果");
 }
 
 // --- RULES MANAGER ---

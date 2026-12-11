@@ -14,14 +14,12 @@ foreach ($sub in @("styles\approved", "styles\pending", "rules", "polishers", "c
 }
 if (-not (Test-Path $OutDir)) { New-Item -ItemType Directory -Path $OutDir -Force | Out-Null }
 
-function Get-ApiConfig {
-    $apiKey = ""
-    $apiBase = "https://api.deepseek.com/chat/completions"
-
+function Get-EnvMap {
+    $map = @{}
     $candidates = @(
-        (Join-Path $RootDir ".env"),
+        (Join-Path (Split-Path -Parent $RootDir) ".tmp"),
         (Join-Path $RootDir ".tmp"),
-        (Join-Path (Split-Path -Parent $RootDir) ".tmp")
+        (Join-Path $RootDir ".env")
     )
     foreach ($file in $candidates) {
         if (Test-Path $file) {
@@ -29,18 +27,48 @@ function Get-ApiConfig {
             foreach ($line in $lines) {
                 $t = $line.Trim()
                 if (-not $t -or $t.StartsWith("#")) { continue }
-                if ($t -match "^(?:APIKEY|DEEPSEEK_API_KEY|OPENAI_API_KEY)=(.+)$") {
-                    if (-not $apiKey) { $apiKey = $Matches[1].Trim().Trim('"').Trim("'") }
-                } elseif ($t -match "^API_BASE=(.+)$") {
-                    $apiBase = $Matches[1].Trim().Trim('"').Trim("'")
-                } elseif ($t -match "^sk-[A-Za-z0-9_-]+$" -and -not $apiKey) {
-                    $apiKey = $t
+                if ($t -match "^([A-Za-z0-9_]+)=(.+)$") {
+                    $map[$Matches[1].Trim().ToUpper()] = $Matches[2].Trim().Trim('"').Trim("'")
+                } elseif ($t -match "^sk-[A-Za-z0-9_-]+$" -and -not $map.ContainsKey("APIKEY")) {
+                    $map["APIKEY"] = $t
                 }
             }
         }
-        if ($apiKey) { break }
     }
-    if (-not $apiKey -and $env:DEEPSEEK_API_KEY) { $apiKey = $env:DEEPSEEK_API_KEY }
+    return $map
+}
+
+function Resolve-ProviderConfig {
+    param([string]$Provider, [string]$CustomBase, [string]$CustomKey)
+    $envMap = Get-EnvMap
+    $apiBase = "https://api.deepseek.com/chat/completions"
+    $apiKey = ""
+
+    switch ($Provider) {
+        "minimax" {
+            $apiBase = "https://api.minimaxi.com/v1/chat/completions"
+            $apiKey = if ($envMap["MINIMAX_API_KEY"]) { $envMap["MINIMAX_API_KEY"] } else { $env:MINIMAX_API_KEY }
+        }
+        "venice" {
+            $apiBase = "https://api.venice.ai/api/v1/chat/completions"
+            $apiKey = if ($envMap["VENICE_API_KEY"]) { $envMap["VENICE_API_KEY"] } else { $env:VENICE_API_KEY }
+        }
+        "openrouter" {
+            $apiBase = "https://openrouter.ai/api/v1/chat/completions"
+            $apiKey = if ($envMap["OPENROUTER_API_KEY"]) { $envMap["OPENROUTER_API_KEY"] } else { $env:OPENROUTER_API_KEY }
+        }
+        "qwen" {
+            $apiBase = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+            $apiKey = if ($envMap["DASHSCOPE_API_KEY"]) { $envMap["DASHSCOPE_API_KEY"] } elseif ($envMap["QWEN_API_KEY"]) { $envMap["QWEN_API_KEY"] } else { $env:DASHSCOPE_API_KEY }
+        }
+        default {
+            $apiBase = if ($envMap["API_BASE"]) { $envMap["API_BASE"] } else { "https://api.deepseek.com/chat/completions" }
+            $apiKey = if ($envMap["DEEPSEEK_API_KEY"]) { $envMap["DEEPSEEK_API_KEY"] } elseif ($envMap["APIKEY"]) { $envMap["APIKEY"] } else { $env:DEEPSEEK_API_KEY }
+        }
+    }
+
+    if ($CustomBase) { $apiBase = $CustomBase }
+    if ($CustomKey)  { $apiKey  = $CustomKey }
     return @{ ApiKey = $apiKey; ApiBase = $apiBase }
 }
 
@@ -58,8 +86,7 @@ function Read-JsonDir {
     Get-ChildItem -Path $DirPath -Filter "*.json" | Sort-Object Name | ForEach-Object {
         try {
             $raw = [System.IO.File]::ReadAllText($_.FullName, [System.Text.Encoding]::UTF8)
-            $obj = $raw | ConvertFrom-Json
-            $list += $obj
+            $list += ($raw | ConvertFrom-Json)
         } catch {
             Write-Warning "Failed to parse $($_.FullName): $_"
         }
@@ -73,29 +100,82 @@ function Write-JsonFile {
     [System.IO.File]::WriteAllText($Path, $json, [System.Text.UTF8Encoding]::new($false))
 }
 
-function Invoke-LLM {
-    param([string]$System, [string]$User, [string]$Model, [double]$Temp)
-    $cfg = Get-ApiConfig
-    if (-not $cfg.ApiKey) { throw "未检测到 API Key，请在 .env 或 .tmp 中配置 APIKEY=sk-..." }
+function Write-SseEvent {
+    param($Stream, [string]$EventName, $DataObj)
+    $json = $DataObj | ConvertTo-Json -Depth 5 -Compress
+    $chunk = "event: $EventName`ndata: $json`n`n"
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($chunk)
+    $Stream.Write($bytes, 0, $bytes.Length)
+    $Stream.Flush()
+}
 
-    $wc = New-Object System.Net.WebClient
-    $wc.Encoding = [System.Text.Encoding]::UTF8
-    $wc.Headers.Add("Authorization", "Bearer $($cfg.ApiKey)")
-    $wc.Headers.Add("Content-Type", "application/json; charset=utf-8")
+function Invoke-LLMStream {
+    param(
+        [string]$System,
+        [string]$User,
+        [string]$Model,
+        [double]$Temp,
+        [string]$ApiBase,
+        [string]$ApiKey,
+        [string]$Stage,
+        $OutStream
+    )
+    if (-not $ApiKey) { throw "未检测到当前平台的 API Key，请在 .env/.tmp 配置或在页面临时填入 Key。" }
+
+    [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+    $httpReq = [System.Net.HttpWebRequest]::Create($ApiBase)
+    $httpReq.Method = "POST"
+    $httpReq.ContentType = "application/json; charset=utf-8"
+    $httpReq.Headers.Add("Authorization", "Bearer $ApiKey")
+    $httpReq.AllowReadStreamBuffering = $false
+    $httpReq.Timeout = 180000
+    $httpReq.ReadWriteTimeout = 180000
 
     $payload = @{
         model = $Model
         temperature = $Temp
         max_tokens = 4096
+        stream = $true
         messages = @(
             @{ role = "system"; content = $System },
             @{ role = "user"; content = $User }
         )
     } | ConvertTo-Json -Depth 5 -Compress
 
-    $respJson = $wc.UploadString($cfg.ApiBase, "POST", $payload)
-    $resp = $respJson | ConvertFrom-Json
-    return $resp.choices[0].message.content
+    $reqBytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
+    $httpReq.ContentLength = $reqBytes.Length
+    $reqStream = $httpReq.GetRequestStream()
+    $reqStream.Write($reqBytes, 0, $reqBytes.Length)
+    $reqStream.Close()
+
+    $sb = New-Object System.Text.StringBuilder
+    $httpResp = $httpReq.GetResponse()
+    try {
+        $respStream = $httpResp.GetResponseStream()
+        $reader = New-Object System.IO.StreamReader($respStream, [System.Text.Encoding]::UTF8)
+        while (-not $reader.EndOfStream) {
+            $line = $reader.ReadLine()
+            if (-not $line) { continue }
+            if ($line.StartsWith("data:")) {
+                $dataStr = $line.Substring(5).Trim()
+                if ($dataStr -eq "[DONE]") { break }
+                try {
+                    $chunkObj = $dataStr | ConvertFrom-Json
+                    $delta = $chunkObj.choices[0].delta.content
+                    if ($delta) {
+                        [void]$sb.Append($delta)
+                        if ($OutStream) {
+                            Write-SseEvent $OutStream "delta" @{ stage = $Stage; text = $delta }
+                        }
+                    }
+                } catch {}
+            }
+        }
+        $reader.Close()
+    } finally {
+        $httpResp.Close()
+    }
+    return $sb.ToString()
 }
 
 function Send-Response {
@@ -121,8 +201,7 @@ function Read-RequestJson {
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://127.0.0.1:$Port/")
 $listener.Start()
-Write-Host "Novel Writer Studio listening on http://127.0.0.1:$Port/" -ForegroundColor Cyan
-Write-Host "Press Ctrl+C to stop."
+Write-Host "Novel Writer Studio (Streaming + Diff) listening on http://127.0.0.1:$Port/" -ForegroundColor Cyan
 
 try {
     while ($listener.IsListening) {
@@ -147,7 +226,7 @@ try {
             }
 
             if ($method -eq "GET" -and $path -eq "/api/state") {
-                $cfg = Get-ApiConfig
+                $cfg = Resolve-ProviderConfig -Provider "deepseek"
                 $state = @{
                     has_key    = [bool]$cfg.ApiKey
                     api_base   = $cfg.ApiBase
@@ -177,8 +256,7 @@ try {
                     prompt        = [string]$body.prompt
                     sample_anchor = [string]$body.sample_anchor
                 }
-                $target = Join-Path $DataDir "styles\$status\$id.json"
-                Write-JsonFile $target $obj
+                Write-JsonFile (Join-Path $DataDir "styles\$status\$id.json") $obj
                 Send-Response $res 200 "application/json" (@{ ok = $true; item = $obj } | ConvertTo-Json -Depth 6)
                 continue
             }
@@ -290,41 +368,57 @@ try {
                 continue
             }
 
-            if ($method -eq "POST" -and $path -eq "/api/generate") {
+            # Real-time SSE Streaming Endpoint (supports Draft+Polish or Polish-Only)
+            if ($method -eq "POST" -and $path -eq "/api/generate_stream") {
                 $body = Read-RequestJson $req
+                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
+                $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
                 $model = if ($body.model) { [string]$body.model } else { "deepseek-chat" }
                 $draftTemp = if ($null -ne $body.draft_temp) { [double]$body.draft_temp } else { 0.85 }
                 $polishTemp = if ($null -ne $body.polish_temp) { [double]$body.polish_temp } else { 0.65 }
 
-                Write-Host "[Generate] Draft ($model, temp=$draftTemp)..." -ForegroundColor Yellow
-                $draft = Invoke-LLM -System ([string]$body.system_prompt) -User ([string]$body.scene_card) -Model $model -Temp $draftTemp
-                $final = $draft
+                $res.StatusCode = 200
+                $res.ContentType = "text/event-stream; charset=utf-8"
+                $res.Headers.Add("Cache-Control", "no-cache")
+                $res.Headers.Add("Access-Control-Allow-Origin", "*")
+                $res.SendChunked = $true
+                $outStream = $res.OutputStream
 
-                if ($body.enable_polish -and $body.polisher_prompt) {
-                    Write-Host "[Generate] Polishing (temp=$polishTemp)..." -ForegroundColor Green
-                    $final = Invoke-LLM -System ([string]$body.polisher_prompt) -User ("请润色以下初稿：`n`n" + $draft) -Model $model -Temp $polishTemp
+                try {
+                    $draft = ""
+                    if ($body.polish_only -and $body.existing_draft) {
+                        $draft = [string]$body.existing_draft
+                    } else {
+                        Write-SseEvent $outStream "stage" @{ stage = "draft"; message = "正在流式生成初稿..." }
+                        $draft = Invoke-LLMStream -System ([string]$body.system_prompt) -User ([string]$body.scene_card) -Model $model -Temp $draftTemp -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -Stage "draft" -OutStream $outStream
+                    }
+
+                    $final = $draft
+                    if ($body.enable_polish -and $body.polisher_prompt) {
+                        Write-SseEvent $outStream "stage" @{ stage = "polish"; message = "初稿完成，毒舌主编正在逐句流式润色..." }
+                        $final = Invoke-LLMStream -System ([string]$body.polisher_prompt) -User ("请润色以下初稿：`n`n" + $draft) -Model $model -Temp $polishTemp -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -Stage "polish" -OutStream $outStream
+                    }
+
+                    $savedPath = ""
+                    if ($body.save_filename) {
+                        $fn = Sanitize-Id ([string]$body.save_filename)
+                        $savedPath = Join-Path $OutDir "$fn.md"
+                        [System.IO.File]::WriteAllText($savedPath, $final, [System.Text.UTF8Encoding]::new($false))
+                    }
+
+                    Write-SseEvent $outStream "done" @{ ok = $true; draft = $draft; final = $final; saved_path = $savedPath }
+                } catch {
+                    Write-SseEvent $outStream "error" @{ ok = $false; error = $_.Exception.Message }
+                } finally {
+                    $outStream.Close()
                 }
-
-                $savedPath = ""
-                if ($body.save_filename) {
-                    $fn = Sanitize-Id ([string]$body.save_filename)
-                    $savedPath = Join-Path $OutDir "$fn.md"
-                    [System.IO.File]::WriteAllText($savedPath, $final, [System.Text.UTF8Encoding]::new($false))
-                }
-
-                Send-Response $res 200 "application/json" (@{
-                    ok         = $true
-                    draft      = $draft
-                    final      = $final
-                    saved_path = $savedPath
-                } | ConvertTo-Json -Depth 5)
                 continue
             }
 
             Send-Response $res 404 "application/json" (@{ ok = $false; error = "Not Found: $path" } | ConvertTo-Json)
         } catch {
             Write-Host "[Error] $($_.Exception.Message)" -ForegroundColor Red
-            Send-Response $res 500 "application/json" (@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json)
+            try { Send-Response $res 500 "application/json" (@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json) } catch {}
         }
     }
 } finally {
