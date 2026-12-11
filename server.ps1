@@ -1001,7 +1001,22 @@ function Invoke-HttpRequest {
                 }
                 $docKey = [string]$body.doc_type
                 if (-not $docMap.ContainsKey($docKey)) { throw "无效的文档类型: $docKey" }
-                Write-TextSafe (Join-Path $bDir $docMap[$docKey]) ([string]$body.content)
+                $docPath = Join-Path $bDir $docMap[$docKey]
+                $newDocContent = [string]$body.content
+                if ($docKey -eq "tracker" -and (Test-Path $docPath)) {
+                    $prevDoc = Read-TextSafe $docPath
+                    if ($prevDoc -and $prevDoc -ne $newDocContent) {
+                        try {
+                            $bakDir = Join-Path $bDir "_backups"
+                            if (-not (Test-Path $bakDir)) { New-Item -ItemType Directory -Path $bakDir -Force | Out-Null }
+                            $bakFile = Join-Path $bakDir ("tracker_" + (Get-Date -Format "yyyyMMdd_HHmmss_fff") + ".md")
+                            Write-TextSafe $bakFile $prevDoc
+                            $oldBaks = @(Get-ChildItem -Path $bakDir -Filter "tracker_*.md" | Sort-Object Name -Descending | Select-Object -Skip 8)
+                            foreach ($ob in $oldBaks) { Remove-Item $ob.FullName -Force -ErrorAction SilentlyContinue }
+                        } catch {}
+                    }
+                }
+                Write-TextSafe $docPath $newDocContent
                 Send-Response $req $res 200 "application/json" (@{ ok = $true } | ConvertTo-Json)
                 continue
             }

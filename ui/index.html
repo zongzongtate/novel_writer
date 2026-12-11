@@ -360,6 +360,45 @@
         </div>
       </div>
 
+      <details id="autoLoopDetails" class="card" style="border-color:rgba(108,140,255,0.42);flex:0;">
+        <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:700;color:#c9d6ec;">
+          <span>🤖 自动连载循环（导演卡 → 生成 → 落盘 → 同步 → 间隔抽检）</span>
+          <span id="autoLoopStatusTag" class="tag">待命</span>
+        </summary>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+          <div class="row" style="flex-wrap:wrap;gap:8px;">
+            <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;">
+              连写
+              <input type="number" id="autoLoopCount" min="1" max="30" value="3" style="width:58px;padding:4px 6px;" />
+              章
+            </label>
+            <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;" title="设为 0 表示跳过抽检；如设为 3 则每写满 3 章用架构模型自动抽检一次防吃书">
+              每
+              <input type="number" id="autoLoopCheckEvery" min="0" max="20" value="3" style="width:54px;padding:4px 6px;" />
+              章抽检防吃书
+            </label>
+            <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;">
+              <input type="checkbox" id="autoLoopUseCurrentCard" checked style="width:auto;" />
+              首章沿用现有导演卡
+            </label>
+            <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;">
+              <input type="checkbox" id="autoLoopPauseOnSevere" checked style="width:auto;" />
+              严重吃书自动暂停
+            </label>
+          </div>
+          <div class="row" style="gap:6px;">
+            <input type="text" id="autoLoopIdea" placeholder="可选循环方向（留空则按当前卷细纲与最新追踪表顺序推进）..." style="font-size:12px;" />
+            <button id="btnStartAutoLoop" class="btn btn-warn" style="flex:0 0 132px;padding:7px 10px;" onclick="startAutoLoop()">🤖 启动自动循环</button>
+            <button id="btnStopAutoLoop" class="btn btn-danger" style="display:none;flex:0 0 96px;padding:7px 10px;" onclick="stopAutoLoop()">⏹️ 停止循环</button>
+          </div>
+          <div class="row" style="justify-content:space-between;align-items:center;">
+            <span id="autoLoopProgressText" style="font-size:11.5px;color:var(--muted);">复用当前卷细纲、文风/铁律/角色卡与润色设置；抽检使用「🧠 架构模型」</span>
+            <button id="btnViewAutoLoopReport" class="btn btn-sm" style="display:none;flex:0 0 auto;" onclick="viewLastAutoLoopReport()">📄 查看抽检报告</button>
+          </div>
+          <div id="autoLoopLog" style="display:none;max-height:150px;overflow-y:auto;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.6;font-family:Consolas,'PingFang SC',monospace;white-space:pre-wrap;"></div>
+        </div>
+      </details>
+
       <div class="card" style="max-height:200px;display:flex;flex-direction:column;">
         <div class="card-title">
           <span>🧩 实时组装的最终 System Prompt 预览</span>
@@ -1497,8 +1536,9 @@ function onPolisherChange() {
   saveWorkspaceDraft();
 }
 
-async function api(path, payload) {
+async function api(path, payload, signal = null) {
   const opt = payload ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : {};
+  if (signal) opt.signal = signal;
   const res = await fetch(path, opt);
   let data = {};
   try { data = await res.json(); } catch { throw new Error(`HTTP ${res.status} 响应格式异常`); }
@@ -1724,9 +1764,9 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
   document.getElementById("saveChapBtn").disabled = arch;
   document.getElementById("syncTrackerBtn").disabled = arch;
 
-  // Toggle read-only controls for book characters & volume outlines
+  // Toggle read-only controls for book characters, volume outlines & auto-loop
   ["btnNewBookChar", "btnExtractBookChars", "btnAiFillBookChar", "btnSaveBookChar", "btnDeleteBookChar",
-   "btnAddVolumeInOutline", "btnAiGenVolOutline", "btnSaveVolOutline"].forEach(id => {
+   "btnAddVolumeInOutline", "btnAiGenVolOutline", "btnSaveVolOutline", "btnStartAutoLoop"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.disabled = arch;
   });
@@ -2572,16 +2612,26 @@ function stopStream() {
   }
 }
 
-async function runStream(polishOnly) {
+async function runStream(polishOnly, opts = {}) {
+  const { silent = false, skipAutoAdvance = false } = opts;
   const sceneCard = document.getElementById("sceneCardInput").value.trim();
-  if (!polishOnly && !sceneCard) return toast("请先填写场景导演卡！");
-  if (polishOnly && !lastResult.draft) return toast("还没有初稿，请先生成或从书库载入一章！");
+  if (!polishOnly && !sceneCard) {
+    if (!silent) toast("请先填写场景导演卡！");
+    return { ok: false, aborted: false, error: "场景导演卡为空", text: "" };
+  }
+  if (polishOnly && !lastResult.draft) {
+    if (!silent) toast("还没有初稿，请先生成或从书库载入一章！");
+    return { ok: false, aborted: false, error: "没有初稿", text: "" };
+  }
   const polId = document.getElementById("polisherSelect").value;
   const pol = STATE.polishers.find(p => p.id === polId);
-  if (polishOnly && !pol) return toast("请先选择一个二轮润色器！");
+  if (polishOnly && !pol) {
+    if (!silent) toast("请先选择一个二轮润色器！");
+    return { ok: false, aborted: false, error: "未选择润色器", text: "" };
+  }
 
   // If starting a fresh chapter generation and current filename already exists on disk, auto-advance chapter number
-  if (!polishOnly && ACTIVE_BOOK && !ACTIVE_BOOK.archived) {
+  if (!polishOnly && !skipAutoAdvance && ACTIVE_BOOK && !ACTIVE_BOOK.archived) {
     const curVol = document.getElementById("saveVolSelect").value;
     const curFn = document.getElementById("saveChapFilename").value.trim();
     if (isFilenameAlreadyInBook(ACTIVE_BOOK, curVol, curFn)) {
@@ -2654,13 +2704,14 @@ async function runStream(polishOnly) {
         liveChars.textContent = (lastResult.final || lastResult.draft).length + " 字";
         switchOutTab(pol ? "diff" : "final");
         saveWorkspaceDraft();
-        toast("流式生成完毕！");
+        if (!silent) toast("流式生成完毕！");
       } else if (state.curEvent === "error") {
         throw new Error(data.error);
       }
     }
   };
 
+  let streamOutcome = { ok: false, aborted: false, error: "", text: "" };
   try {
     const useSepPolish = document.getElementById("chkSeparatePolishModel").checked;
     const resp = await fetch("/api/generate_stream", {
@@ -2714,6 +2765,8 @@ async function runStream(polishOnly) {
     if (buffer.trim()) {
       handleSseLine(buffer, sseState);
     }
+    const finalText = (lastResult.final || lastResult.draft || "").trim();
+    streamOutcome = { ok: !!finalText, aborted: false, error: finalText ? "" : "生成结果为空", text: finalText };
   } catch (err) {
     if (err.name === "AbortError") {
       if (!lastResult.final && lastResult.draft) {
@@ -2721,11 +2774,13 @@ async function runStream(polishOnly) {
       }
       statusText.textContent = "⏹️ 已手动停止生成（已保留当前输出内容，可直接编辑）";
       saveWorkspaceDraft();
-      toast("⏹️ 已停止生成");
+      if (!silent) toast("⏹️ 已停止生成");
+      streamOutcome = { ok: false, aborted: true, error: "已手动停止", text: (lastResult.final || lastResult.draft || "").trim() };
     } else {
       statusText.textContent = "❌ 失败：" + err.message;
       diffBox.textContent = "❌ 生成失败：" + err.message;
-      toast("❌ " + err.message);
+      if (!silent) toast("❌ " + err.message);
+      streamOutcome = { ok: false, aborted: false, error: err.message, text: "" };
     }
   } finally {
     streamAbortCtrl = null;
@@ -2733,6 +2788,369 @@ async function runStream(polishOnly) {
     genBtn.disabled = false;
     repBtn.disabled = false;
     stopBtn.style.display = "none";
+  }
+  return streamOutcome;
+}
+
+// --- AUTO-LOOP SERIALIZATION PIPELINE (Scene Card -> Stream -> Save -> Tracker Sync -> Interval Bible Check) ---
+let autoLoopRunning = false;
+let autoLoopStopRequested = false;
+let autoLoopAbortCtrl = null;
+let lastAutoLoopReport = "";
+
+function appendAutoLoopLog(line) {
+  const el = document.getElementById("autoLoopLog");
+  if (!el) return;
+  el.style.display = "block";
+  const ts = new Date().toTimeString().slice(0, 8);
+  el.textContent += (el.textContent ? "\n" : "") + `[${ts}] ${line}`;
+  el.scrollTop = el.scrollHeight;
+}
+
+function setAutoLoopStatus(tagText, progressText) {
+  const tag = document.getElementById("autoLoopStatusTag");
+  const prog = document.getElementById("autoLoopProgressText");
+  if (tag && tagText !== undefined) tag.textContent = tagText;
+  if (prog && progressText !== undefined) prog.textContent = progressText;
+}
+
+function extractChapterSuffixFromCard(cardText) {
+  const txt = String(cardText || "");
+  const patterns = [
+    /(?:本章标题|章节标题|标题|章名)[：:]\s*([^\r\n]+)/,
+    /^#+\s*(?:第[0-9一二三四五六七八九十百千]+章\s*[：:·\-—\s]*)?([^\r\n]+)/m,
+    /(?:核心事件|本场核心|冲突核心)[：:]\s*([^\r\n]+)/
+  ];
+  for (const re of patterns) {
+    const m = txt.match(re);
+    if (m && m[1]) {
+      let cleaned = m[1]
+        .replace(/[*`#《》【】\[\]（）()]/g, "")
+        .replace(/^第[0-9一二三四五六七八九十百千]+章[\s：:·\-—]*/, "")
+        .replace(/[\\/:*?"<>|\s]+/g, "")
+        .trim();
+      if (cleaned.length >= 2) {
+        return cleaned.slice(0, 12);
+      }
+    }
+  }
+  return "自动续写";
+}
+
+function detectSevereBibleConflict(reportText) {
+  const txt = String(reportText || "");
+  if (!txt.trim()) return { severe: false, reason: "" };
+  const sec1 = txt.match(/##\s*1[\.、][^\n]*\n([\s\S]*?)(?=\n##\s*2[\.、]|$)/);
+  const sec1Text = sec1 ? sec1[1] : txt.slice(0, 300);
+  if (/❌|存在吃书硬伤|严重吃书/.test(sec1Text) && !/未发现严重|无严重吃书|无吃书硬伤/.test(sec1Text)) {
+    return { severe: true, reason: "总体一致性评级判定存在吃书硬伤（❌）" };
+  }
+  const sec2 = txt.match(/##\s*2[\.、][^\n]*\n([\s\S]*?)(?=\n##\s*3[\.、]|$)/);
+  if (sec2 && sec2[1]) {
+    const body = sec2[1].replace(/[*#`>\-\s]/g, "");
+    const isClean = /^(无问题|无|暂无|未发现|未发现明显|未发现严重|无明显|无严重|无冲突|没有问题|没有发现)/.test(body) || body.length < 18;
+    if (!isClean) {
+      return { severe: true, reason: "第 2 节「严重吃书与硬冲突」检出实质性硬冲突" };
+    }
+  }
+  return { severe: false, reason: "" };
+}
+
+async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, chapterContent, signal) {
+  const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
+  const payload = {
+    book_id: bookId,
+    archived: false,
+    check_type: "chapter_against_bible",
+    volume,
+    filename,
+    chapter_title: chapterTitle,
+    chapter_content: chapterContent,
+    character_ids: checkedChars,
+    ...getWorldbuildModelParams()
+  };
+
+  const outBox = document.getElementById("bibleCheckOutput");
+  const statusBar = document.getElementById("bcStatusBar");
+  const statusText = document.getElementById("bcStatusText");
+  const liveChars = document.getElementById("bcLiveChars");
+  const fixBar = document.getElementById("bcFixBar");
+  if (statusBar) statusBar.style.display = "flex";
+  if (statusText) statusText.textContent = `🛡️ 自动循环抽检中：${chapterTitle}...`;
+  if (outBox) outBox.textContent = "";
+  lastBibleAuditReport = "";
+
+  const resp = await fetch("/api/bible/check_stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal,
+    body: JSON.stringify(payload)
+  });
+  if (!resp.ok) {
+    let errMsg = `HTTP ${resp.status}`;
+    try { const j = await resp.json(); if (j.error) errMsg = j.error; } catch {}
+    throw new Error(errMsg);
+  }
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+  let curEvent = "";
+  const handleLine = (rawLine) => {
+    const line = rawLine.trimEnd();
+    if (line.startsWith("event:")) curEvent = line.slice(6).trim();
+    else if (line.startsWith("data:")) {
+      const data = JSON.parse(line.slice(5).trim());
+      if (curEvent === "delta") {
+        lastBibleAuditReport += data.text;
+        if (outBox) outBox.innerHTML = renderMarkdownHtml(lastBibleAuditReport);
+        if (liveChars) liveChars.textContent = lastBibleAuditReport.length + " 字";
+      } else if (curEvent === "done") {
+        lastBibleAuditReport = normalizeHardcodedEntitiesOnly(data.report || lastBibleAuditReport);
+        if (outBox) outBox.innerHTML = renderMarkdownHtml(lastBibleAuditReport);
+        if (statusText) statusText.textContent = `✅ 自动抽检完成（${chapterTitle}）`;
+        if (liveChars) liveChars.textContent = lastBibleAuditReport.length + " 字";
+        if (fixBar && ACTIVE_BOOK && !ACTIVE_BOOK.archived) fixBar.style.display = "flex";
+      } else if (curEvent === "error") {
+        throw new Error(data.error);
+      }
+    }
+  };
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    for (const l of lines) handleLine(l);
+  }
+  if (buffer.trim()) handleLine(buffer);
+  return lastBibleAuditReport;
+}
+
+function viewLastAutoLoopReport() {
+  if (!lastAutoLoopReport) return toast("暂无自动循环抽检报告");
+  const outBox = document.getElementById("bibleCheckOutput");
+  if (outBox) outBox.innerHTML = renderMarkdownHtml(lastAutoLoopReport);
+  switchView("worldbuild");
+}
+
+function stopAutoLoop() {
+  if (!autoLoopRunning) return;
+  autoLoopStopRequested = true;
+  if (autoLoopAbortCtrl) {
+    try { autoLoopAbortCtrl.abort(); } catch {}
+  }
+  stopStream();
+  stopBibleCheck();
+  setAutoLoopStatus("⏹️ 正在停止...", "已请求中止自动循环，正在安全收尾...");
+  appendAutoLoopLog("⏹️ 收到手动停止指令，立即中止当前循环。");
+}
+
+async function startAutoLoop() {
+  if (autoLoopRunning) return;
+  if (streamAbortCtrl) return toast("当前已有正文正在流式生成，请等待完成或先停止。");
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) {
+    return toast("请先在顶部选定一本连载中的作品，再启动自动循环！");
+  }
+  const activeVol = getActiveVolumeName();
+  if (!activeVol) return toast("当前作品还没有分卷目录，请先新建分卷！");
+
+  const totalChaps = Math.max(1, Math.min(30, parseInt(document.getElementById("autoLoopCount").value, 10) || 3));
+  const checkEvery = Math.max(0, Math.min(20, parseInt(document.getElementById("autoLoopCheckEvery").value, 10) || 0));
+  const useCurrentFirst = document.getElementById("autoLoopUseCurrentCard").checked;
+  const pauseOnSevere = document.getElementById("autoLoopPauseOnSevere").checked;
+  const loopIdea = document.getElementById("autoLoopIdea").value.trim();
+
+  document.getElementById("autoLoopDetails").open = true;
+  const logEl = document.getElementById("autoLoopLog");
+  logEl.textContent = "";
+  logEl.style.display = "block";
+  document.getElementById("btnViewAutoLoopReport").style.display = "none";
+
+  autoLoopRunning = true;
+  autoLoopStopRequested = false;
+  autoLoopAbortCtrl = new AbortController();
+  lastAutoLoopReport = "";
+
+  const startBtn = document.getElementById("btnStartAutoLoop");
+  const stopBtn = document.getElementById("btnStopAutoLoop");
+  const lockIds = ["btnStartAutoLoop", "genBtn", "repolishBtn", "aiCardBtn", "saveChapBtn", "syncTrackerBtn"];
+  lockIds.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
+  stopBtn.style.display = "inline-block";
+
+  let completedChaps = 0;
+  let haltedReason = "";
+
+  appendAutoLoopLog(`🚀 启动自动连载循环：《${ACTIVE_BOOK.meta.title}》 / 卷「${activeVol}」 | 计划 ${totalChaps} 章 | ${checkEvery > 0 ? `每 ${checkEvery} 章抽检防吃书` : "不启用自动抽检"}`);
+
+  try {
+    for (let idx = 1; idx <= totalChaps; idx++) {
+      if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
+      const curVol = getActiveVolumeName() || activeVol;
+      const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
+
+      // Step 1: Scene Director Card
+      const existingCard = document.getElementById("sceneCardInput").value.trim();
+      if (idx === 1 && useCurrentFirst && existingCard.length >= 20) {
+        setAutoLoopStatus(`第 ${idx}/${totalChaps} 章`, `🎬 第 ${idx}/${totalChaps} 章：沿用当前已有场景导演卡`);
+        appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 1/5 沿用当前已有场景导演卡 (${existingCard.length} 字)`);
+      } else {
+        setAutoLoopStatus(`第 ${idx}/${totalChaps} 章`, `🎬 第 ${idx}/${totalChaps} 章：AI 按当前卷细纲与最新记忆表生成导演卡...`);
+        appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 1/5 AI 生成场景导演卡...`);
+        const cardRes = await api("/api/projects/gen_scene_card", {
+          book_id: ACTIVE_BOOK.id,
+          volume: curVol,
+          idea: loopIdea || `按当前卷细纲与最新记忆追踪表无缝推进下一章（自动连载第 ${idx}/${totalChaps} 轮）`,
+          character_ids: checkedChars,
+          mount_vol_outline: document.getElementById("chkMountVolOutline").checked,
+          mount_prev: document.getElementById("chkMountPrev").checked,
+          ...getConfiguredModelParams()
+        }, autoLoopAbortCtrl.signal);
+        document.getElementById("sceneCardInput").value = cardRes.scene_card || "";
+        renderPromptPreview();
+        saveWorkspaceDraft();
+        appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 1/5 导演卡就绪 (${(cardRes.scene_card || "").length} 字)`);
+      }
+      if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
+
+      // Compute unique next chapter filename
+      const basePrefix = computeSuggestedChapterName(ACTIVE_BOOK);
+      const titleSuffix = extractChapterSuffixFromCard(document.getElementById("sceneCardInput").value);
+      let targetFilename = basePrefix + titleSuffix;
+      if (isFilenameAlreadyInBook(ACTIVE_BOOK, curVol, targetFilename)) {
+        targetFilename = `${basePrefix}${titleSuffix}_${Date.now().toString().slice(-4)}`;
+      }
+      document.getElementById("saveChapFilename").value = targetFilename;
+      lastSavedChapMeta = { bookId: "", volume: "", filename: "" };
+
+      // Step 2: Stream Draft (+ Optional Polish)
+      setAutoLoopStatus(`第 ${idx}/${totalChaps} 章`, `✍️ 第 ${idx}/${totalChaps} 章：流式生成「${targetFilename}」中...`);
+      appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 2/5 流式生成正文「${targetFilename}」...`);
+      const genRes = await runStream(false, { silent: true, skipAutoAdvance: true });
+      // Re-lock buttons that runStream's finally re-enabled
+      lockIds.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
+      if (genRes.aborted || autoLoopStopRequested) { haltedReason = "手动停止"; break; }
+      if (!genRes.ok || genRes.text.length < 60) {
+        haltedReason = `第 ${idx} 章正文生成异常：${genRes.error || "字数过短"}`;
+        appendAutoLoopLog(`❌ ${haltedReason}`);
+        break;
+      }
+      appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 2/5 正文生成完成 (${genRes.text.length} 字)`);
+
+      // Step 3: Save Chapter to Disk (never overwrite existing chapter)
+      setAutoLoopStatus(`第 ${idx}/${totalChaps} 章`, `💾 第 ${idx}/${totalChaps} 章：落盘入卷「${targetFilename}」...`);
+      let saveRes = await api("/api/projects/save_chapter", {
+        book_id: ACTIVE_BOOK.id,
+        volume: curVol,
+        filename: targetFilename,
+        content: genRes.text,
+        overwrite: false
+      }, autoLoopAbortCtrl.signal);
+      if (saveRes.exists && !saveRes.saved) {
+        targetFilename = `${targetFilename}_${Date.now().toString().slice(-4)}`;
+        document.getElementById("saveChapFilename").value = targetFilename;
+        saveRes = await api("/api/projects/save_chapter", {
+          book_id: ACTIVE_BOOK.id,
+          volume: curVol,
+          filename: targetFilename,
+          content: genRes.text,
+          overwrite: false
+        }, autoLoopAbortCtrl.signal);
+      }
+      const savedBaseName = (saveRes.filename || targetFilename).replace(/\.md$/i, "");
+      const savedFileName = saveRes.filename || (savedBaseName + ".md");
+      lastSavedChapMeta = { bookId: ACTIVE_BOOK.id, volume: curVol, filename: savedBaseName };
+      document.getElementById("saveChapFilename").value = savedBaseName;
+      await loadState();
+      await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
+      lockIds.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
+      completedChaps++;
+      appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 3/5 已落盘 → ${saveRes.rel_path || (curVol + "/" + savedFileName)}`);
+      if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
+
+      // Step 4: Auto AI Sync Memory Tracker (with anti-truncation safety guard)
+      setAutoLoopStatus(`第 ${idx}/${totalChaps} 章`, `🔄 第 ${idx}/${totalChaps} 章：AI 同步记忆与状态追踪表...`);
+      appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 4/5 AI 同步记忆追踪表...`);
+      const syncRes = await api("/api/projects/propose_tracker_sync", {
+        book_id: ACTIVE_BOOK.id,
+        chapter_title: savedBaseName,
+        chapter_content: genRes.text,
+        ...getConfiguredModelParams()
+      }, autoLoopAbortCtrl.signal);
+      const oldTr = String(syncRes.old_tracker || ACTIVE_BOOK.tracker || "");
+      const newTr = String(syncRes.proposed_tracker || "").trim();
+      if (!newTr || (oldTr.length > 200 && newTr.length < Math.floor(oldTr.length * 0.35))) {
+        haltedReason = `第 ${idx} 章追踪表更新内容异常偏短（旧 ${oldTr.length} 字 → 新 ${newTr.length} 字），已暂停并弹出 Diff 供人工确认`;
+        appendAutoLoopLog(`⚠️ ${haltedReason}`);
+        openDocDiffModal("tracker", `⚠️ 自动循环暂停：请人工审核《02_记忆与状态追踪表.md》`, oldTr, newTr);
+        break;
+      }
+      await api("/api/projects/save_doc", {
+        book_id: ACTIVE_BOOK.id,
+        doc_type: "tracker",
+        content: newTr
+      }, autoLoopAbortCtrl.signal);
+      ACTIVE_BOOK.tracker = newTr;
+      renderBookEditorContent();
+      renderPromptPreview();
+      appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 4/5 记忆追踪表已自动更新并备份旧版 (${newTr.length} 字)`);
+      if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
+
+      // Step 5: Interval Anti-Retcon Bible Check
+      if (checkEvery > 0 && (idx % checkEvery === 0)) {
+        setAutoLoopStatus(`第 ${idx}/${totalChaps} 章 · 抽检中`, `🛡️ 第 ${idx}/${totalChaps} 章：架构模型抽检防吃书...`);
+        appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 5/5 触发间隔抽检（每 ${checkEvery} 章），正在对照圣经与追踪表核查...`);
+        const report = await runBibleCheckForAutoLoop(
+          ACTIVE_BOOK.id,
+          curVol,
+          savedFileName,
+          savedBaseName,
+          genRes.text,
+          autoLoopAbortCtrl.signal
+        );
+        lastAutoLoopReport = report;
+        document.getElementById("btnViewAutoLoopReport").style.display = "inline-block";
+        const verdict = detectSevereBibleConflict(report);
+        if (verdict.severe) {
+          appendAutoLoopLog(`🔴 [第 ${idx}/${totalChaps} 章] 抽检警报：${verdict.reason}`);
+          if (pauseOnSevere) {
+            haltedReason = `第 ${idx} 章防吃书抽检发现严重冲突（${verdict.reason}），已自动暂停供审阅`;
+            toast("🔴 抽检发现严重吃书/硬冲突，自动循环已暂停！请点击「📄 查看抽检报告」");
+            break;
+          }
+        } else {
+          appendAutoLoopLog(`✅ [第 ${idx}/${totalChaps} 章] 5/5 防吃书抽检通过！`);
+        }
+      }
+    }
+  } catch (err) {
+    if (err.name === "AbortError" || autoLoopStopRequested) {
+      haltedReason = "手动停止";
+    } else {
+      haltedReason = `执行中断：${err.message}`;
+      appendAutoLoopLog(`❌ ${haltedReason}`);
+      toast("❌ 自动循环异常中断：" + err.message);
+    }
+  } finally {
+    autoLoopRunning = false;
+    autoLoopAbortCtrl = null;
+    const isArch = !!(ACTIVE_BOOK && ACTIVE_BOOK.archived);
+    lockIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.disabled = (id === "saveChapBtn" || id === "syncTrackerBtn" || id === "btnStartAutoLoop") ? isArch : false;
+    });
+    stopBtn.style.display = "none";
+
+    if (!haltedReason) {
+      setAutoLoopStatus(`✅ 完成 ${completedChaps} 章`, `🎉 自动连载循环全部完成！共落盘并同步 ${completedChaps} 章`);
+      appendAutoLoopLog(`🎉 自动循环全部完成：共完成 ${completedChaps}/${totalChaps} 章！`);
+      toast(`🎉 自动连载循环完成！共落盘并同步 ${completedChaps} 章`);
+    } else if (haltedReason === "手动停止") {
+      setAutoLoopStatus(`⏹️ 已停止 (${completedChaps}/${totalChaps})`, `已手动停止循环；已落盘 ${completedChaps} 章安全保留`);
+    } else {
+      setAutoLoopStatus(`⚠️ 已暂停 (${completedChaps}/${totalChaps})`, haltedReason);
+    }
+    saveWorkspaceDraft();
   }
 }
 
