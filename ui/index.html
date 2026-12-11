@@ -297,8 +297,9 @@
     <span id="alBannerTarget" style="color:#dbe6ff;font-weight:600;white-space:nowrap;">📂 准备分卷...</span>
     <span id="alBannerDetail" style="color:#9cb2ff;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">准备启动...</span>
     <span id="alBannerTimer" style="color:var(--amber);font-family:Consolas,monospace;font-size:12px;font-weight:700;white-space:nowrap;">00:00</span>
+    <button id="alBannerFixBtn" class="btn btn-sm btn-success" style="display:none;flex:0 0 auto;" onclick="proposeChapterFixFromAudit()">✍️ 按报告修正正文</button>
     <button id="alBannerReportBtn" class="btn btn-sm btn-warn" style="display:none;flex:0 0 auto;" onclick="viewLastAutoLoopReport()">📄 查看抽检报告</button>
-    <button id="alBannerStopBtn" class="btn btn-sm btn-danger" style="flex:0 0 auto;" onclick="stopAutoLoop()">⏹️ 停止循环</button>
+    <button id="alBannerStopBtn" class="btn btn-sm btn-danger" style="display:none;flex:0 0 auto;" onclick="stopAutoLoop()">⏹️ 停止循环</button>
     <button id="alBannerCloseBtn" class="btn btn-sm" style="display:none;flex:0 0 auto;" onclick="hideAutoLoopBanner()">✕ 关闭</button>
   </div>
   <div class="al-banner-bottom">
@@ -307,11 +308,11 @@
       <span style="color:var(--muted);font-size:11px;">→</span>
       <span id="alTopStep2" class="loop-step">② 流式写正文</span>
       <span style="color:var(--muted);font-size:11px;">→</span>
-      <span id="alTopStep3" class="loop-step">③ 落盘入卷</span>
+      <span id="alTopStep3" class="loop-step">③ 防吃书抽检</span>
       <span style="color:var(--muted);font-size:11px;">→</span>
-      <span id="alTopStep4" class="loop-step">④ 同步追踪表</span>
+      <span id="alTopStep4" class="loop-step">④ 落盘入卷</span>
       <span style="color:var(--muted);font-size:11px;">→</span>
-      <span id="alTopStep5" class="loop-step">⑤ 防吃书抽检</span>
+      <span id="alTopStep5" class="loop-step">⑤ 同步追踪表</span>
     </div>
     <div class="al-progress-track"><div id="alBannerFill" class="al-progress-fill"></div></div>
     <span id="alBannerPct" style="font-size:11.5px;color:var(--muted);font-family:Consolas,monospace;white-space:nowrap;">0%</span>
@@ -494,7 +495,7 @@
 
       <details id="autoLoopDetails" class="card" style="border-color:rgba(108,140,255,0.42);flex:0;">
         <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:700;color:#c9d6ec;">
-          <span>🤖 自动连载循环（导演卡 → 生成 → 落盘 → 同步 → 间隔抽检）</span>
+          <span>🤖 自动连载循环（导演卡 → 写正文 → 防吃书抽检/修正 → 落盘 → 同步记忆）</span>
           <span id="autoLoopStatusTag" class="tag">待命</span>
         </summary>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
@@ -504,18 +505,22 @@
               <input type="number" id="autoLoopCount" min="1" max="30" value="3" style="width:58px;padding:4px 6px;" />
               章
             </label>
-            <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;" title="设为 0 表示跳过抽检；如设为 3 则每写满 3 章用架构模型自动抽检一次防吃书">
+            <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;" title="设为 0 表示跳过抽检；建议设为 1~3，在落盘与同步记忆表之前先抽检防吃书，避免脏状态落入记忆表">
               每
-              <input type="number" id="autoLoopCheckEvery" min="0" max="20" value="3" style="width:54px;padding:4px 6px;" />
-              章抽检防吃书
+              <input type="number" id="autoLoopCheckEvery" min="0" max="20" value="1" style="width:54px;padding:4px 6px;" />
+              章先抽检后落记忆
             </label>
             <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;">
               <input type="checkbox" id="autoLoopUseCurrentCard" checked style="width:auto;" />
               首章沿用现有导演卡
             </label>
-            <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;">
+            <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;" title="抽检发现严重吃书时，先自动调用正文写作模型按报告修正本章正文并复检1次">
+              <input type="checkbox" id="autoLoopAutoFixProse" checked style="width:auto;" />
+              吃书自动改正文
+            </label>
+            <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;" title="若仍存在严重吃书，在落盘与更新记忆表之前立即拦截暂停，绝不污染记忆表">
               <input type="checkbox" id="autoLoopPauseOnSevere" checked style="width:auto;" />
-              严重吃书自动暂停
+              未过则拦截防污染记忆
             </label>
           </div>
           <div class="row" style="gap:6px;">
@@ -523,16 +528,19 @@
             <button id="btnStartAutoLoop" class="btn btn-warn" style="flex:0 0 132px;padding:7px 10px;" onclick="startAutoLoop()">🤖 启动自动循环</button>
             <button id="btnStopAutoLoop" class="btn btn-danger" style="display:none;flex:0 0 96px;padding:7px 10px;" onclick="stopAutoLoop()">⏹️ 停止循环</button>
           </div>
-          <div class="row" style="justify-content:space-between;align-items:center;">
-            <span id="autoLoopProgressText" style="font-size:11.5px;color:var(--muted);">复用当前卷细纲、文风/铁律/角色卡与润色设置；抽检使用「🧠 架构模型」</span>
-            <button id="btnViewAutoLoopReport" class="btn btn-sm" style="display:none;flex:0 0 auto;" onclick="viewLastAutoLoopReport()">📄 查看抽检报告</button>
+          <div class="row" style="justify-content:space-between;align-items:center;gap:6px;">
+            <span id="autoLoopProgressText" style="font-size:11.5px;color:var(--muted);">先抽检改正文、确认无硬伤后再落盘并同步记忆表</span>
+            <div style="display:flex;gap:5px;flex:0 0 auto;">
+              <button id="btnFixAutoLoopProse" class="btn btn-sm btn-success" style="display:none;" onclick="proposeChapterFixFromAudit()">✍️ 按报告修正正文</button>
+              <button id="btnViewAutoLoopReport" class="btn btn-sm" style="display:none;" onclick="viewLastAutoLoopReport()">📄 查看抽检报告</button>
+            </div>
           </div>
           <div id="autoLoopSteps" class="loop-steps" style="display:none;">
             <span id="alStep1" class="loop-step">① 导演卡</span>
             <span id="alStep2" class="loop-step">② 写正文</span>
-            <span id="alStep3" class="loop-step">③ 落盘</span>
-            <span id="alStep4" class="loop-step">④ 同步记忆</span>
-            <span id="alStep5" class="loop-step">⑤ 防吃书抽检</span>
+            <span id="alStep3" class="loop-step">③ 防吃书抽检</span>
+            <span id="alStep4" class="loop-step">④ 落盘</span>
+            <span id="alStep5" class="loop-step">⑤ 同步记忆</span>
           </div>
           <div id="autoLoopLog" style="display:none;max-height:150px;overflow-y:auto;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.6;font-family:Consolas,'PingFang SC',monospace;white-space:pre-wrap;"></div>
         </div>
@@ -702,12 +710,30 @@
 •「🔍 全书圣经三表自检」：交叉体检《00_设定圣经》《01_全书总纲》《02_记忆追踪表》，揪出规则漏洞、三表打架与纯状态续写盲区。
 •「📑 查写作台正文防吃书」/「🔎 查该章吃书」：严格对照圣经与记忆状态表，揪出吃书、时间线/伤势穿帮与人设 OOC。</div>
 
-        <div id="bcFixBar" style="display:none;gap:6px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border);">
-          <span style="font-size:11px;color:var(--muted);width:100%;">✨ 根据上方检查报告，一键生成修订提案（经 Diff 预览后写入）：</span>
-          <button class="btn btn-sm btn-success" onclick="proposeBibleFix('bible')">🛠️ AI修订《设定圣经》</button>
-          <button class="btn btn-sm" onclick="proposeBibleFix('outline')">🛠️ AI修订《全书轻总纲》</button>
-          <button class="btn btn-sm btn-warn" onclick="proposeBibleFix('vol_outline')">🛠️ AI修订《当前卷细纲》</button>
-          <button class="btn btn-sm" onclick="proposeBibleFix('tracker')">🛠️ AI修订《记忆追踪表》</button>
+        <div id="bcFixBar" style="display:none;flex-direction:column;gap:7px;padding-top:6px;border-top:1px solid var(--border);">
+          <div id="bcChapterFixZone" style="display:none;flex-direction:column;gap:6px;padding:8px 10px;border-radius:8px;background:rgba(56,211,159,0.08);border:1px solid rgba(56,211,159,0.35);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+              <span style="font-size:12px;font-weight:700;color:#8ef0cb;">✍️ 章节抽检出问题 → 优先修正本章正文</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button id="btnProposeChapFix" class="btn btn-sm btn-success" onclick="proposeChapterFixFromAudit()">✍️ AI 按抽检报告修正本章正文（Diff 审核）</button>
+                <button class="btn btn-sm" title="查看或回滚《02_记忆与状态追踪表.md》的历史干净快照" onclick="openTrackerBackupPicker()">⏪ 记忆快照回滚</button>
+              </div>
+            </div>
+            <div id="bcChapterFixHint" style="font-size:11.5px;color:var(--muted);line-height:1.45;">
+              使用「✍️ 正文写作模型」定点消除吃书与 OOC，保留原有剧情与文风质感。
+            </div>
+          </div>
+
+          <details id="bcSettingFixDetails" style="font-size:11.5px;color:var(--muted);">
+            <summary id="bcSettingFixSummary" style="cursor:pointer;user-select:none;">⚙️ 若并非正文写错，而是想按新剧情反向修订设定/大纲/记忆表（点击展开）</summary>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+              <button class="btn btn-sm btn-success" onclick="proposeBibleFix('bible')">🛠️ AI修订《设定圣经》</button>
+              <button class="btn btn-sm" onclick="proposeBibleFix('outline')">🛠️ AI修订《全书轻总纲》</button>
+              <button class="btn btn-sm btn-warn" onclick="proposeBibleFix('vol_outline')">🛠️ AI修订《当前卷细纲》</button>
+              <button class="btn btn-sm" onclick="proposeBibleFix('tracker')">🛠️ AI修订《记忆追踪表》</button>
+              <button class="btn btn-sm" onclick="openTrackerBackupPicker()">⏪ 回滚记忆快照</button>
+            </div>
+          </details>
         </div>
       </div>
     </div>
@@ -752,6 +778,7 @@
         <div id="bookDocPreview" class="output-box md-render" style="display:none;flex:1;font-size:13.5px;"></div>
         <div class="row" style="flex:0;">
           <span id="bookDocHint" style="font-size:12px;color:var(--muted);">修改后点击保存，写作台会自动实时读取最新内容。</span>
+          <button id="btnRollbackTracker" class="btn btn-warn" style="display:none;flex:0 0 148px;" title="从最近 12 份记忆追踪表快照中选择任意一版 Diff 预览并回滚" onclick="openTrackerBackupPicker()">⏪ 历史快照回滚</button>
           <button id="btnToggleBookDocPreview" class="btn" style="flex:0 0 132px;" onclick="toggleBookDocPreview()">👁️ 富文本预览</button>
           <button id="btnSaveBookDoc" class="btn btn-primary" style="flex:0 0 160px;" onclick="saveActiveBookDoc()">💾 保存当前文档</button>
         </div>
@@ -924,10 +951,25 @@
       <div id="trackerDiffBox" class="output-box" style="font-size:12.5px;line-height:1.65;"></div>
       <textarea id="trackerEditTextarea" style="height:100%;font-family:Consolas,'PingFang SC',monospace;font-size:12.5px;"></textarea>
     </div>
-    <div class="row" style="justify-content:flex-end;flex:0;">
-      <button class="btn" style="flex:0 0 100px;" onclick="closeTrackerModal()">取消</button>
-      <button id="btnConfirmDocDiff" class="btn btn-success" style="flex:0 0 240px;" onclick="confirmWriteTracker()">✅ 确认写入文档</button>
+    <div class="row" style="justify-content:flex-end;flex:0;gap:8px;flex-wrap:wrap;">
+      <button class="btn" style="flex:0 0 96px;" onclick="closeTrackerModal()">取消</button>
+      <button id="btnConfirmChapterOnly" class="btn" style="display:none;flex:0 0 210px;" onclick="confirmWriteTracker(false)">💾 仅保存修正正文（不动记忆表）</button>
+      <button id="btnConfirmDocDiff" class="btn btn-success" style="flex:0 0 280px;" onclick="confirmWriteTracker(true)">✅ 确认写入文档</button>
     </div>
+  </div>
+</div>
+
+<!-- TRACKER SNAPSHOT ROLLBACK PICKER MODAL -->
+<div id="backupPickerModal" class="modal-mask">
+  <div class="modal" style="max-width:680px;height:auto;max-height:78vh;">
+    <div class="row" style="justify-content:space-between;flex:0;">
+      <h3 style="margin:0;">⏪ 《02_记忆与状态追踪表.md》历史干净快照回滚</h3>
+      <button class="btn btn-sm" onclick="closeBackupPickerModal()">关闭</button>
+    </div>
+    <div style="font-size:12px;color:var(--muted);line-height:1.5;">
+      每次更新记忆追踪表前系统均自动留存快照（最多保留最近 12 份）。若循环或手动同步把吃书脏记忆落入了追踪表，点击下方任意快照即可<b>先进入红绿 Diff 对比预览</b>，确认无误后再恢复。
+    </div>
+    <div id="backupPickerList" style="display:flex;flex-direction:column;gap:8px;overflow-y:auto;max-height:52vh;padding:4px 0;"></div>
   </div>
 </div>
 
@@ -994,8 +1036,10 @@ let wbMessages = [];
 let wbAbortCtrl = null;
 let bcAbortCtrl = null;
 let lastBibleAuditReport = "";
+let lastBibleAuditContext = { mode: "bible_self", volume: "", filename: "", chapterTitle: "" };
 let pendingDiffDocType = "tracker";
 let pendingDiffVolume = "";
+let pendingDiffMeta = {};
 let selectedBookVolume = "";
 let volOutlinePreviewMode = false;
 const WB_FREE_STORAGE_KEY = "novel_writer_v2_wb_free_chat";
@@ -2272,16 +2316,20 @@ function renderBookEditorContent() {
     if (bookDocPreviewMode) {
       document.getElementById("bookDocPreview").innerHTML = renderMarkdownHtml(ACTIVE_BOOK[activeBookDocTab] || "（暂无内容）");
     }
+    const rbBtn = document.getElementById("btnRollbackTracker");
+    if (rbBtn) rbBtn.style.display = (activeBookDocTab === "tracker" && !ACTIVE_BOOK.archived) ? "inline-block" : "none";
     const hintEl = document.getElementById("bookDocHint");
     if (hintEl && !ACTIVE_BOOK.archived) {
       const tabGuides = {
         bible: "📖 圣经职责（不变宪法）：只放世界观底层规则与角色恒定底色/外貌/声纹；会随剧情变化的年龄、伤势、位置请放入《02_记忆追踪表》以防吃书。",
         outline: "🗺️ 轻总纲职责（宏观北极星）：保持轻薄！只写全书主线终局与各卷卷旨钩子；每卷具体逐章安排请在「📋 分卷细纲」按卷独立维护。",
-        tracker: "🧠 记忆表职责（动态接力棒）：128k 不读前文续写的核心存档！记录动态年龄/伤势/物品、未回收伏笔、已完成卷纲节点与「上章收尾定格 + 下章推进目标」。"
+        tracker: "🧠 记忆表职责（动态接力棒）：记录动态年龄/伤势/物品、未回收伏笔与下章推进目标；若误落了吃书脏记忆，可点右侧「⏪ 历史快照回滚」。"
       };
       hintEl.textContent = tabGuides[activeBookDocTab] || "修改后点击保存，写作台会自动实时读取最新内容。";
     }
   } else {
+    const rbBtn = document.getElementById("btnRollbackTracker");
+    if (rbBtn) rbBtn.style.display = "none";
     const tree = document.getElementById("bookVolumeTree");
     const vols = Array.isArray(ACTIVE_BOOK.volumes) ? ACTIVE_BOOK.volumes : [];
     tree.innerHTML = vols.map(v => {
@@ -2613,7 +2661,7 @@ async function proposeTrackerSync() {
         btn.textContent = `⏳ 同步 ${p.chars || 0}字 (${p.elapsedSec}s)`;
       }
     });
-    openDocDiffModal("tracker", `🧠 AI 同步《02_记忆与状态追踪表.md》审核（基于：${chapterTitle}）`, res.old_tracker, res.proposed_tracker);
+    openDocDiffModal("tracker", `🧠 AI 同步《02_记忆与状态追踪表.md》审核（基于：${chapterTitle}）`, res.old_tracker, res.proposed_tracker, "", { backupTag: `before_${chapterTitle}` });
   } catch (e) {
     if (e.name === "AbortError") toast("⏹️ 已取消追踪表同步");
     else toast("❌ 状态同步分析失败：" + e.message);
@@ -2623,14 +2671,31 @@ async function proposeTrackerSync() {
   }
 }
 
-function openDocDiffModal(docType, heading, oldText, proposedText, volumeName = "") {
+function openDocDiffModal(docType, heading, oldText, proposedText, volumeName = "", meta = {}) {
   pendingDiffDocType = docType || "tracker";
   pendingDiffVolume = volumeName || getActiveVolumeName() || "";
-  const label = pendingDiffDocType === "vol_outline"
-    ? `当前卷《${pendingDiffVolume}》细纲`
-    : (DOC_TYPE_LABELS[pendingDiffDocType] || pendingDiffDocType);
-  document.getElementById("trackerModalHeading").textContent = heading || `🧠 审核写入《${label}》`;
-  document.getElementById("btnConfirmDocDiff").textContent = `✅ 确认写入《${label}》`;
+  pendingDiffMeta = meta || {};
+  const onlyChapBtn = document.getElementById("btnConfirmChapterOnly");
+  const confirmBtn = document.getElementById("btnConfirmDocDiff");
+
+  if (pendingDiffDocType === "chapter_fix") {
+    document.getElementById("trackerModalHeading").textContent = heading || `✍️ AI 按抽检报告修正章节正文（Diff 审核）`;
+    if (pendingDiffMeta.isSavedOnDisk) {
+      if (onlyChapBtn) onlyChapBtn.style.display = "inline-block";
+      confirmBtn.textContent = "✅ 保存修正正文 + 🔄 纠偏重刷记忆表";
+    } else {
+      if (onlyChapBtn) onlyChapBtn.style.display = "none";
+      confirmBtn.textContent = "✅ 应用修正正文至写作台";
+    }
+  } else {
+    if (onlyChapBtn) onlyChapBtn.style.display = "none";
+    const label = pendingDiffDocType === "vol_outline"
+      ? `当前卷《${pendingDiffVolume}》细纲`
+      : (DOC_TYPE_LABELS[pendingDiffDocType] || pendingDiffDocType);
+    document.getElementById("trackerModalHeading").textContent = heading || `🧠 审核写入《${label}》`;
+    confirmBtn.textContent = `✅ 确认写入《${label}》`;
+  }
+
   document.getElementById("trackerDiffBox").innerHTML = computeChineseDiffHtml(oldText || "", proposedText || "");
   document.getElementById("trackerEditTextarea").value = proposedText || "";
   document.getElementById("trackerModal").style.display = "flex";
@@ -2638,10 +2703,110 @@ function openDocDiffModal(docType, heading, oldText, proposedText, volumeName = 
 
 function closeTrackerModal() { document.getElementById("trackerModal").style.display = "none"; }
 
-async function confirmWriteTracker() {
+function isLatestSavedChapterOfBook(volume, filename) {
+  if (!ACTIVE_BOOK || !filename) return false;
+  const lastTag = String(ACTIVE_BOOK.last_chapter_name || "").trim();
+  const cleanFn = String(filename).trim();
+  const targetTag = `${volume}/${cleanFn}`;
+  return lastTag === targetTag || lastTag.endsWith("/" + cleanFn) || lastTag === cleanFn;
+}
+
+async function proposeTrackerPurgeSyncAfterChapterFix(volume, filename, chapterTitle, fixedChapterText, auditReport) {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return;
+  const extCfg = getExtractModelParams();
+  const baseTitle = (filename || chapterTitle || "修正章节").replace(/\.md$/i, "");
+  const isLatest = isLatestSavedChapterOfBook(volume, filename);
+  toast(`🔄 正在用「🧠 提取模型(${extCfg.model})」清洗已落地吃书记忆并重提追踪表...`);
+  try {
+    const res = await apiTracked("/api/projects/propose_tracker_sync", {
+      book_id: ACTIVE_BOOK.id,
+      volume: volume || getActiveVolumeName(),
+      chapter_title: baseTitle,
+      chapter_content: fixedChapterText,
+      prefer_pre_chapter_backup: isLatest,
+      audit_report: auditReport || "",
+      ...extCfg
+    }, {
+      label: `🔄 清洗吃书脏记忆并重刷追踪表（${baseTitle}）`
+    });
+    const modeNote = res.used_pre_backup
+      ? `已自动回退至本章前干净快照 [${res.pre_backup_name}] 并按修正后正文重提`
+      : `已按抽检报告剔除吃书污染项并同步修正后正文`;
+    openDocDiffModal(
+      "tracker",
+      `🧠 记忆追踪表纠偏重刷审核（${modeNote}）`,
+      res.old_tracker,
+      res.proposed_tracker,
+      "",
+      { backupTag: `purge_${baseTitle}` }
+    );
+  } catch (e) {
+    if (e.name === "AbortError") toast("⏹️ 已取消记忆表纠偏重刷");
+    else toast("❌ 记忆表纠偏重刷失败：" + e.message);
+  }
+}
+
+async function confirmWriteTracker(syncMemoryAfter = true) {
   if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("当前作品为只读或未选中，无法写入");
   const newMd = document.getElementById("trackerEditTextarea").value;
   const docType = pendingDiffDocType || "tracker";
+
+  if (docType === "chapter_fix") {
+    const meta = { ...pendingDiffMeta };
+    document.getElementById("btnFixAutoLoopProse").style.display = "none";
+    document.getElementById("alBannerFixBtn").style.display = "none";
+
+    if (!meta.isSavedOnDisk) {
+      lastResult.final = newMd;
+      if (!lastResult.draft || outTab === "draft") lastResult.draft = newMd;
+      closeTrackerModal();
+      switchView("studio");
+      switchOutTab("final");
+      saveWorkspaceDraft();
+      toast("✅ 已将修正后正文写入写作台！（此时记忆表尚未污染，可直接点「💾 落盘入卷」→「🔄 AI同步追踪表」）");
+      return;
+    }
+
+    // Already saved chapter on disk: overwrite chapter file, refresh book state, then optionally purge & re-sync landed memory!
+    const vol = meta.volume || getActiveVolumeName();
+    const fn = meta.filename;
+    if (!vol || !fn) return toast("缺少目标分卷或章节文件名");
+    const saveRes = await api("/api/projects/save_chapter", {
+      book_id: ACTIVE_BOOK.id,
+      volume: vol,
+      filename: fn,
+      content: newMd,
+      overwrite: true
+    });
+    const savedFn = saveRes.filename || fn;
+    const savedBase = savedFn.replace(/\.md$/i, "");
+
+    // Sync Book Library reader or Studio editor if currently displaying this chapter
+    if (currentReadChapMeta.volume === vol && currentReadChapMeta.filename === savedFn) {
+      const box = document.getElementById("chapReaderBox");
+      const pv = document.getElementById("chapReaderPreview");
+      const tEl = document.getElementById("chapReaderTitle");
+      if (box) box.value = newMd;
+      if (pv && chapReaderPreviewMode) pv.innerHTML = renderMarkdownHtml(newMd);
+      if (tEl) tEl.textContent = `${vol} / ${savedFn} (${newMd.length} 字 · 已按抽检报告修正)`;
+    }
+    if (lastSavedChapMeta.bookId === ACTIVE_BOOK.id && lastSavedChapMeta.volume === vol && lastSavedChapMeta.filename === savedBase) {
+      lastResult.final = newMd;
+      if (outTab === "final" || outTab === "preview") switchOutTab(outTab);
+    }
+
+    await loadState();
+    await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
+    closeTrackerModal();
+
+    if (syncMemoryAfter) {
+      await proposeTrackerPurgeSyncAfterChapterFix(vol, savedFn, meta.chapterTitle || savedBase, newMd, meta.auditReport || lastBibleAuditReport);
+    } else {
+      toast(`💾 已保存修正后的章节正文「${vol}/${savedFn}」！`);
+    }
+    return;
+  }
+
   if (docType === "vol_outline") {
     const volName = pendingDiffVolume || getActiveVolumeName();
     if (!volName) return toast("未找到目标分卷");
@@ -2655,13 +2820,80 @@ async function confirmWriteTracker() {
     toast(`✅ 已更新《${volName}》本卷细纲并同步到写作台！`);
     return;
   }
+
   const label = DOC_TYPE_LABELS[docType] || docType;
-  await api("/api/projects/save_doc", { book_id: ACTIVE_BOOK.id, doc_type: docType, content: newMd });
+  await api("/api/projects/save_doc", {
+    book_id: ACTIVE_BOOK.id,
+    doc_type: docType,
+    content: newMd,
+    backup_tag: pendingDiffMeta.backupTag || ""
+  });
   ACTIVE_BOOK[docType] = newMd;
   renderBookEditorContent();
   renderPromptPreview();
   closeTrackerModal();
   toast(`✅ 已更新《${label}》并实时同步到写作台上下文！`);
+}
+
+function closeBackupPickerModal() {
+  const m = document.getElementById("backupPickerModal");
+  if (m) m.style.display = "none";
+}
+
+async function openTrackerBackupPicker() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
+  const modal = document.getElementById("backupPickerModal");
+  const listEl = document.getElementById("backupPickerList");
+  if (!modal || !listEl) return;
+  modal.style.display = "flex";
+  listEl.innerHTML = `<div style="font-size:12px;color:var(--muted);padding:10px;">⏳ 正在读取本书记忆追踪表历史快照...</div>`;
+  try {
+    const res = await api(`/api/projects/tracker_backups?book_id=${encodeURIComponent(ACTIVE_BOOK.id)}`);
+    const items = Array.isArray(res.backups) ? res.backups : [];
+    if (!items.length) {
+      listEl.innerHTML = `<div style="font-size:12.5px;color:var(--muted);padding:12px;border:1px dashed var(--border);border-radius:8px;">暂无历史记忆快照。每次同步或修改保存《02_记忆与状态追踪表.md》时，系统都会在此自动留存旧版干净快照。</div>`;
+      return;
+    }
+    listEl.innerHTML = items.map((b, idx) => {
+      const tagPretty = b.tag
+        ? (b.tag.startsWith("before_") ? `同步「${b.tag.slice(7)}」前的干净快照` : (b.tag.startsWith("purge_") ? `纠偏「${b.tag.slice(6)}」前快照` : b.tag))
+        : "常规保存前自动备份";
+      return `
+        <div class="list-item" data-bak-fn="${escapeHtml(b.filename)}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <div>
+            <div style="font-weight:700;font-size:12.5px;color:#dbe6ff;">#${idx + 1} · ${escapeHtml(tagPretty)}</div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">🕒 ${escapeHtml(b.created_at)} · ${b.chars} 字 · <span style="font-family:Consolas,monospace;">${escapeHtml(b.filename)}</span></div>
+          </div>
+          <button class="btn btn-sm btn-warn" style="flex:0 0 auto;">🔍 Diff 预览并回滚</button>
+        </div>`;
+    }).join("");
+    listEl.querySelectorAll(".list-item[data-bak-fn]").forEach(el => {
+      el.onclick = () => previewTrackerBackup(el.dataset.bakFn);
+    });
+  } catch (e) {
+    listEl.innerHTML = `<div style="font-size:12px;color:var(--red);padding:10px;">❌ 读取记忆快照失败：${escapeHtml(e.message)}</div>`;
+  }
+}
+
+async function previewTrackerBackup(filename) {
+  if (!ACTIVE_BOOK || !filename) return;
+  try {
+    const res = await api("/api/projects/read_tracker_backup", {
+      book_id: ACTIVE_BOOK.id,
+      filename
+    });
+    closeBackupPickerModal();
+    openDocDiffModal(
+      "tracker",
+      `⏪ 回滚《02_记忆与状态追踪表.md》至历史快照（${filename}）`,
+      res.current_tracker,
+      res.backup_content,
+      "",
+      { backupTag: "before_rollback" }
+    );
+  } catch (e) {
+    toast("❌ 读取快照内容失败：" + e.message);
+  }
 }
 
 // --- STUDIO SELECTORS & PROMPT BUILDER ---
@@ -3154,9 +3386,9 @@ function detectSevereBibleConflict(reportText) {
 const AL_STEP_BASE_LABELS = {
   1: "① 生成导演卡",
   2: "② 流式写正文",
-  3: "③ 落盘入卷",
-  4: "④ 同步追踪表",
-  5: "⑤ 防吃书抽检"
+  3: "③ 防吃书抽检",
+  4: "④ 落盘入卷",
+  5: "⑤ 同步追踪表"
 };
 let autoLoopBannerTimer = null;
 let autoLoopStepStartedAt = 0;
@@ -3202,16 +3434,16 @@ function updateAutoLoopOverallProgress(chapIdx, totalChaps, stepProgressFraction
 
 function configureAutoLoopCheckStepLabel(chapIdx, checkEvery) {
   const willCheck = checkEvery > 0 && (chapIdx % checkEvery === 0);
-  let label5 = "⑤ 防吃书抽检";
+  let label3 = "③ 防吃书抽检";
   if (checkEvery <= 0) {
-    label5 = "⑤ 抽检(已关闭)";
+    label3 = "③ 抽检(已关闭)";
   } else if (!willCheck) {
     const nextCheck = Math.ceil(chapIdx / checkEvery) * checkEvery;
-    label5 = `⑤ 抽检(第${nextCheck}章触发)`;
+    label3 = `③ 抽检(第${nextCheck}章触发)`;
   }
-  ["alStep5", "alTopStep5"].forEach(id => {
+  ["alStep3", "alTopStep3"].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.textContent = label5;
+    if (el) el.textContent = label3;
   });
 }
 
@@ -3224,7 +3456,7 @@ function setAutoLoopStepState(stepIdx, state) {
     ["alStep" + i, "alTopStep" + i].forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
-      const baseText = (i === 5 && el.textContent.includes("抽检("))
+      const baseText = (i === 3 && el.textContent.includes("抽检("))
         ? el.textContent.replace(/^[✓●✕]\s*/, "")
         : AL_STEP_BASE_LABELS[i];
       if (stepIdx === 0) {
@@ -3250,6 +3482,13 @@ function mirrorAutoLoopToRightPanel(text, rightChars = "") {
   if (lc && rightChars !== null) lc.textContent = rightChars;
 }
 
+function getActiveStylePromptForFix() {
+  const styleId = document.getElementById("styleSelect")?.value;
+  const st = allStyles().find(s => s.id === styleId);
+  if (!st) return "";
+  return st.prompt + (st.sample_anchor ? "\n【范文风格锚点】\n" + st.sample_anchor : "");
+}
+
 async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, chapterContent, signal, chapterTag = "") {
   const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
   const payload = {
@@ -3261,23 +3500,28 @@ async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, 
     chapter_title: chapterTitle,
     chapter_content: chapterContent,
     character_ids: checkedChars,
-    ...getWorldbuildModelParams()
+    ...getExtractModelParams()
   };
 
   const outBox = document.getElementById("bibleCheckOutput");
   const statusBar = document.getElementById("bcStatusBar");
   const statusText = document.getElementById("bcStatusText");
   const liveChars = document.getElementById("bcLiveChars");
-  const fixBar = document.getElementById("bcFixBar");
   if (statusBar) statusBar.style.display = "flex";
   if (statusText) statusText.textContent = `🛡️ 自动循环抽检中：${chapterTitle}...`;
   if (outBox) outBox.textContent = "";
   lastBibleAuditReport = "";
+  lastBibleAuditContext = {
+    mode: filename ? "chapter_saved" : "chapter_studio",
+    volume,
+    filename: filename || "",
+    chapterTitle
+  };
 
   const startedAt = Date.now();
   globalAiDepth++;
   const titleLabel = `🛡️ 自动抽检防吃书${chapterTag ? ` (${chapterTag})` : ""}：${chapterTitle}`;
-  showGlobalAiBar(titleLabel, "正在对照圣经与追踪表核查...", "0 字", "", () => stopAutoLoop());
+  showGlobalAiBar(titleLabel, "正在对照圣经与落盘前干净追踪表核查...", "0 字", "", () => stopAutoLoop());
   const bcTimer = setInterval(() => {
     const tEl = document.getElementById("globalAiTimer");
     if (tEl) tEl.textContent = ((Date.now() - startedAt) / 1000).toFixed(1) + "s";
@@ -3306,23 +3550,23 @@ async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, 
         const data = JSON.parse(line.slice(5).trim());
         if (curEvent === "thinking") {
           const msg = `🧠 抽检深度推理中（已思考 ${data.chars} 字）...`;
-          updateAutoLoopBannerDetail(`步骤 5/5：${msg}`);
-          mirrorAutoLoopToRightPanel(`${chapterTag} ⑤ ${msg}`, `思考 ${data.chars} 字`);
+          updateAutoLoopBannerDetail(`步骤 3/5：${msg}`);
+          mirrorAutoLoopToRightPanel(`${chapterTag} ③ ${msg}`, `思考 ${data.chars} 字`);
           showGlobalAiBar(titleLabel, msg, `思考 ${data.chars} 字`, "", () => stopAutoLoop());
         } else if (curEvent === "delta") {
           lastBibleAuditReport += data.text;
           if (outBox) outBox.innerHTML = renderMarkdownHtml(lastBibleAuditReport);
           if (liveChars) liveChars.textContent = lastBibleAuditReport.length + " 字";
           const tail = lastBibleAuditReport.slice(-100).replace(/[\r\n]+/g, " ").trim();
-          updateAutoLoopBannerDetail(`步骤 5/5：🛡️ 防吃书抽检报告生成中（已写 ${lastBibleAuditReport.length} 字）`);
-          mirrorAutoLoopToRightPanel(`${chapterTag} ⑤ 正在生成防吃书抽检报告...`, `${lastBibleAuditReport.length} 字`);
+          updateAutoLoopBannerDetail(`步骤 3/5：🛡️ 防吃书抽检报告生成中（已写 ${lastBibleAuditReport.length} 字）`);
+          mirrorAutoLoopToRightPanel(`${chapterTag} ③ 正在生成防吃书抽检报告...`, `${lastBibleAuditReport.length} 字`);
           showGlobalAiBar(titleLabel, "🛡️ 正在输出防吃书抽检报告...", `${lastBibleAuditReport.length} 字`, tail, () => stopAutoLoop());
         } else if (curEvent === "done") {
           lastBibleAuditReport = normalizeHardcodedEntitiesOnly(data.report || lastBibleAuditReport);
           if (outBox) outBox.innerHTML = renderMarkdownHtml(lastBibleAuditReport);
           if (statusText) statusText.textContent = `✅ 自动抽检完成（${chapterTitle}）`;
           if (liveChars) liveChars.textContent = lastBibleAuditReport.length + " 字";
-          if (fixBar && ACTIVE_BOOK && !ACTIVE_BOOK.archived) fixBar.style.display = "flex";
+          if (ACTIVE_BOOK && !ACTIVE_BOOK.archived) renderBibleFixBar();
         } else if (curEvent === "error") {
           throw new Error(data.error);
         }
@@ -3349,6 +3593,7 @@ function viewLastAutoLoopReport() {
   if (!lastAutoLoopReport) return toast("暂无自动循环抽检报告");
   const outBox = document.getElementById("bibleCheckOutput");
   if (outBox) outBox.innerHTML = renderMarkdownHtml(lastAutoLoopReport);
+  if (ACTIVE_BOOK && !ACTIVE_BOOK.archived) renderBibleFixBar();
   switchView("worldbuild");
 }
 
@@ -3376,6 +3621,7 @@ async function startAutoLoop() {
   const totalChaps = Math.max(1, Math.min(30, parseInt(document.getElementById("autoLoopCount").value, 10) || 3));
   const checkEvery = Math.max(0, Math.min(20, parseInt(document.getElementById("autoLoopCheckEvery").value, 10) || 0));
   const useCurrentFirst = document.getElementById("autoLoopUseCurrentCard").checked;
+  const autoFixProse = document.getElementById("autoLoopAutoFixProse")?.checked !== false;
   const pauseOnSevere = document.getElementById("autoLoopPauseOnSevere").checked;
   const loopIdea = document.getElementById("autoLoopIdea").value.trim();
 
@@ -3384,13 +3630,13 @@ async function startAutoLoop() {
   logEl.textContent = "";
   logEl.style.display = "block";
   document.getElementById("btnViewAutoLoopReport").style.display = "none";
+  document.getElementById("btnFixAutoLoopProse").style.display = "none";
 
   autoLoopRunning = true;
   autoLoopStopRequested = false;
   autoLoopAbortCtrl = new AbortController();
   lastAutoLoopReport = "";
 
-  const startBtn = document.getElementById("btnStartAutoLoop");
   const stopBtn = document.getElementById("btnStopAutoLoop");
   const lockIds = ["btnStartAutoLoop", "genBtn", "repolishBtn", "aiCardBtn", "saveChapBtn", "syncTrackerBtn"];
   lockIds.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
@@ -3398,6 +3644,7 @@ async function startAutoLoop() {
   document.getElementById("alBannerStopBtn").style.display = "inline-block";
   document.getElementById("alBannerCloseBtn").style.display = "none";
   document.getElementById("alBannerReportBtn").style.display = "none";
+  document.getElementById("alBannerFixBtn").style.display = "none";
 
   const loopStartedAt = Date.now();
   autoLoopStepStartedAt = loopStartedAt;
@@ -3414,8 +3661,8 @@ async function startAutoLoop() {
 
   const wCfgBoot = getConfiguredModelParams();
   const eCfgBoot = getExtractModelParams();
-  appendAutoLoopLog(`🚀 启动自动连载循环：《${ACTIVE_BOOK.meta.title}》 / 卷「${activeVol}」 | 计划 ${totalChaps} 章 | ${checkEvery > 0 ? `每 ${checkEvery} 章抽检防吃书` : "不启用自动抽检"}`);
-  appendAutoLoopLog(`🔌 模型分工 → ✍️写正文: ${PROVIDER_LABELS[wCfgBoot.provider] || wCfgBoot.provider}/${wCfgBoot.model} ｜ 🧠导演卡/同步记忆/抽检: ${PROVIDER_LABELS[eCfgBoot.provider] || eCfgBoot.provider}/${eCfgBoot.model}`);
+  appendAutoLoopLog(`🚀 启动自动连载循环：《${ACTIVE_BOOK.meta.title}》 / 卷「${activeVol}」 | 计划 ${totalChaps} 章 | ${checkEvery > 0 ? `每 ${checkEvery} 章先抽检${autoFixProse ? "(含吃书自动改正文)" : ""}后落盘同步记忆` : "不启用自动抽检"}`);
+  appendAutoLoopLog(`🔌 模型分工 → ✍️写/改正文: ${PROVIDER_LABELS[wCfgBoot.provider] || wCfgBoot.provider}/${wCfgBoot.model} ｜ 🧠导演卡/同步记忆/抽检: ${PROVIDER_LABELS[eCfgBoot.provider] || eCfgBoot.provider}/${eCfgBoot.model}`);
 
   try {
     for (let idx = 1; idx <= totalChaps; idx++) {
@@ -3495,26 +3742,128 @@ async function startAutoLoop() {
       // Re-lock buttons that runStream's finally re-enabled
       lockIds.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
       if (genRes.aborted || autoLoopStopRequested) { haltedReason = "手动停止"; break; }
-      if (!genRes.ok || genRes.text.length < 60) {
+      let chapText = genRes.text;
+      if (!genRes.ok || chapText.length < 60) {
         setAutoLoopStepState(2, "error");
         haltedReason = `第 ${idx} 章正文生成异常：${genRes.error || "字数过短"}`;
         appendAutoLoopLog(`❌ ${haltedReason}`);
         break;
       }
       setAutoLoopStepState(2, "done");
-      updateAutoLoopOverallProgress(idx, totalChaps, 0.55);
-      appendAutoLoopLog(`[${chTag}] 2/5 正文生成完成 (${genRes.text.length} 字)`);
+      updateAutoLoopOverallProgress(idx, totalChaps, 0.5);
+      appendAutoLoopLog(`[${chTag}] 2/5 正文生成完成 (${chapText.length} 字)`);
 
-      // Step 3: Save Chapter to Disk (never overwrite existing chapter)
-      setAutoLoopStepState(3, "active");
-      updateAutoLoopBannerDetail(`步骤 3/5：💾 正在落盘保存「${targetFilename}」(${genRes.text.length} 字)...`);
+      // Step 3: Anti-Retcon Bible Check (+ Auto-Fix Chapter Prose BEFORE Saving Chapter or Syncing Memory!)
+      const didCheckThisChap = (checkEvery > 0 && (idx % checkEvery === 0));
+      if (didCheckThisChap) {
+        setAutoLoopStepState(3, "active");
+        updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}（落盘前抽检）`, "running", `📂 ${curVol} / 📄 ${targetFilename}`, `步骤 3/5：🛡️ 落记忆前防吃书抽检中...`);
+        setAutoLoopStatus(`${chTag} · 抽检中`, `🛡️ ${chTag}：在落盘与同步记忆前抽检防吃书...`);
+        mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ③ 正在对照圣经与落盘前干净记忆表核查防吃书...`, "0 字");
+        appendAutoLoopLog(`[${chTag}] 3/5 触发防吃书抽检（此时《记忆追踪表》仍为上一章干净状态，尚未落入本章记忆）...`);
+
+        let report = await runBibleCheckForAutoLoop(
+          ACTIVE_BOOK.id,
+          curVol,
+          "",
+          targetFilename,
+          chapText,
+          autoLoopAbortCtrl.signal,
+          chTag
+        );
+        lastAutoLoopReport = report;
+        document.getElementById("btnViewAutoLoopReport").style.display = "inline-block";
+        document.getElementById("alBannerReportBtn").style.display = "inline-block";
+        let verdict = detectSevereBibleConflict(report);
+
+        // If severe retcon detected and auto-fix is enabled, repair chapter prose with Writing Model & re-verify once!
+        if (verdict.severe && autoFixProse && !autoLoopStopRequested) {
+          const fixModelCfg = getConfiguredModelParams();
+          appendAutoLoopLog(`🛠️ [${chTag}] 检出吃书冲突（${verdict.reason}），正在调用「✍️ 写作模型(${fixModelCfg.model})」按抽检报告自动修正本章正文...`);
+          updateAutoLoopBannerDetail(`步骤 3/5：🛠️ 检出吃书，写作模型(${fixModelCfg.model})正在自动修正本章正文...`);
+          mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ③ 检出吃书，正在按报告自动精修正文...`, `${chapText.length} 字`);
+          try {
+            const fixRes = await apiTracked("/api/chapter/propose_fix", {
+              book_id: ACTIVE_BOOK.id,
+              volume: curVol,
+              chapter_title: targetFilename,
+              chapter_content: chapText,
+              audit_report: report,
+              style_prompt: getActiveStylePromptForFix(),
+              ...fixModelCfg
+            }, {
+              label: `🤖 自动连载 [${chTag}] ③ 按抽检报告自动修正正文`,
+              signal: autoLoopAbortCtrl.signal,
+              onProgress: (p) => {
+                updateAutoLoopBannerDetail(`步骤 3/5：🛠️ 自动修正正文 ${p.stage || "精修中..."} (${p.metricsText})`);
+                mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ③ 自动修正正文 (${p.elapsedSec}s)`, p.metricsText);
+              }
+            });
+            const fixedProse = normalizeHardcodedEntitiesOnly(String(fixRes.proposed_content || "").trim());
+            if (fixedProse.length >= Math.max(80, Math.floor(chapText.length * 0.55))) {
+              chapText = fixedProse;
+              lastResult.final = fixedProse;
+              if (!lastResult.draft) lastResult.draft = fixedProse;
+              switchOutTab("final");
+              saveWorkspaceDraft();
+              appendAutoLoopLog(`✍️ [${chTag}] 正文自动修正完成 (${fixedProse.length} 字)，正在复检确认...`);
+              report = await runBibleCheckForAutoLoop(
+                ACTIVE_BOOK.id,
+                curVol,
+                "",
+                targetFilename,
+                chapText,
+                autoLoopAbortCtrl.signal,
+                `${chTag}·复检`
+              );
+              lastAutoLoopReport = report;
+              verdict = detectSevereBibleConflict(report);
+              if (!verdict.severe) {
+                appendAutoLoopLog(`✅ [${chTag}] 自动修正正文后复检通过！吃书已消除，放行落盘与记忆同步。`);
+              }
+            } else {
+              appendAutoLoopLog(`⚠️ [${chTag}] 自动修正返回字数异常偏短 (${fixedProse.length} 字)，保留原稿供人工处理。`);
+            }
+          } catch (fixErr) {
+            if (fixErr.name === "AbortError" || autoLoopStopRequested) throw fixErr;
+            appendAutoLoopLog(`⚠️ [${chTag}] 自动修正正文调用失败：${fixErr.message}`);
+          }
+        }
+
+        if (verdict.severe) {
+          setAutoLoopStepState(3, "error");
+          document.getElementById("btnFixAutoLoopProse").style.display = "inline-block";
+          document.getElementById("alBannerFixBtn").style.display = "inline-block";
+          appendAutoLoopLog(`🔴 [${chTag}] 抽检仍存在严重吃书：${verdict.reason}`);
+          if (pauseOnSevere) {
+            haltedReason = `第 ${idx} 章抽检仍有严重吃书（${verdict.reason}），已在落盘与同步记忆前安全拦截（记忆表未被污染）！可点「✍️ 按报告修正正文」处理`;
+            appendAutoLoopLog(`🛑 ${haltedReason}`);
+            toast("🛑 检出严重吃书，已在污染记忆表前安全拦截！可点「✍️ 按报告修正正文」");
+            break;
+          }
+        } else {
+          document.getElementById("btnFixAutoLoopProse").style.display = "none";
+          document.getElementById("alBannerFixBtn").style.display = "none";
+          setAutoLoopStepState(3, "done");
+          updateAutoLoopOverallProgress(idx, totalChaps, 0.68);
+          appendAutoLoopLog(`✅ [${chTag}] 3/5 防吃书抽检通过！`);
+        }
+      } else {
+        setAutoLoopStepState(3, "skipped");
+        updateAutoLoopOverallProgress(idx, totalChaps, 0.65);
+      }
+      if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
+
+      // Step 4: Save Verified Chapter to Disk (never overwrite existing chapter)
+      setAutoLoopStepState(4, "active");
+      updateAutoLoopBannerDetail(`步骤 4/5：💾 正在落盘保存「${targetFilename}」(${chapText.length} 字)...`);
       setAutoLoopStatus(chTag, `💾 ${chTag}：落盘入卷「${targetFilename}」...`);
-      mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ③ 正在落盘保存「${targetFilename}」...`, `${genRes.text.length} 字`);
+      mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ④ 正在落盘保存「${targetFilename}」...`, `${chapText.length} 字`);
       let saveRes = await api("/api/projects/save_chapter", {
         book_id: ACTIVE_BOOK.id,
         volume: curVol,
         filename: targetFilename,
-        content: genRes.text,
+        content: chapText,
         overwrite: false
       }, autoLoopAbortCtrl.signal);
       if (saveRes.exists && !saveRes.saved) {
@@ -3524,7 +3873,7 @@ async function startAutoLoop() {
           book_id: ACTIVE_BOOK.id,
           volume: curVol,
           filename: targetFilename,
-          content: genRes.text,
+          content: chapText,
           overwrite: false
         }, autoLoopAbortCtrl.signal);
       }
@@ -3532,95 +3881,60 @@ async function startAutoLoop() {
       const savedFileName = saveRes.filename || (savedBaseName + ".md");
       lastSavedChapMeta = { bookId: ACTIVE_BOOK.id, volume: curVol, filename: savedBaseName };
       document.getElementById("saveChapFilename").value = savedBaseName;
+      if (didCheckThisChap) {
+        lastBibleAuditContext = { mode: "chapter_saved", volume: curVol, filename: savedFileName, chapterTitle: savedBaseName };
+      }
       await loadState();
       await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
       lockIds.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
       completedChaps++;
-      setAutoLoopStepState(3, "done");
-      updateAutoLoopOverallProgress(idx, totalChaps, 0.7);
-      appendAutoLoopLog(`[${chTag}] 3/5 已落盘 → ${saveRes.rel_path || (curVol + "/" + savedFileName)}`);
+      setAutoLoopStepState(4, "done");
+      updateAutoLoopOverallProgress(idx, totalChaps, 0.82);
+      appendAutoLoopLog(`[${chTag}] 4/5 已落盘 → ${saveRes.rel_path || (curVol + "/" + savedFileName)}`);
       if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
 
-      // Step 4: Auto AI Sync Memory Tracker (routed to Extraction Model + current volume outline + anti-truncation safety guard)
-      setAutoLoopStepState(4, "active");
-      const step4Cfg = getExtractModelParams();
-      updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${savedBaseName}`, `步骤 4/5：🔄 提取模型(${step4Cfg.model})正在同步记忆追踪表...`);
-      setAutoLoopStatus(chTag, `🔄 ${chTag}：AI(${step4Cfg.model})同步记忆与状态追踪表...`);
-      mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ④ 提取模型(${step4Cfg.model})正在分析新章并同步记忆追踪表...`, "0 字");
-      appendAutoLoopLog(`[${chTag}] 4/5 AI(${step4Cfg.model}) 同步记忆追踪表...`);
+      // Step 5: Auto AI Sync Memory Tracker (routed to Extraction Model + tagged pre-chapter backup + anti-truncation guard)
+      setAutoLoopStepState(5, "active");
+      const step5Cfg = getExtractModelParams();
+      updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${savedBaseName}`, `步骤 5/5：🔄 提取模型(${step5Cfg.model})正在同步记忆追踪表...`);
+      setAutoLoopStatus(chTag, `🔄 ${chTag}：AI(${step5Cfg.model})同步记忆与状态追踪表...`);
+      mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ⑤ 提取模型(${step5Cfg.model})正在分析新章并同步记忆追踪表...`, "0 字");
+      appendAutoLoopLog(`[${chTag}] 5/5 AI(${step5Cfg.model}) 同步记忆追踪表...`);
       const syncRes = await apiTracked("/api/projects/propose_tracker_sync", {
         book_id: ACTIVE_BOOK.id,
         volume: curVol,
         chapter_title: savedBaseName,
-        chapter_content: genRes.text,
-        ...step4Cfg
+        chapter_content: chapText,
+        ...step5Cfg
       }, {
-        label: `🤖 自动连载 [${chTag}] ④ AI 同步记忆追踪表`,
+        label: `🤖 自动连载 [${chTag}] ⑤ AI 同步记忆追踪表`,
         signal: autoLoopAbortCtrl.signal,
         onProgress: (p) => {
-          updateAutoLoopBannerDetail(`步骤 4/5：🔄 同步追踪表 ${p.stage || "分析中..."} (${p.metricsText})`);
-          mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ④ 同步追踪表：${p.stage || "分析中..."} (${p.elapsedSec}s)`, p.metricsText);
+          updateAutoLoopBannerDetail(`步骤 5/5：🔄 同步追踪表 ${p.stage || "分析中..."} (${p.metricsText})`);
+          mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ⑤ 同步追踪表：${p.stage || "分析中..."} (${p.elapsedSec}s)`, p.metricsText);
         }
       });
       const oldTr = String(syncRes.old_tracker || ACTIVE_BOOK.tracker || "");
       const newTr = String(syncRes.proposed_tracker || "").trim();
       if (!newTr || (oldTr.length > 200 && newTr.length < Math.floor(oldTr.length * 0.35))) {
-        setAutoLoopStepState(4, "error");
+        setAutoLoopStepState(5, "error");
         haltedReason = `第 ${idx} 章追踪表更新内容异常偏短（旧 ${oldTr.length} 字 → 新 ${newTr.length} 字），已暂停并弹出 Diff 供人工确认`;
         appendAutoLoopLog(`⚠️ ${haltedReason}`);
-        openDocDiffModal("tracker", `⚠️ 自动循环暂停：请人工审核《02_记忆与状态追踪表.md》`, oldTr, newTr);
+        openDocDiffModal("tracker", `⚠️ 自动循环暂停：请人工审核《02_记忆与状态追踪表.md》`, oldTr, newTr, "", { backupTag: `before_${savedBaseName}` });
         break;
       }
       await api("/api/projects/save_doc", {
         book_id: ACTIVE_BOOK.id,
         doc_type: "tracker",
-        content: newTr
+        content: newTr,
+        backup_tag: `before_${savedBaseName}`
       }, autoLoopAbortCtrl.signal);
       ACTIVE_BOOK.tracker = newTr;
       renderBookEditorContent();
       renderPromptPreview();
-      setAutoLoopStepState(4, "done");
-      updateAutoLoopOverallProgress(idx, totalChaps, 0.85);
-      appendAutoLoopLog(`[${chTag}] 4/5 记忆追踪表已自动更新并备份旧版 (${newTr.length} 字)`);
-      if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
-
-      // Step 5: Interval Anti-Retcon Bible Check
-      if (checkEvery > 0 && (idx % checkEvery === 0)) {
-        setAutoLoopStepState(5, "active");
-        updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}（抽检中）`, "running", `📂 ${curVol} / 📄 ${savedBaseName}`, `步骤 5/5：🛡️ 触发每 ${checkEvery} 章防吃书抽检中...`);
-        setAutoLoopStatus(`${chTag} · 抽检中`, `🛡️ ${chTag}：架构模型抽检防吃书...`);
-        mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ⑤ 触发每 ${checkEvery} 章防吃书抽检中...`, "0 字");
-        appendAutoLoopLog(`[${chTag}] 5/5 触发间隔抽检（每 ${checkEvery} 章），正在对照圣经与追踪表核查...`);
-        const report = await runBibleCheckForAutoLoop(
-          ACTIVE_BOOK.id,
-          curVol,
-          savedFileName,
-          savedBaseName,
-          genRes.text,
-          autoLoopAbortCtrl.signal,
-          chTag
-        );
-        lastAutoLoopReport = report;
-        document.getElementById("btnViewAutoLoopReport").style.display = "inline-block";
-        document.getElementById("alBannerReportBtn").style.display = "inline-block";
-        const verdict = detectSevereBibleConflict(report);
-        if (verdict.severe) {
-          setAutoLoopStepState(5, "error");
-          appendAutoLoopLog(`🔴 [${chTag}] 抽检警报：${verdict.reason}`);
-          if (pauseOnSevere) {
-            haltedReason = `第 ${idx} 章防吃书抽检发现严重冲突（${verdict.reason}），已自动暂停供审阅`;
-            toast("🔴 抽检发现严重吃书/硬冲突，自动循环已暂停！请点击「📄 查看抽检报告」");
-            break;
-          }
-        } else {
-          setAutoLoopStepState(5, "done");
-          updateAutoLoopOverallProgress(idx, totalChaps, 1);
-          appendAutoLoopLog(`✅ [${chTag}] 5/5 防吃书抽检通过！`);
-        }
-      } else {
-        setAutoLoopStepState(5, "skipped");
-        updateAutoLoopOverallProgress(idx, totalChaps, 1);
-      }
+      setAutoLoopStepState(5, "done");
+      updateAutoLoopOverallProgress(idx, totalChaps, 1);
+      appendAutoLoopLog(`[${chTag}] 5/5 记忆追踪表已更新并存档本章前干净快照 [before_${savedBaseName}] (${newTr.length} 字)`);
     }
   } catch (err) {
     if (err.name === "AbortError" || autoLoopStopRequested) {
@@ -4654,6 +4968,86 @@ function copyBibleReport() {
   toast("已复制圣经检查报告");
 }
 
+function renderBibleFixBar() {
+  const fixBar = document.getElementById("bcFixBar");
+  const chapZone = document.getElementById("bcChapterFixZone");
+  const chapHint = document.getElementById("bcChapterFixHint");
+  const setDetails = document.getElementById("bcSettingFixDetails");
+  const setSummary = document.getElementById("bcSettingFixSummary");
+  if (!fixBar || !ACTIVE_BOOK || ACTIVE_BOOK.archived) return;
+
+  fixBar.style.display = "flex";
+  const isChapterAudit = lastBibleAuditContext && lastBibleAuditContext.mode !== "bible_self";
+  if (isChapterAudit) {
+    if (chapZone) chapZone.style.display = "flex";
+    if (chapHint) {
+      chapHint.innerHTML = lastBibleAuditContext.mode === "chapter_saved"
+        ? `💡 当前抽检的是已落盘章节 <b>${escapeHtml(lastBibleAuditContext.volume + "/" + lastBibleAuditContext.filename)}</b>：若该章错误记忆已写入追踪表，确认修正正文时可一键<b>「保存修正正文 + 纠偏重刷《记忆追踪表》」</b>自动清除脏记忆！`
+        : `💡 当前抽检的是写作台待落盘正文：记忆尚未落入追踪表，修正正文后再落盘同步即可，记忆表零污染。`;
+    }
+    if (setDetails) setDetails.open = false;
+    if (setSummary) setSummary.textContent = "⚙️ 若并非正文写错，而是想按新剧情反向修订设定/大纲/记忆表（点击展开）";
+  } else {
+    if (chapZone) chapZone.style.display = "none";
+    if (setDetails) setDetails.open = true;
+    if (setSummary) setSummary.textContent = "✨ 根据上方全书圣经自检报告，一键生成设定修订提案（经 Diff 预览后写入）：";
+  }
+}
+
+async function proposeChapterFixFromAudit() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
+  const report = (lastBibleAuditReport || lastAutoLoopReport || "").trim();
+  if (!report) return toast("请先对章节运行一次防吃书检查生成报告！");
+
+  const ctx = lastBibleAuditContext || { mode: "chapter_studio", volume: getActiveVolumeName(), filename: "", chapterTitle: "" };
+  const isSaved = ctx.mode === "chapter_saved" && !!ctx.volume && !!ctx.filename;
+  let chapContent = "";
+  let chapTitle = ctx.chapterTitle || "";
+  if (!isSaved) {
+    chapContent = (outTab === "draft" ? lastResult.draft : (lastResult.final || lastResult.draft)).trim();
+    if (!chapContent) return toast("当前写作台没有待修正的正文！");
+    if (!chapTitle) chapTitle = document.getElementById("saveChapFilename").value.trim() || "写作台当前正文";
+  }
+
+  const wCfg = getConfiguredModelParams();
+  const btn = document.getElementById("btnProposeChapFix");
+  if (btn) btn.disabled = true;
+  toast(`⏳ 正在用「✍️ 正文写作模型(${wCfg.model})」按抽检报告精修本章正文...`);
+  try {
+    const res = await apiTracked("/api/chapter/propose_fix", {
+      book_id: ACTIVE_BOOK.id,
+      volume: ctx.volume || getActiveVolumeName(),
+      filename: isSaved ? ctx.filename : "",
+      chapter_title: chapTitle,
+      chapter_content: isSaved ? "" : chapContent,
+      audit_report: report,
+      style_prompt: getActiveStylePromptForFix(),
+      ...wCfg
+    }, {
+      label: `✍️ 按抽检报告精修章节正文（${wCfg.model} · ${chapTitle}）`
+    });
+    openDocDiffModal(
+      "chapter_fix",
+      `✍️ 按防吃书报告修正正文《${res.chapter_title || chapTitle}》（红删吃书处 → 绿增修正文）`,
+      res.old_content,
+      res.proposed_content,
+      res.volume || ctx.volume || getActiveVolumeName(),
+      {
+        isSavedOnDisk: isSaved,
+        volume: res.volume || ctx.volume || getActiveVolumeName(),
+        filename: res.filename || ctx.filename || "",
+        chapterTitle: res.chapter_title || chapTitle,
+        auditReport: report
+      }
+    );
+  } catch (e) {
+    if (e.name === "AbortError") toast("⏹️ 已取消章节正文修正");
+    else toast("❌ 生成章节正文修正案失败：" + e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function runBibleCheck(mode, overrideMeta = null) {
   if (!ACTIVE_BOOK) return toast("请先在顶部选定一本作品，再执行圣经检查！");
   if (bcAbortCtrl) stopBibleCheck();
@@ -4668,12 +5062,14 @@ async function runBibleCheck(mode, overrideMeta = null) {
 
   if (mode === "bible_self") {
     payload.check_type = "bible_self";
+    lastBibleAuditContext = { mode: "bible_self", volume: payload.volume, filename: "", chapterTitle: "" };
   } else if (mode === "chapter_studio") {
     const content = (outTab === "draft" ? lastResult.draft : (lastResult.final || lastResult.draft)).trim();
     if (!content) return toast("写作台当前还没有正文，请先生成或载入一章再检查防吃书！");
     payload.check_type = "chapter_against_bible";
     payload.chapter_title = document.getElementById("saveChapFilename").value.trim() || "写作台当前正文";
     payload.chapter_content = content;
+    lastBibleAuditContext = { mode: "chapter_studio", volume: payload.volume, filename: "", chapterTitle: payload.chapter_title };
   } else if (mode === "chapter_saved") {
     let target = overrideMeta;
     if (!target) {
@@ -4685,6 +5081,7 @@ async function runBibleCheck(mode, overrideMeta = null) {
     payload.volume = target.volume;
     payload.filename = target.filename;
     payload.chapter_title = `${target.volume}/${target.filename}`;
+    lastBibleAuditContext = { mode: "chapter_saved", volume: target.volume, filename: target.filename, chapterTitle: payload.chapter_title };
   }
 
   const outBox = document.getElementById("bibleCheckOutput");
@@ -4747,7 +5144,7 @@ async function runBibleCheck(mode, overrideMeta = null) {
           statusText.textContent = "✅ 圣经检查完成！";
           liveChars.textContent = lastBibleAuditReport.length + " 字";
           if (!ACTIVE_BOOK.archived) {
-            fixBar.style.display = "flex";
+            renderBibleFixBar();
           }
           toast("🛡️ 圣经检查完成！");
         } else if (curEvent === "error") {
@@ -4768,7 +5165,7 @@ async function runBibleCheck(mode, overrideMeta = null) {
   } catch (err) {
     if (err.name === "AbortError") {
       statusText.textContent = "⏹️ 已手动停止圣经检查";
-      if (lastBibleAuditReport && !ACTIVE_BOOK.archived) fixBar.style.display = "flex";
+      if (lastBibleAuditReport && !ACTIVE_BOOK.archived) renderBibleFixBar();
     } else {
       statusText.textContent = "❌ 圣经检查失败：" + err.message;
       outBox.textContent = "❌ 检查失败：" + err.message;

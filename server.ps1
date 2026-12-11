@@ -1307,15 +1307,71 @@ function Invoke-HttpRequest {
                         try {
                             $bakDir = Join-Path $bDir "_backups"
                             if (-not (Test-Path $bakDir)) { New-Item -ItemType Directory -Path $bakDir -Force | Out-Null }
-                            $bakFile = Join-Path $bakDir ("tracker_" + (Get-Date -Format "yyyyMMdd_HHmmss_fff") + ".md")
+                            $rawTag = if ($body.backup_tag) { ([string]$body.backup_tag).Trim() } else { "" }
+                            $tagSuffix = ""
+                            if ($rawTag) {
+                                $cleanTag = Sanitize-Id $rawTag
+                                if ($cleanTag.Length -gt 36) { $cleanTag = $cleanTag.Substring(0, 36) }
+                                if ($cleanTag) { $tagSuffix = "__" + $cleanTag }
+                            }
+                            $bakFile = Join-Path $bakDir ("tracker_" + (Get-Date -Format "yyyyMMdd_HHmmss_fff") + $tagSuffix + ".md")
                             Write-TextSafe $bakFile $prevDoc
-                            $oldBaks = @(Get-ChildItem -Path $bakDir -Filter "tracker_*.md" | Sort-Object Name -Descending | Select-Object -Skip 8)
+                            $oldBaks = @(Get-ChildItem -Path $bakDir -Filter "tracker_*.md" | Sort-Object Name -Descending | Select-Object -Skip 12)
                             foreach ($ob in $oldBaks) { Remove-Item $ob.FullName -Force -ErrorAction SilentlyContinue }
                         } catch {}
                     }
                 }
                 Write-TextSafe $docPath $newDocContent
                 Send-Response $req $res 200 "application/json" (@{ ok = $true } | ConvertTo-Json)
+                continue
+            }
+
+            if ($method -eq "GET" -and $path -eq "/api/projects/tracker_backups") {
+                $q = Get-QueryMap $req
+                $bookId = [string]$q["book_id"]
+                if (-not $bookId) { throw "缺少 book_id 参数" }
+                $loc = Resolve-BookDir -BookId $bookId -PreferArchived $false
+                $bakDir = Join-Path $loc.Dir "_backups"
+                $items = @()
+                if (Test-Path $bakDir) {
+                    $files = @(Get-ChildItem -Path $bakDir -Filter "tracker_*.md" -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
+                    foreach ($f in $files) {
+                        $txt = Read-TextSafe $f.FullName
+                        $dispTime = $f.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss")
+                        $tagLabel = ""
+                        if ($f.BaseName -match '^tracker_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})_\d{3}(?:__(.+))?$') {
+                            $dispTime = "$($Matches[1])-$($Matches[2])-$($Matches[3]) $($Matches[4]):$($Matches[5]):$($Matches[6])"
+                            if ($Matches[7]) { $tagLabel = [string]$Matches[7] }
+                        }
+                        $items += [ordered]@{
+                            filename   = $f.Name
+                            created_at = $dispTime
+                            tag        = $tagLabel
+                            chars      = $txt.Length
+                        }
+                    }
+                }
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; backups = $items } | ConvertTo-Json -Depth 5)
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/projects/read_tracker_backup") {
+                $body = Read-RequestJson $req
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                $fn = ([string]$body.filename).Trim()
+                if (-not $fn -or -not (Test-SafeLeafSegment $fn) -or $fn -notmatch '^tracker_[A-Za-z0-9_\-\u4e00-\u9fa5]+\.md$') {
+                    throw "无效的记忆备份文件名: $fn"
+                }
+                $bakPath = Join-Path $loc.Dir ("_backups\" + $fn)
+                if (-not (Test-Path $bakPath -PathType Leaf)) { throw "未找到该记忆快照文件: $fn" }
+                $bakTxt = Read-TextSafe $bakPath
+                $curTxt = Read-TextSafe (Join-Path $loc.Dir "02_记忆与状态追踪表.md")
+                Send-Response $req $res 200 "application/json" (@{
+                    ok              = $true
+                    filename        = $fn
+                    backup_content  = $bakTxt
+                    current_tracker = $curTxt
+                } | ConvertTo-Json -Depth 4)
                 continue
             }
 
@@ -1549,23 +1605,64 @@ function Invoke-HttpRequest {
                 continue
             }
 
-            # AI Assistant: Propose updated 02_记忆与状态追踪表.md after finishing a chapter
+            # AI Assistant: Propose updated 02_记忆与状态追踪表.md after finishing a chapter (supports pre-chapter snapshot rollback & audit-report pollution purge)
             if ($method -eq "POST" -and $path -eq "/api/projects/propose_tracker_sync") {
                 $body = Read-RequestJson $req
                 $llm = Resolve-LLMRequest $body
                 $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
 
-                $detail = Get-ProjectDetail -BookId ([string]$body.book_id)
+                $bookId = [string]$body.book_id
+                $loc = Resolve-BookDir -BookId $bookId -PreferArchived $false
+                $detail = Get-ProjectDetail -BookId $bookId
                 $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
+                $preferPreBackup = [bool]$body.prefer_pre_chapter_backup
+                $auditReport = if ($body.audit_report) { ([string]$body.audit_report).Trim() } else { "" }
+
+                $baseTracker = [string]$detail.tracker
+                $usedPreBackup = $false
+                $preBackupName = ""
+                if ($preferPreBackup -and $body.chapter_title) {
+                    $bakDir = Join-Path $loc.Dir "_backups"
+                    if (Test-Path $bakDir) {
+                        $chapBase = (([string]$body.chapter_title) -replace '\.md$', '').Trim()
+                        $exactTag = Sanitize-Id ("before_" + $chapBase)
+                        if ($exactTag.Length -gt 36) { $exactTag = $exactTag.Substring(0, 36) }
+                        $matchBak = @(Get-ChildItem -Path $bakDir -Filter ("tracker_*__" + $exactTag + ".md") -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1)
+                        if ($matchBak.Count -eq 0 -and $chapBase -match '^(第0*\d+章)') {
+                            $chapNumPrefix = Sanitize-Id ("before_" + $Matches[1])
+                            $matchBak = @(Get-ChildItem -Path $bakDir -Filter ("tracker_*__" + $chapNumPrefix + "*.md") -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1)
+                        }
+                        if ($matchBak.Count -gt 0) {
+                            $candTxt = Read-TextSafe $matchBak[0].FullName
+                            if ($candTxt.Trim()) {
+                                $baseTracker = $candTxt
+                                $usedPreBackup = $true
+                                $preBackupName = $matchBak[0].Name
+                            }
+                        }
+                    }
+                }
+
                 $sys = "你是极其严谨的小说连载记忆状态提取与进度承接管理员。本系统采用 128k 纯状态续写架构——后续写新章时【默认不读取前面章节正文】，完全依赖这份《02_记忆与状态追踪表.md》承上启下、推动剧情发展。`n请严格对比【旧版《02_记忆与状态追踪表.md》】、【当前卷逐章细纲】与【刚写完的最新章节正文】，输出更新后的完整版《02_记忆与状态追踪表.md》。`n【核心防失真与承接铁律】`n1. 零脑补防失真：所有新增或变更的状态（时间推进、角色年龄/阶段、具体位置、伤势/体力、物品消耗或获得、关系实质突破、伏笔埋设或回收）必须 100% 忠于【最新章节正文已实际发生的事实】！正文没写到的绝不臆测脑补，更不得用笼统空话模糊关键事实细节。`n2. 增量合并防丢记忆：旧版追踪表中未被本章推翻的既有状态与【尚未回收的伏笔/关键物品】必须完整保留；本章已明确解决或回收的伏笔，请移出待回收列表或标注『已于本章回收』，保持全表精炼高信息密度。`n3. 卷纲进度定位（防原地打转）：在『## 1. 当前时间线与进度』中明确维护『* **当前卷纲进度**：』，对照当前卷细纲标注本章实际推进到了哪个节点（若本章只写完某节点上半段也如实标注）。`n4. 严格保留四节 Markdown 结构：`n   - ## 1. 当前时间线与进度（当前卷与最新章、当前时间/跨度、当前卷纲进度、核心关系状态）`n   - ## 2. 角色动态状态追踪（表格列：角色 | 年龄/阶段 | 当前位置/身份 | 情感与关系状态 | 持有物品 / 伤势 / 伏笔；若有时间跨度务必同步年龄/阶段）`n   - ## 3. 未回收伏笔与关键物品`n   - ## 4. 上章定格与下章承接推进锚点（必须拆成两条具体锚点，驱动剧情向前发展而非原地重复：`n     * **上一章收尾定格**：精确到本章结尾最后一幕的人物具体位置、动作定格、情绪张力与未解悬念（80~140字纯事实摘要，禁抄大段原文）；`n     * **下一章推进目标**：紧接上述定格，对照《当前卷细纲》指出下一章必须向前推进的下一个具体冲突/事件增量，明确区分『已写完不可重复』与『下章待展开』。）`n5. 只输出更新后的完整 Markdown 正文，严禁包裹代码块围栏或附加任何解释寒暄。"
+                if ($auditReport) {
+                    $sys += "`n6. 【吃书脏记忆纠偏清洗】：本章此前曾检出吃书硬伤并已重新修正正文！请务必结合下方【本章此前防吃书审查报告】：若旧版追踪表中已混入报告指出的错误伤势/错误年龄/错误物品/错误位置或违背设定圣经的污染项，必须一并彻底清洗纠正，一切以《00_设定圣经》与【修正后的最新章节正文】为准！"
+                }
                 $usrParts = @()
                 if ($detail.bible) { $usrParts += "=== 本书《00_设定圣经》（角色恒定底座参考，勿改动圣经本身） ===`n$($detail.bible)" }
                 if ($vInfo.Content) { $usrParts += "=== 当前卷《$($vInfo.Name)》逐章细纲（用于核对本章已完成到哪个节点，并锚定下一章推进目标） ===`n$($vInfo.Content)" }
-                $usrParts += "=== 旧版《02_记忆与状态追踪表》（未被本章推翻的既有事实与未回收伏笔必须完整保留） ===`n$($detail.tracker)"
-                $usrParts += "=== 刚写完的最新章节正文【$([string]$body.chapter_title)】（唯一事实增量来源，严禁脑补未发生情节） ===`n$([string]$body.chapter_content)"
+                if ($auditReport) { $usrParts += "=== 本章此前防吃书审查报告（必须剔除并纠正报告指出的所有吃书错误状态） ===`n$auditReport" }
+                $baseLabel = if ($usedPreBackup) { "=== 本章同步前的干净《02_记忆与状态追踪表》快照（已自动回退至本章落地前基准） ===" } else { "=== 旧版《02_记忆与状态追踪表》（未被本章推翻的既有事实与未回收伏笔必须完整保留） ===" }
+                $usrParts += "$baseLabel`n$baseTracker"
+                $usrParts += "=== 刚写完/修正后的最新章节正文【$([string]$body.chapter_title)】（唯一事实增量来源，严禁脑补未发生情节） ===`n$([string]$body.chapter_content)"
                 $rawProposed = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.2 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
                 $proposed = Clean-MarkdownFence $rawProposed
-                Send-Response $req $res 200 "application/json" (@{ ok = $true; old_tracker = $detail.tracker; proposed_tracker = $proposed } | ConvertTo-Json -Depth 4)
+                Send-Response $req $res 200 "application/json" (@{
+                    ok               = $true
+                    old_tracker      = $detail.tracker
+                    used_pre_backup  = $usedPreBackup
+                    pre_backup_name  = $preBackupName
+                    proposed_tracker = $proposed
+                } | ConvertTo-Json -Depth 4)
                 continue
             }
 
@@ -1884,6 +1981,59 @@ function Invoke-HttpRequest {
                     doc_type         = $docType
                     volume           = $targetVolName
                     old_content      = $oldContent
+                    proposed_content = $proposed
+                } | ConvertTo-Json -Depth 4)
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/chapter/propose_fix") {
+                $body = Read-RequestJson $req
+                $llm = Resolve-LLMRequest $body
+                $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
+                $bookId = [string]$body.book_id
+                $auditReport = ([string]$body.audit_report).Trim()
+                if (-not $bookId -or -not $auditReport) { throw "缺少作品 ID 或防吃书抽检报告" }
+
+                $loc = Resolve-BookDir -BookId $bookId -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读，请先恢复连载后再修正章节正文: $($loc.Id)" }
+                $detail = Get-ProjectDetail -BookId $bookId
+                $volOut = ([string]$body.volume).Trim()
+                $fnOut = ([string]$body.filename).Trim()
+                $chapTitle = ([string]$body.chapter_title).Trim()
+                $chapContent = [string]$body.chapter_content
+
+                if (-not $chapContent.Trim() -and $volOut -and $fnOut) {
+                    $resolvedChap = Resolve-SafeChapterPath -BookDir $loc.Dir -Volume $volOut -Filename $fnOut
+                    $chapContent = Read-TextSafe $resolvedChap.Path
+                    $volOut = $resolvedChap.Volume
+                    $fnOut = $resolvedChap.Filename
+                    if (-not $chapTitle) { $chapTitle = "$volOut/$fnOut" }
+                }
+                if (-not $chapContent.Trim()) { throw "待修正的章节正文为空" }
+                if (-not $chapTitle) { $chapTitle = if ($fnOut) { $fnOut } else { "当前章节" } }
+                $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName $volOut
+                $stylePrompt = if ($body.style_prompt) { ([string]$body.style_prompt).Trim() } else { "" }
+
+                $sys = "你是顶尖长篇小说精修主笔。下方【原章节正文】在【防吃书审查报告】中被检出与本书《00_设定圣经》或《02_记忆与状态追踪表》存在冲突、OOC 或状态穿帮。`n请严格以《00_设定圣经》与《02_记忆与状态追踪表》为准绳，对【原章节正文】进行定点精修勘误。`n【正文修正铁律】`n1. 精准改吃书、绝不毁好戏：逐条消除【防吃书审查报告】中指出的『🔴 严重吃书与硬冲突』与『🟡 人设 OOC 与细节隐患』（如修正错误规则、错误年龄/称呼、伤势位置、持有物品、时空矛盾或性格偏差）；报告未指出问题的精彩段落、对话张力与本章核心剧情推进必须最大化原样保留！`n2. 严禁缩写梗概化：修正后的章节必须保持完整的小说叙事篇幅与电影级细节质感（字数与原章相当，绝不能把正文删改成摘要）。`n3. 只输出修正后的完整小说章节正文，严禁输出代码块围栏、修改说明或任何额外寒暄。"
+                if ($stylePrompt) {
+                    $sys += "`n`n【本章文风保持要求】`n$stylePrompt"
+                }
+
+                $usrParts = @("=== 本书《00_设定圣经》（最高准绳，严禁违背） ===`n$($detail.bible)")
+                if ($vInfo.Content) { $usrParts += "=== 当前卷《$($vInfo.Name)》细纲 ===`n$($vInfo.Content)" }
+                if ($detail.tracker) { $usrParts += "=== 本书《02_记忆与状态追踪表》参考 ===`n$($detail.tracker)" }
+                $usrParts += "=== 防吃书审查报告（请逐条修正其中指出的正文问题） ===`n$auditReport"
+                $usrParts += "=== 待修正的原章节正文【$chapTitle】 ===`n$chapContent"
+
+                $rawFixed = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.55 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 8192 -TaskId ([string]$body.task_id)
+                $proposed = Clean-MarkdownFence (Strip-ThinkTags $rawFixed)
+
+                Send-Response $req $res 200 "application/json" (@{
+                    ok               = $true
+                    volume           = $volOut
+                    filename         = $fnOut
+                    chapter_title    = $chapTitle
+                    old_content      = $chapContent
                     proposed_content = $proposed
                 } | ConvertTo-Json -Depth 4)
                 continue
