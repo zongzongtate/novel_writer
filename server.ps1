@@ -15,6 +15,7 @@ $UiFile      = Join-Path $RootDir "ui\index.html"
 $OutDir      = Join-Path $RootDir "outputs"
 $LogsDir     = Join-Path $RootDir "logs"
 $LogFile     = Join-Path $LogsDir "server.log"
+$LiveTasks   = [System.Collections.Hashtable]::Synchronized(@{})
 
 $ProviderDefaultModels = @{
     deepseek   = "deepseek-chat"
@@ -89,6 +90,43 @@ function Resolve-LLMRequest {
         Provider = $provider
         Cfg      = $cfg
         Model    = $model
+    }
+}
+
+function Update-LiveTaskProgress {
+    param(
+        [string]$TaskId,
+        [string]$Status = "running",
+        [string]$Stage = "",
+        [int]$Chars = 0,
+        [int]$ThinkChars = 0,
+        [string]$Preview = "",
+        [int]$Attempt = 1,
+        [string]$ErrorMsg = ""
+    )
+    if (-not $TaskId -or -not $LiveTasks) { return }
+    $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    $existing = $LiveTasks[$TaskId]
+    $startedMs = if ($existing -and $existing.started_ms) { [long]$existing.started_ms } else { $nowMs }
+    $LiveTasks[$TaskId] = [ordered]@{
+        task_id     = $TaskId
+        status      = $Status
+        stage       = $Stage
+        chars       = $Chars
+        think_chars = $ThinkChars
+        preview     = $Preview
+        attempt     = $Attempt
+        error       = $ErrorMsg
+        started_ms  = $startedMs
+        updated_ms  = $nowMs
+        elapsed_ms  = [long]($nowMs - $startedMs)
+    }
+    if ($LiveTasks.Count -gt 64) {
+        $cutoff = $nowMs - 600000
+        foreach ($k in @($LiveTasks.Keys)) {
+            $item = $LiveTasks[$k]
+            if ($item -and [long]$item.updated_ms -lt $cutoff) { $LiveTasks.Remove($k) }
+        }
     }
 }
 
@@ -198,10 +236,15 @@ function Get-ProvidersStatus {
 function Get-QueryMap {
     param($Request)
     $qmap = @{}
-    $rawQuery = $Request.Url.Query
+    $rawQuery = ""
+    if ($Request.RawUrl) {
+        $qIdx = $Request.RawUrl.IndexOf('?')
+        if ($qIdx -ge 0) { $rawQuery = $Request.RawUrl.Substring($qIdx + 1) }
+    } elseif ($Request.Url -and $Request.Url.Query) {
+        $rawQuery = $Request.Url.Query.TrimStart('?')
+    }
     if (-not $rawQuery) { return $qmap }
-    $trimmed = $rawQuery.TrimStart('?')
-    foreach ($pair in ($trimmed -split '&')) {
+    foreach ($pair in ($rawQuery -split '&')) {
         if (-not $pair) { continue }
         $idx = $pair.IndexOf('=')
         try {
@@ -220,6 +263,61 @@ function Get-QueryMap {
         }
     }
     return $qmap
+}
+
+function Test-SafeLeafSegment {
+    param([string]$Segment)
+    if ([string]::IsNullOrWhiteSpace($Segment)) { return $false }
+    if ($Segment -match '[\\/:*?"<>|]') { return $false }
+    if ($Segment -eq "." -or $Segment -eq ".." -or $Segment.Contains("..")) { return $false }
+    return $true
+}
+
+function Resolve-SafeChapterPath {
+    param(
+        [string]$BookDir,
+        [string]$Volume,
+        [string]$Filename
+    )
+    $chapRoot = Join-Path $BookDir "chapters"
+    $rawVol = ([string]$Volume).Trim()
+    $rawFn = ([string]$Filename).Trim()
+    if (-not $rawVol -or -not $rawFn) { throw "分卷名与章节文件名不能为空" }
+
+    $vDir = $null
+    $resolvedVol = ""
+    if (Test-SafeLeafSegment $rawVol) {
+        $candVol = Join-Path $chapRoot $rawVol
+        if (Test-Path $candVol -PathType Container) {
+            $vDir = $candVol
+            $resolvedVol = $rawVol
+        }
+    }
+    if (-not $vDir) {
+        $sVol = Sanitize-Id $rawVol
+        $candVol2 = Join-Path $chapRoot $sVol
+        if (Test-Path $candVol2 -PathType Container) {
+            $vDir = $candVol2
+            $resolvedVol = $sVol
+        }
+    }
+    if (-not $vDir) { throw "未找到分卷目录: $rawVol" }
+
+    $candidates = @()
+    if (Test-SafeLeafSegment $rawFn) {
+        $candidates += $rawFn
+        if (-not $rawFn.EndsWith(".md")) { $candidates += "$rawFn.md" }
+    }
+    $sFn = (Sanitize-Id ($rawFn -replace '\.md$', '')) + ".md"
+    if ($candidates -notcontains $sFn) { $candidates += $sFn }
+
+    foreach ($cand in $candidates) {
+        $full = Join-Path $vDir $cand
+        if (Test-Path $full -PathType Leaf) {
+            return @{ Path = $full; Volume = $resolvedVol; Filename = $cand }
+        }
+    }
+    throw "未找到章节文件: $resolvedVol/$rawFn"
 }
 
 function Sanitize-Id {
@@ -344,17 +442,23 @@ function Get-ProjectList {
 
 function Resolve-BookDir {
     param([string]$BookId, [bool]$PreferArchived = $false)
-    $id = Sanitize-Id $BookId
-    $actDir = Join-Path $ProjectsDir $id
-    $arcDir = Join-Path $ArchiveDir $id
-    if ($PreferArchived) {
-        if (Test-Path $arcDir) { return @{ Id = $id; Dir = $arcDir; Archived = $true } }
-        if (Test-Path $actDir) { return @{ Id = $id; Dir = $actDir; Archived = $false } }
-    } else {
-        if (Test-Path $actDir) { return @{ Id = $id; Dir = $actDir; Archived = $false } }
-        if (Test-Path $arcDir) { return @{ Id = $id; Dir = $arcDir; Archived = $true } }
+    $rawId = ([string]$BookId).Trim()
+    $cands = @()
+    if (Test-SafeLeafSegment $rawId) { $cands += $rawId }
+    $sanId = Sanitize-Id $rawId
+    if ($cands -notcontains $sanId) { $cands += $sanId }
+    foreach ($id in $cands) {
+        $actDir = Join-Path $ProjectsDir $id
+        $arcDir = Join-Path $ArchiveDir $id
+        if ($PreferArchived) {
+            if (Test-Path $arcDir -PathType Container) { return @{ Id = $id; Dir = $arcDir; Archived = $true } }
+            if (Test-Path $actDir -PathType Container) { return @{ Id = $id; Dir = $actDir; Archived = $false } }
+        } else {
+            if (Test-Path $actDir -PathType Container) { return @{ Id = $id; Dir = $actDir; Archived = $false } }
+            if (Test-Path $arcDir -PathType Container) { return @{ Id = $id; Dir = $arcDir; Archived = $true } }
+        }
     }
-    throw "未找到作品目录: $id"
+    throw "未找到作品目录: $rawId"
 }
 
 function Get-ProjectDetail {
@@ -484,7 +588,9 @@ function Invoke-LLMChatStream {
         [string]$Provider = "deepseek",
         [string]$Stage = "draft",
         $OutStream = $null,
-        [int]$MaxTokens = 0
+        [int]$MaxTokens = 0,
+        [string]$TaskId = "",
+        [int]$Attempt = 1
     )
     if ($RequiresKey -and -not $ApiKey) {
         throw "未检测到平台 [$Provider] 的 API Key，请在 .env/.tmp 中配置或在「高级」栏临时填入 Key。"
@@ -498,6 +604,12 @@ function Invoke-LLMChatStream {
     } catch {
         [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
     }
+
+    $reqSw = [System.Diagnostics.Stopwatch]::StartNew()
+    if ($TaskId) {
+        Update-LiveTaskProgress -TaskId $TaskId -Status "running" -Stage "正在连接模型 [$Provider / $Model]..." -Chars 0 -ThinkChars 0 -Preview "" -Attempt $Attempt
+    }
+    Write-ServerLog "INFO" "LLM 请求开始 [$Stage][$Provider/$Model] attempt=$Attempt task=$TaskId"
 
     $httpReq = [System.Net.HttpWebRequest]::Create($ApiBase)
     $httpReq.Method = "POST"
@@ -539,6 +651,7 @@ function Invoke-LLMChatStream {
     }
 
     $sb = New-Object System.Text.StringBuilder
+    $rawNonSse = New-Object System.Text.StringBuilder
     $httpResp = $null
     try {
         $httpResp = $httpReq.GetResponse()
@@ -546,9 +659,15 @@ function Invoke-LLMChatStream {
         throw (Format-WebExceptionDetail $_.Exception)
     }
 
+    if ($TaskId) {
+        Update-LiveTaskProgress -TaskId $TaskId -Status "running" -Stage "已建立连接，等待模型首字输出..." -Chars 0 -ThinkChars 0 -Preview "" -Attempt $Attempt
+    }
+
     $clientDisconnected = $false
     $thinkChars = 0
     $thinkChunkCount = 0
+    $contentChunkCount = 0
+    $sawSseData = $false
     try {
         $respStream = $httpResp.GetResponseStream()
         $reader = New-Object System.IO.StreamReader($respStream, [System.Text.Encoding]::UTF8)
@@ -556,6 +675,7 @@ function Invoke-LLMChatStream {
             $line = $reader.ReadLine()
             if (-not $line) { continue }
             if ($line.StartsWith("data:")) {
+                $sawSseData = $true
                 $dataStr = $line.Substring(5).Trim()
                 if ($dataStr -eq "[DONE]") { break }
                 $chunkObj = $null
@@ -568,24 +688,42 @@ function Invoke-LLMChatStream {
                 }
                 if ($chunkObj.choices -and $chunkObj.choices.Count -gt 0) {
                     $deltaObj = $chunkObj.choices[0].delta
+                    if (-not $deltaObj -and $chunkObj.choices[0].message) {
+                        $deltaObj = $chunkObj.choices[0].message
+                    }
                     if ($deltaObj) {
-                        $rDelta = [string]$deltaObj.reasoning_content
-                        if ($rDelta -and $OutStream) {
+                        $rDelta = ""
+                        if ($deltaObj.reasoning_content) { $rDelta = [string]$deltaObj.reasoning_content }
+                        elseif ($deltaObj.reasoning) { $rDelta = [string]$deltaObj.reasoning }
+                        elseif ($deltaObj.thinking) { $rDelta = [string]$deltaObj.thinking }
+                        if ($rDelta) {
                             $thinkChars += $rDelta.Length
                             $thinkChunkCount++
-                            if ($thinkChunkCount -eq 1 -or ($thinkChunkCount % 12 -eq 0)) {
-                                try {
-                                    Write-SseEvent $OutStream "thinking" @{ stage = $Stage; chars = $thinkChars }
-                                } catch {
-                                    $clientDisconnected = $true
-                                    $httpReq.Abort()
-                                    break
+                            if ($thinkChunkCount -eq 1 -or ($thinkChunkCount % 8 -eq 0)) {
+                                if ($TaskId) {
+                                    Update-LiveTaskProgress -TaskId $TaskId -Status "running" -Stage "🧠 模型深度思考中..." -Chars $sb.Length -ThinkChars $thinkChars -Preview "" -Attempt $Attempt
+                                }
+                                if ($OutStream) {
+                                    try {
+                                        Write-SseEvent $OutStream "thinking" @{ stage = $Stage; chars = $thinkChars }
+                                    } catch {
+                                        $clientDisconnected = $true
+                                        $httpReq.Abort()
+                                        break
+                                    }
                                 }
                             }
                         }
                         $delta = [string]$deltaObj.content
                         if ($delta) {
                             [void]$sb.Append($delta)
+                            $contentChunkCount++
+                            if ($TaskId -and ($contentChunkCount -eq 1 -or ($contentChunkCount % 6 -eq 0))) {
+                                $curTxt = $sb.ToString()
+                                $tail = if ($curTxt.Length -gt 120) { $curTxt.Substring($curTxt.Length - 120) } else { $curTxt }
+                                $tail = ($tail -replace '[\r\n]+', ' ').Trim()
+                                Update-LiveTaskProgress -TaskId $TaskId -Status "running" -Stage "✍️ 正在生成内容..." -Chars $curTxt.Length -ThinkChars $thinkChars -Preview $tail -Attempt $Attempt
+                            }
                             if ($OutStream) {
                                 try {
                                     Write-SseEvent $OutStream "delta" @{ stage = $Stage; text = $delta }
@@ -598,6 +736,8 @@ function Invoke-LLMChatStream {
                         }
                     }
                 }
+            } elseif (-not $sawSseData -and $rawNonSse.Length -lt 2097152) {
+                [void]$rawNonSse.AppendLine($line)
             }
         }
         $reader.Close()
@@ -607,7 +747,33 @@ function Invoke-LLMChatStream {
     if ($clientDisconnected) {
         throw "__CLIENT_ABORTED__"
     }
-    return $sb.ToString()
+    # Fallback: some providers/proxies ignore stream=true and return a single JSON response
+    if ($sb.Length -eq 0 -and $rawNonSse.Length -gt 0) {
+        $rawStr = $rawNonSse.ToString().Trim()
+        if ($rawStr.StartsWith("{")) {
+            try {
+                $jsonObj = $rawStr | ConvertFrom-Json
+                if ($jsonObj.error -and $jsonObj.error.message) {
+                    throw [string]$jsonObj.error.message
+                }
+                if ($jsonObj.choices -and $jsonObj.choices.Count -gt 0 -and $jsonObj.choices[0].message -and $jsonObj.choices[0].message.content) {
+                    $fallbackTxt = [string]$jsonObj.choices[0].message.content
+                    [void]$sb.Append($fallbackTxt)
+                    if ($OutStream -and $fallbackTxt) {
+                        try { Write-SseEvent $OutStream "delta" @{ stage = $Stage; text = $fallbackTxt } } catch {}
+                    }
+                }
+            } catch {
+                if ($_.Exception.Message -and $_.Exception.Message -notmatch 'ConvertFrom-Json|无效的 JSON|Invalid JSON') {
+                    throw
+                }
+            }
+        }
+    }
+    $finalOut = $sb.ToString()
+    $reqSw.Stop()
+    Write-ServerLog "INFO" "LLM 请求完成 [$Stage][$Provider/$Model] 耗时=$([Math]::Round($reqSw.Elapsed.TotalSeconds,1))s 输出=$($finalOut.Length)字 思考=$($thinkChars)字"
+    return $finalOut
 }
 
 function Invoke-LLMStream {
@@ -622,13 +788,15 @@ function Invoke-LLMStream {
         [string]$Provider = "deepseek",
         [string]$Stage = "draft",
         $OutStream = $null,
-        [int]$MaxTokens = 0
+        [int]$MaxTokens = 0,
+        [string]$TaskId = "",
+        [int]$Attempt = 1
     )
     $msgs = @(
         @{ role = "system"; content = $System },
         @{ role = "user"; content = $User }
     )
-    return Invoke-LLMChatStream -Messages $msgs -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage $Stage -OutStream $OutStream -MaxTokens $MaxTokens
+    return Invoke-LLMChatStream -Messages $msgs -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage $Stage -OutStream $OutStream -MaxTokens $MaxTokens -TaskId $TaskId -Attempt $Attempt
 }
 
 function Invoke-LLMOnce {
@@ -642,14 +810,18 @@ function Invoke-LLMOnce {
         [bool]$RequiresKey = $true,
         [string]$Provider = "deepseek",
         [int]$MaxTokens = 0,
-        [int]$MaxRetries = 2
+        [int]$MaxRetries = 2,
+        [string]$TaskId = ""
     )
     $attempt = 0
     while ($true) {
         $attempt++
         try {
-            $out = Invoke-LLMStream -System $System -User $User -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage "once" -OutStream $null -MaxTokens $MaxTokens
+            $out = Invoke-LLMStream -System $System -User $User -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage "once" -OutStream $null -MaxTokens $MaxTokens -TaskId $TaskId -Attempt $attempt
             if (-not [string]::IsNullOrWhiteSpace($out)) {
+                if ($TaskId) {
+                    Update-LiveTaskProgress -TaskId $TaskId -Status "done" -Stage "✅ 生成完成" -Chars $out.Length -Preview "" -Attempt $attempt
+                }
                 return $out
             }
             throw "上游模型返回空内容（可能提前断连或思维链耗尽 token 预算）"
@@ -658,9 +830,15 @@ function Invoke-LLMOnce {
             if ($errMsg -eq "__CLIENT_ABORTED__") { throw }
             $nonRetryable = ($errMsg -match 'API Key|接口地址不能为空|HTTP 400|HTTP 401|HTTP 403|HTTP 404|HTTP 422')
             if ($nonRetryable -or $attempt -gt $MaxRetries) {
+                if ($TaskId) {
+                    Update-LiveTaskProgress -TaskId $TaskId -Status "error" -Stage "❌ 失败" -Attempt $attempt -ErrorMsg $errMsg
+                }
                 throw
             }
             $delayMs = 1500 * $attempt
+            if ($TaskId) {
+                Update-LiveTaskProgress -TaskId $TaskId -Status "retrying" -Stage "🔁 第 $attempt 次异常，$([Math]::Round($delayMs/1000,1))s 后自动重试..." -Attempt $attempt -ErrorMsg $errMsg
+            }
             Write-ServerLog "WARN" "Invoke-LLMOnce [$Provider/$Model] 第 $attempt 次失败，${delayMs}ms 后自动重试: $errMsg"
             Start-Sleep -Milliseconds $delayMs
         }
@@ -841,6 +1019,32 @@ function Invoke-HttpRequest {
 
             if ($method -eq "GET" -and $path -eq "/api/health") {
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; app = "novel_writer"; pid = $PID; port = $Port } | ConvertTo-Json -Compress)
+                continue
+            }
+
+            if ($method -eq "GET" -and $path -eq "/api/task_progress") {
+                $q = Get-QueryMap $req
+                $tid = [string]$q["task_id"]
+                if ($tid -and $LiveTasks -and $LiveTasks.ContainsKey($tid)) {
+                    $snap = $LiveTasks[$tid]
+                    $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                    $outObj = [ordered]@{
+                        ok          = $true
+                        found       = $true
+                        task_id     = $tid
+                        status      = $snap.status
+                        stage       = $snap.stage
+                        chars       = [int]$snap.chars
+                        think_chars = [int]$snap.think_chars
+                        preview     = [string]$snap.preview
+                        attempt     = [int]$snap.attempt
+                        error       = [string]$snap.error
+                        elapsed_ms  = [long]($nowMs - [long]$snap.started_ms)
+                    }
+                    Send-Response $req $res 200 "application/json" ($outObj | ConvertTo-Json -Compress)
+                } else {
+                    Send-Response $req $res 200 "application/json" '{"ok":true,"found":false}'
+                }
                 continue
             }
 
@@ -1076,7 +1280,7 @@ function Invoke-HttpRequest {
                 if ($charsTxt) { $usrParts += "=== 本书专属角色卡 ===`n$charsTxt" }
                 if ($vInfo.Content) { $usrParts += "=== 旧版《$($vInfo.Name)》本卷细纲 ===`n$($vInfo.Content)" }
                 if ($body.idea -and ([string]$body.idea).Trim()) { $usrParts += "=== 作者对本卷的重点要求 / 调整方向 ===`n$([string]$body.idea)" }
-                $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.45 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144
+                $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.45 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id)
                 $proposed = Clean-MarkdownFence $rawOut
 
                 Send-Response $req $res 200 "application/json" (@{
@@ -1090,15 +1294,20 @@ function Invoke-HttpRequest {
 
             if ($method -eq "POST" -and $path -eq "/api/projects/save_chapter") {
                 $body = Read-RequestJson $req
-                $id = Sanitize-Id ([string]$body.book_id)
-                $bDir = Join-Path $ProjectsDir $id
-                if (-not (Test-Path $bDir)) { throw "未找到连载中作品（归档作品需先恢复才能修改）: $id" }
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读（归档作品需先恢复才能修改）: $($loc.Id)" }
+                $bDir = $loc.Dir
                 $rawVol = ([string]$body.volume).Trim()
                 $fnRaw = ([string]$body.filename).Trim()
                 if (-not $rawVol -or -not $fnRaw) { throw "分卷名与章节文件名不能为空" }
-                $vName = Sanitize-Id $rawVol
-                if (-not $fnRaw.EndsWith(".md")) { $fnRaw += ".md" }
-                $fnClean = (Sanitize-Id ($fnRaw -replace '\.md$', '')) + ".md"
+                $vName = if ((Test-SafeLeafSegment $rawVol) -and (Test-Path (Join-Path $bDir "chapters\$rawVol") -PathType Container)) { $rawVol } else { Sanitize-Id $rawVol }
+                $fnClean = ""
+                if ((Test-SafeLeafSegment $fnRaw) -and (Test-Path (Join-Path $bDir "chapters\$vName\$fnRaw") -PathType Leaf)) {
+                    $fnClean = $fnRaw
+                } else {
+                    if (-not $fnRaw.EndsWith(".md")) { $fnRaw += ".md" }
+                    $fnClean = (Sanitize-Id ($fnRaw -replace '\.md$', '')) + ".md"
+                }
                 $target = Join-Path $bDir "chapters\$vName\$fnClean"
                 $exists = Test-Path $target
                 if ($exists -and -not [bool]$body.overwrite) {
@@ -1112,28 +1321,31 @@ function Invoke-HttpRequest {
 
             if ($method -eq "POST" -and $path -eq "/api/projects/delete_chapter") {
                 $body = Read-RequestJson $req
-                $id = Sanitize-Id ([string]$body.book_id)
-                $bDir = Join-Path $ProjectsDir $id
-                if (-not (Test-Path $bDir)) { throw "未找到连载中作品: $id" }
-                $vName = Sanitize-Id ([string]$body.volume)
-                $fnRaw = ([string]$body.filename).Trim()
-                $fnClean = (Sanitize-Id ($fnRaw -replace '\.md$', '')) + ".md"
-                $target = Join-Path $bDir "chapters\$vName\$fnClean"
-                if (Test-Path $target) { Remove-Item $target -Force }
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读，无法删除章节: $($loc.Id)" }
+                $resolved = Resolve-SafeChapterPath -BookDir $loc.Dir -Volume ([string]$body.volume) -Filename ([string]$body.filename)
+                if (Test-Path $resolved.Path) { Remove-Item $resolved.Path -Force }
                 Send-Response $req $res 200 "application/json" (@{ ok = $true } | ConvertTo-Json)
                 continue
             }
 
-            if ($method -eq "GET" -and $path -eq "/api/projects/read_chapter") {
-                $q = Get-QueryMap $req
-                $preferArch = ($q["archived"] -eq "1" -or $q["archived"] -eq "true")
-                $loc = Resolve-BookDir -BookId ([string]$q["book_id"]) -PreferArchived $preferArch
-                $vName = Sanitize-Id ([string]$q["volume"])
-                $fnRaw = [string]$q["filename"]
-                $fnClean = (Sanitize-Id ($fnRaw -replace '\.md$', '')) + ".md"
-                $target = Join-Path $loc.Dir "chapters\$vName\$fnClean"
-                if (-not (Test-Path $target)) { throw "未找到章节文件: $vName/$fnClean" }
-                Send-Response $req $res 200 "application/json" (@{ ok = $true; content = (Read-TextSafe $target); filename = $fnClean; volume = $vName } | ConvertTo-Json -Depth 4)
+            if (($method -eq "GET" -or $method -eq "POST") -and $path -eq "/api/projects/read_chapter") {
+                if ($method -eq "POST") {
+                    $body = Read-RequestJson $req
+                    $bookIdQ = [string]$body.book_id
+                    $volQ = [string]$body.volume
+                    $fnQ = [string]$body.filename
+                    $preferArch = [bool]$body.archived
+                } else {
+                    $q = Get-QueryMap $req
+                    $bookIdQ = [string]$q["book_id"]
+                    $volQ = [string]$q["volume"]
+                    $fnQ = [string]$q["filename"]
+                    $preferArch = ($q["archived"] -eq "1" -or $q["archived"] -eq "true")
+                }
+                $loc = Resolve-BookDir -BookId $bookIdQ -PreferArchived $preferArch
+                $resolved = Resolve-SafeChapterPath -BookDir $loc.Dir -Volume $volQ -Filename $fnQ
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; content = (Read-TextSafe $resolved.Path); filename = $resolved.Filename; volume = $resolved.Volume } | ConvertTo-Json -Depth 4)
                 continue
             }
 
@@ -1212,7 +1424,7 @@ function Invoke-HttpRequest {
                 if ($mountPrev -and $detail.last_chapter_tail) { $usrParts += "=== 上一章结尾参考 ===`n$($detail.last_chapter_tail)" }
                 $usrParts += "=== 作者对本章的意图 ===`n$([string]$body.idea)"
                 $usr = $usrParts -join "`n`n"
-                $card = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.7 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider
+                $card = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.7 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; scene_card = $card } | ConvertTo-Json -Depth 4)
                 continue
             }
@@ -1226,7 +1438,7 @@ function Invoke-HttpRequest {
                 $detail = Get-ProjectDetail -BookId ([string]$body.book_id)
                 $sys = "你是严谨的小说连载记忆管理员。后续写作新章时，模型不会读取前文正文，而是完全依赖这份《02_记忆与状态追踪表.md》与《00_设定圣经.md》进行续写。`n请对比【旧版《02_记忆与状态追踪表.md》】与【刚写完的最新章节正文】，输出更新后的完整版《02_记忆与状态追踪表.md》。`n要求：`n1. 严格保留原有 Markdown 标题和表格结构；`n2. 精准更新当前卷、最新章节号、时间线、角色位置/伤势/持有物品/情感关系变化、新埋下或已回收的伏笔；`n3. 务必维护或补充『## 4. 上章定格与下章承接锚点（纯状态摘要）』，用100~200字精炼交代本章结尾停在哪个动作/位置/情绪与下一章紧接的悬念（严禁照抄大段原文，确保下一章不读前文也能无缝衔接）；`n4. 绝不遗漏原有尚未回收的重要伏笔，整体保持精炼控制上下文长度；`n5. 只输出更新后的完整 Markdown 内容，不要加代码块包裹或多余解释。"
                 $usr = "=== 旧版记忆与状态追踪表 ===`n$($detail.tracker)`n`n=== 最新章节标题：$([string]$body.chapter_title) ===`n$([string]$body.chapter_content)"
-                $rawProposed = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.3 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider
+                $rawProposed = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.3 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
                 $proposed = Clean-MarkdownFence $rawProposed
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; old_tracker = $detail.tracker; proposed_tracker = $proposed } | ConvertTo-Json -Depth 4)
                 continue
@@ -1358,7 +1570,7 @@ function Invoke-HttpRequest {
                     $sys = "你是资深小说架构师。请根据下方【世界观问答实录】，将作者敲定的全部设定系统化整理为新书的标准建书包（书名、题材、00_设定圣经、01_全书总纲与分卷计划、02_记忆与状态追踪表）。`n【输出格式铁律】必须严格按以下五个标记分段输出，不要加外层代码块，不要输出任何额外寒暄：`n<<<TITLE>>>`n（简短精准的书名）`n<<<GENRE>>>`n（题材与核心基调，如：无限流规则怪谈 / 赛博废土）`n<<<BIBLE>>>`n（完整结构化的《00_设定圣经.md》，含：1.世界观底层规则与核心压迫源 2.核心角色设定与关系红线 3.势力/力量/代价体系 4.全书核心禁忌与防吃书红线）`n<<<OUTLINE>>>`n（完整结构化的《01_全书总纲与分卷计划.md》，含主线终局与分卷/关键章节规划）`n<<<TRACKER>>>`n（完整结构化的《02_记忆与状态追踪表.md》，必须包含：1.当前时间线与进度 2.角色状态追踪Markdown表格 3.未回收伏笔与关键物品 4.上章定格与下章承接锚点）"
                     $usr = "=== 世界观问答实录 ===`n$transcript"
                     if ($charsTxt) { $usr += "`n`n=== 参考角色卡 ===`n$charsTxt" }
-                    $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.4 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144
+                    $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.4 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id)
                     $cleanRaw = Clean-MarkdownFence $raw
 
                     $outTitle   = Extract-TagBlock $cleanRaw "TITLE"
@@ -1407,7 +1619,7 @@ function Invoke-HttpRequest {
                 if ($detail -and $docType -eq "vol_outline" -and $detail.outline) { $usrParts += "=== 本书《01_全书轻总纲》参考 ===`n$($detail.outline)" }
                 if ($charsTxt) { $usrParts += "=== 角色卡参考 ===`n$charsTxt" }
                 $usrParts += "=== 世界观问答实录 ===`n$transcript"
-                $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.35 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144
+                $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.35 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id)
                 $proposed = Clean-MarkdownFence $rawOut
 
                 Send-Response $req $res 200 "application/json" (@{
@@ -1440,12 +1652,9 @@ function Invoke-HttpRequest {
                     $chapContent = [string]$body.chapter_content
                     if (-not $chapContent -and $body.volume -and $body.filename) {
                         $loc = Resolve-BookDir -BookId $bookId -PreferArchived $preferArch
-                        $vName = Sanitize-Id ([string]$body.volume)
-                        $fnClean = (Sanitize-Id (([string]$body.filename) -replace '\.md$', '')) + ".md"
-                        $cPath = Join-Path $loc.Dir "chapters\$vName\$fnClean"
-                        if (-not (Test-Path $cPath)) { throw "未找到待检章节文件: $vName/$fnClean" }
-                        $chapContent = Read-TextSafe $cPath
-                        if (-not $chapTitle) { $chapTitle = "$vName/$fnClean" }
+                        $resolvedChap = Resolve-SafeChapterPath -BookDir $loc.Dir -Volume ([string]$body.volume) -Filename ([string]$body.filename)
+                        $chapContent = Read-TextSafe $resolvedChap.Path
+                        if (-not $chapTitle) { $chapTitle = "$($resolvedChap.Volume)/$($resolvedChap.Filename)" }
                     }
                     if (-not $chapContent.Trim()) { throw "待检章节正文为空，请先生成正文或在下方选择已存章节。" }
 
@@ -1525,7 +1734,7 @@ function Invoke-HttpRequest {
 
                 $sys = "你是严谨的小说设定修订编辑。请根据【圣经检查报告】中指出的冲突与改进建议，对【旧版《$docTitle》】进行精准修订。`n要求：`n1. 严格保留原有 Markdown 结构与未被报告指出问题的有效设定，绝不随意删减原有核心设定；`n2. 精准修正报告中涉及本文件的冲突、补齐缺失的防吃书锚点；`n3. 只输出修订后的完整 Markdown 内容，不要加代码块包裹或多余解释。"
                 $usr = "=== 旧版《$docTitle》 ===`n$oldContent`n`n=== 圣经检查报告 ===`n$auditReport"
-                $rawFixed = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.3 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144
+                $rawFixed = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.3 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id)
                 $proposed = Clean-MarkdownFence $rawFixed
 
                 Send-Response $req $res 200 "application/json" (@{
@@ -1616,7 +1825,7 @@ function Invoke-HttpRequest {
                 if ($body.existing_prompt) {
                     $usr += "`n`n=== 表单当前已有内容（可在此基础上润色/重构） ===`n$([string]$body.existing_prompt)"
                 }
-                $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.75 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider
+                $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.75 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
                 $cleanRaw = Clean-MarkdownFence $raw
 
                 $genId     = Sanitize-Id (Extract-TagBlock $cleanRaw "ID")
@@ -1693,7 +1902,7 @@ function Invoke-HttpRequest {
 
                 $sys = "你是精通大模型中文小说调教的主编与 Prompt 约束专家。请根据作者的痛点需求，创造一块高执行力、防跑偏的【铁律积木块】`n【输出格式铁律】必须严格按以下五个标记分段输出，严禁使用 Markdown 代码块围栏，不要输出任何额外解释：`n<<<ID>>>`n（格式为 ${nextPrefix}_英文下划线短名，如 ${nextPrefix}_combat_impact）`n<<<NAME>>>`n（简短有力的中文铁律名称，12字以内）`n<<<CATEGORY>>>`n（2~4字分类标签，如：文风净化 / 镜头节奏 / 感官细节 / 对话人设 / 剧情策略 / 氛围控制）`n<<<DESC>>>`n（一句话说明这块铁律专门治什么毛病或强化什么质感）`n<<<CONTENT>>>`n（完整可直接插入 System Prompt 的铁律正文，以【铁律·xxx】开头，包含2~4条具体、可验证、带正反例对比的硬约束，避免空泛口号）"
                 $usr = "=== 现有铁律库（避免重复，保持风格一致） ===`n$($existingSummary -join "`n")`n`n=== 作者想创造的新铁律需求 ===`n$idea"
-                $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.65 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider
+                $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.65 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
                 $cleanRaw = Clean-MarkdownFence $raw
 
                 $genId      = Sanitize-Id (Extract-TagBlock $cleanRaw "ID")
@@ -1775,7 +1984,7 @@ function Invoke-HttpRequest {
                 if ($body.existing_content) {
                     $usr += "`n`n=== 当前角色卡草稿（可在此基础上深化润色） ===`n$([string]$body.existing_content)"
                 }
-                $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.7 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider
+                $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.7 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
                 $cleanRaw = Clean-MarkdownFence $raw
 
                 $genId      = Sanitize-Id (Extract-TagBlock $cleanRaw "ID")
@@ -1809,7 +2018,7 @@ function Invoke-HttpRequest {
 
                 $sys = "你是专业的小说设定整理编辑。请仔细阅读本书的《00_设定圣经》与《02_记忆与状态追踪表》，为书中已明确出场的核心角色（2~6名）分别抽取并生成【作品专属角色卡】。`n【输出格式铁律】每位角色必须严格包裹在 <<<CHAR_START>>> 与 <<<CHAR_END>>> 之间，内部严格包含 <<<ID>>>、<<<NAME>>>、<<<ROLE>>>、<<<CONTENT>>> 四个标记，严禁使用 Markdown 代码块围栏或额外寒暄：`n<<<CHAR_START>>>`n<<<ID>>>`n英文下划线ID`n<<<NAME>>>`n角色名（简短特征）`n<<<ROLE>>>`n定位（男主/女主/反派/配角）`n<<<CONTENT>>>`n【角色卡：xxx】...（180~320字，严格忠于圣经，含身份、外貌/声纹锚点、性格反差、标志性细节）`n<<<CHAR_END>>>"
                 $usr = "=== 本书《00_设定圣经》 ===`n$($detail.bible)`n`n=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
-                $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.35 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144
+                $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.35 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id)
                 $cleanRaw = Clean-MarkdownFence $raw
 
                 $cDir = Join-Path $bDir "characters"
@@ -2132,7 +2341,7 @@ try {
 
 # Build concurrent RunspacePool (1..12 workers) with all server functions & config
 $iss = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
-foreach ($vName in @("RootDir", "DataDir", "ProjectsDir", "ArchiveDir", "UiFile", "OutDir", "LogsDir", "LogFile", "Port", "ProviderDefaultModels")) {
+foreach ($vName in @("RootDir", "DataDir", "ProjectsDir", "ArchiveDir", "UiFile", "OutDir", "LogsDir", "LogFile", "LiveTasks", "Port", "ProviderDefaultModels")) {
     $iss.Variables.Add((New-Object System.Management.Automation.Runspaces.SessionStateVariableEntry($vName, (Get-Variable -Name $vName -ValueOnly), $null)))
 }
 foreach ($fnItem in (Get-ChildItem Function:\)) {

@@ -208,6 +208,34 @@
     color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13px; display: none; z-index: 1100;
     box-shadow: 0 8px 24px rgba(0,0,0,0.45); max-width: 460px; line-height: 1.45;
   }
+
+  /* Global Live AI Task Progress Bar */
+  #globalAiBar {
+    display: none; flex-shrink: 0; background: linear-gradient(90deg, rgba(27,34,48,0.98), rgba(24,33,54,0.98));
+    border-bottom: 1px solid rgba(108,140,255,0.45); padding: 7px 16px 6px; position: relative; overflow: hidden;
+  }
+  .global-ai-shimmer {
+    position: absolute; left: 0; bottom: 0; height: 2px; width: 38%;
+    background: linear-gradient(90deg, transparent, var(--accent), var(--green), transparent);
+    animation: aiShimmer 1.5s linear infinite;
+  }
+  @keyframes aiShimmer {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(310%); }
+  }
+  .global-ai-row { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+  .global-ai-preview {
+    font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    margin-top: 3px; font-family: Consolas, "PingFang SC", monospace;
+  }
+  .loop-steps { display: flex; gap: 5px; flex-wrap: wrap; }
+  .loop-step {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--muted); transition: all .15s;
+  }
+  .loop-step.active { border-color: var(--amber); background: rgba(245,185,66,0.16); color: #ffe094; font-weight: 700; }
+  .loop-step.done { border-color: rgba(56,211,159,0.5); background: rgba(56,211,159,0.14); color: var(--green); }
+  .loop-step.error { border-color: rgba(255,107,122,0.55); background: rgba(255,107,122,0.14); color: var(--red); }
 </style>
 </head>
 <body>
@@ -229,6 +257,18 @@
     <button data-view="polishers" onclick="switchView('polishers', this)">✨ 润色器</button>
   </nav>
 </header>
+
+<div id="globalAiBar">
+  <div class="global-ai-row">
+    <span id="globalAiTitle" style="font-weight:700;color:#e6edf7;flex-shrink:0;">⏳ AI 处理中</span>
+    <span id="globalAiStage" style="color:#9cb2ff;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">正在连接模型...</span>
+    <span id="globalAiMetrics" class="tag" style="flex-shrink:0;">0 字</span>
+    <span id="globalAiTimer" style="color:var(--amber);font-family:Consolas,monospace;font-weight:700;flex-shrink:0;">0.0s</span>
+    <button id="btnCancelGlobalAi" class="btn btn-sm btn-danger" style="flex:0 0 auto;" onclick="cancelGlobalAiTask()">⏹️ 取消</button>
+  </div>
+  <div id="globalAiPreview" class="global-ai-preview" style="display:none;"></div>
+  <div class="global-ai-shimmer"></div>
+</div>
 
 <main>
   <!-- VIEW 1: STUDIO -->
@@ -394,6 +434,13 @@
           <div class="row" style="justify-content:space-between;align-items:center;">
             <span id="autoLoopProgressText" style="font-size:11.5px;color:var(--muted);">复用当前卷细纲、文风/铁律/角色卡与润色设置；抽检使用「🧠 架构模型」</span>
             <button id="btnViewAutoLoopReport" class="btn btn-sm" style="display:none;flex:0 0 auto;" onclick="viewLastAutoLoopReport()">📄 查看抽检报告</button>
+          </div>
+          <div id="autoLoopSteps" class="loop-steps" style="display:none;">
+            <span id="alStep1" class="loop-step">① 导演卡</span>
+            <span id="alStep2" class="loop-step">② 写正文</span>
+            <span id="alStep3" class="loop-step">③ 落盘</span>
+            <span id="alStep4" class="loop-step">④ 同步记忆</span>
+            <span id="alStep5" class="loop-step">⑤ 防吃书抽检</span>
           </div>
           <div id="autoLoopLog" style="display:none;max-height:150px;overflow-y:auto;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.6;font-family:Consolas,'PingFang SC',monospace;white-space:pre-wrap;"></div>
         </div>
@@ -670,16 +717,18 @@
           <div id="bookVolumeTree" style="display:flex;flex-direction:column;gap:8px;"></div>
         </div>
         <div style="flex:1;display:flex;flex-direction:column;gap:8px;overflow:hidden;">
-          <div class="row" style="flex:0;">
+          <div class="row" style="flex:0;flex-wrap:wrap;gap:6px;">
             <span id="chapReaderTitle" style="font-weight:700;font-size:13px;">点击左侧章节查看或编辑正文</span>
-            <div style="display:flex;gap:6px;flex:0;">
+            <div style="display:flex;gap:6px;flex:0;flex-wrap:wrap;">
+              <button id="btnToggleChapPreview" class="btn btn-sm" onclick="toggleChapReaderPreview()">👁️ 富文本预览</button>
               <button id="btnSaveEditedChap" class="btn btn-sm btn-success" style="display:none;" onclick="saveEditedChapterInLibrary()">💾 保存修改</button>
               <button class="btn btn-sm btn-warn" onclick="runBibleCheckOnReadChapter()">🛡️ 查本章吃书</button>
               <button class="btn btn-sm" onclick="sendChapterToRepolish()">🔁 带入写作台润色</button>
               <button id="btnDeleteChap" class="btn btn-sm btn-danger" style="display:none;" onclick="deleteCurrentReadChapter()">🗑️ 删除此章</button>
             </div>
           </div>
-          <textarea id="chapReaderBox" class="output-editor" style="flex:1;" placeholder="暂无选中章节。点击左侧章节即可阅读或直接手动修改保存。"></textarea>
+          <textarea id="chapReaderBox" class="output-editor" style="flex:1;min-height:320px;" placeholder="暂无选中章节。点击左侧章节即可阅读或直接手动修改保存。"></textarea>
+          <div id="chapReaderPreview" class="output-box md-render" style="display:none;flex:1;min-height:320px;font-size:14.5px;"></div>
         </div>
       </div>
     </div>
@@ -1546,6 +1595,110 @@ async function api(path, payload, signal = null) {
   return data;
 }
 
+let activeGlobalAiAbort = null;
+let globalAiDepth = 0;
+
+function showGlobalAiBar(title, stage = "正在连接模型...", metrics = "0 字", preview = "", onCancel = null) {
+  const bar = document.getElementById("globalAiBar");
+  if (!bar) return;
+  bar.style.display = "block";
+  const tEl = document.getElementById("globalAiTitle");
+  const sEl = document.getElementById("globalAiStage");
+  const mEl = document.getElementById("globalAiMetrics");
+  const pEl = document.getElementById("globalAiPreview");
+  const cBtn = document.getElementById("btnCancelGlobalAi");
+  if (tEl && title !== null) tEl.textContent = title;
+  if (sEl && stage !== null) sEl.textContent = stage;
+  if (mEl && metrics !== null) mEl.textContent = metrics;
+  if (pEl) {
+    if (preview) {
+      pEl.textContent = "实时片段: " + preview;
+      pEl.style.display = "block";
+    } else {
+      pEl.style.display = "none";
+    }
+  }
+  if (cBtn) cBtn.style.display = onCancel ? "inline-block" : "none";
+  if (onCancel) activeGlobalAiAbort = onCancel;
+}
+
+function hideGlobalAiBar() {
+  if (globalAiDepth > 0) return;
+  const bar = document.getElementById("globalAiBar");
+  if (bar) bar.style.display = "none";
+  activeGlobalAiAbort = null;
+}
+
+function cancelGlobalAiTask() {
+  if (typeof activeGlobalAiAbort === "function") {
+    try { activeGlobalAiAbort(); } catch {}
+  }
+}
+
+async function apiTracked(path, payload, opts = {}) {
+  const { label = "⏳ AI 推进中", signal = null, onProgress = null } = opts;
+  const taskId = "t_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+  const localCtrl = new AbortController();
+  const onExtAbort = () => { try { localCtrl.abort(); } catch {} };
+  if (signal) {
+    if (signal.aborted) localCtrl.abort();
+    else signal.addEventListener("abort", onExtAbort, { once: true });
+  }
+
+  const startedAt = Date.now();
+  globalAiDepth++;
+  const cancelFn = () => {
+    try { localCtrl.abort(); } catch {}
+    if (autoLoopRunning) stopAutoLoop();
+  };
+  showGlobalAiBar(label, "正在连接模型，等待响应...", "0 字", "", cancelFn);
+  const timerEl = document.getElementById("globalAiTimer");
+  if (timerEl) timerEl.textContent = "0.0s";
+
+  let stopped = false;
+  const tickTimer = setInterval(() => {
+    if (stopped) return;
+    const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
+    if (timerEl) timerEl.textContent = sec + "s";
+  }, 250);
+
+  let polling = false;
+  const pollTimer = setInterval(async () => {
+    if (stopped || polling) return;
+    polling = true;
+    try {
+      const pRes = await fetch(`/api/task_progress?task_id=${encodeURIComponent(taskId)}`);
+      if (!pRes.ok) return;
+      const snap = await pRes.json();
+      if (!snap || !snap.found || stopped) return;
+      const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
+      const metricParts = [];
+      if (snap.think_chars > 0) metricParts.push(`思考 ${snap.think_chars} 字`);
+      metricParts.push(`输出 ${snap.chars || 0} 字`);
+      if (snap.attempt > 1) metricParts.push(`重试#${snap.attempt}`);
+      const stageTxt = snap.stage || "AI 处理中...";
+      showGlobalAiBar(label, stageTxt, metricParts.join(" · "), snap.preview || "", cancelFn);
+      if (timerEl) timerEl.textContent = sec + "s";
+      if (typeof onProgress === "function") {
+        onProgress({ ...snap, elapsedSec: sec, metricsText: metricParts.join(" · ") });
+      }
+    } catch {} finally {
+      polling = false;
+    }
+  }, 650);
+
+  try {
+    return await api(path, { ...(payload || {}), task_id: taskId }, localCtrl.signal);
+  } finally {
+    stopped = true;
+    clearInterval(tickTimer);
+    clearInterval(pollTimer);
+    if (signal) signal.removeEventListener("abort", onExtAbort);
+    globalAiDepth = Math.max(0, globalAiDepth - 1);
+    hideGlobalAiBar();
+  }
+}
+
 function switchView(name, btn) {
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   document.getElementById("view-" + name).classList.add("active");
@@ -1918,16 +2071,17 @@ async function aiGenerateVolumeOutline() {
   btn.textContent = "⏳ AI 规划本卷细纲...";
   try {
     const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
-    const res = await api("/api/projects/gen_volume_outline", {
+    const res = await apiTracked("/api/projects/gen_volume_outline", {
       book_id: ACTIVE_BOOK.id,
       volume: curVol.name,
       idea: document.getElementById("voAiIdea").value.trim(),
       character_ids: checkedChars,
       ...getWorldbuildModelParams()
-    });
+    }, { label: `📋 AI 规划《${curVol.name}》细纲` });
     openDocDiffModal("vol_outline", `📋 AI 规划《${res.volume}》本卷逐章细纲（Diff 审核）`, res.old_content, res.proposed_content, res.volume);
   } catch (e) {
-    toast("❌ 生成本卷细纲失败：" + e.message);
+    if (e.name === "AbortError") toast("⏹️ 已取消本卷细纲生成");
+    else toast("❌ 生成本卷细纲失败：" + e.message);
   } finally {
     btn.disabled = false;
     btn.textContent = oldLabel;
@@ -1967,10 +2121,13 @@ function renderBookEditorContent() {
     }
   } else {
     const tree = document.getElementById("bookVolumeTree");
-    tree.innerHTML = ACTIVE_BOOK.volumes.map(v => `
+    const vols = Array.isArray(ACTIVE_BOOK.volumes) ? ACTIVE_BOOK.volumes : [];
+    tree.innerHTML = vols.map(v => {
+      const chaps = Array.isArray(v.chapters) ? v.chapters : (v.chapters ? [v.chapters] : []);
+      return `
       <div class="card" style="padding:8px 10px;">
-        <div style="font-weight:700;font-size:12.5px;margin-bottom:6px;color:#9cb2ff;">📂 ${escapeHtml(v.name)} (${v.chapters.length})</div>
-        ${v.chapters.length ? v.chapters.map(c => {
+        <div style="font-weight:700;font-size:12.5px;margin-bottom:6px;color:#9cb2ff;">📂 ${escapeHtml(v.name)} (${chaps.length})</div>
+        ${chaps.length ? chaps.map(c => {
           const isCur = currentReadChapMeta.volume === v.name && currentReadChapMeta.filename === c.filename;
           return `
           <div class="chap-row ${isCur ? "active" : ""}" data-vol="${escapeHtml(v.name)}" data-fn="${escapeHtml(c.filename)}">
@@ -1978,8 +2135,8 @@ function renderBookEditorContent() {
             <span style="color:var(--muted);flex-shrink:0;">${c.chars}字</span>
           </div>`;
         }).join("") : `<div style="font-size:11px;color:var(--muted);">空卷</div>`}
-      </div>
-    `).join("");
+      </div>`;
+    }).join("");
 
     tree.querySelectorAll(".chap-row").forEach(row => {
       row.onclick = () => openChapterReader(row.dataset.vol, row.dataset.fn);
@@ -1987,18 +2144,58 @@ function renderBookEditorContent() {
   }
 }
 
+let chapReaderPreviewMode = false;
+
+function toggleChapReaderPreview(forceMode = null) {
+  chapReaderPreviewMode = forceMode !== null ? !!forceMode : !chapReaderPreviewMode;
+  const box = document.getElementById("chapReaderBox");
+  const pv = document.getElementById("chapReaderPreview");
+  const btn = document.getElementById("btnToggleChapPreview");
+  if (!box || !pv || !btn) return;
+  if (chapReaderPreviewMode) {
+    pv.innerHTML = renderMarkdownHtml(box.value || "（暂无选中章节内容）");
+    box.style.display = "none";
+    pv.style.display = "block";
+    btn.textContent = "✏️ 返回编辑源码";
+  } else {
+    pv.style.display = "none";
+    box.style.display = "block";
+    btn.textContent = "👁️ 富文本预览";
+  }
+}
+
 async function openChapterReader(volume, filename) {
   if (!ACTIVE_BOOK) return;
-  const archFlag = ACTIVE_BOOK.archived ? "1" : "0";
-  const res = await api(`/api/projects/read_chapter?book_id=${encodeURIComponent(ACTIVE_BOOK.id)}&volume=${encodeURIComponent(volume)}&filename=${encodeURIComponent(filename)}&archived=${archFlag}`);
-  currentReadChapMeta = { volume: res.volume || volume, filename: res.filename || filename };
-  document.getElementById("chapReaderTitle").textContent = `${currentReadChapMeta.volume} / ${currentReadChapMeta.filename}`;
+  const titleEl = document.getElementById("chapReaderTitle");
   const box = document.getElementById("chapReaderBox");
-  box.value = res.content;
-  box.readOnly = !!ACTIVE_BOOK.archived;
-  document.getElementById("btnSaveEditedChap").style.display = ACTIVE_BOOK.archived ? "none" : "inline-block";
-  document.getElementById("btnDeleteChap").style.display = ACTIVE_BOOK.archived ? "none" : "inline-block";
-  renderBookEditorContent();
+  const pv = document.getElementById("chapReaderPreview");
+  titleEl.textContent = `⏳ 正在读取：${volume} / ${filename}...`;
+  box.value = "⏳ 正在从本地书库读取章节正文...";
+  if (pv && chapReaderPreviewMode) pv.innerHTML = `<div style="color:var(--muted);">⏳ 正在读取章节...</div>`;
+  try {
+    const res = await api("/api/projects/read_chapter", {
+      book_id: ACTIVE_BOOK.id,
+      volume,
+      filename,
+      archived: !!ACTIVE_BOOK.archived
+    });
+    currentReadChapMeta = { volume: res.volume || volume, filename: res.filename || filename };
+    const content = res.content != null ? String(res.content) : "";
+    titleEl.textContent = `${currentReadChapMeta.volume} / ${currentReadChapMeta.filename} (${content.length} 字)`;
+    box.value = content;
+    box.readOnly = !!ACTIVE_BOOK.archived;
+    if (pv && chapReaderPreviewMode) {
+      pv.innerHTML = renderMarkdownHtml(content || "（本章正文为空）");
+    }
+    document.getElementById("btnSaveEditedChap").style.display = ACTIVE_BOOK.archived ? "none" : "inline-block";
+    document.getElementById("btnDeleteChap").style.display = ACTIVE_BOOK.archived ? "none" : "inline-block";
+    renderBookEditorContent();
+  } catch (err) {
+    titleEl.textContent = `❌ 读取失败：${volume} / ${filename}`;
+    box.value = `❌ 读取章节失败：${err.message}\n\n提示：请检查磁盘文件是否存在或刷新页面重试。`;
+    if (pv && chapReaderPreviewMode) pv.innerHTML = `<div style="color:var(--red);">❌ 读取章节失败：${escapeHtml(err.message)}</div>`;
+    toast("❌ 读取章节失败：" + err.message);
+  }
 }
 
 async function saveEditedChapterInLibrary() {
@@ -2178,12 +2375,12 @@ async function aiFillBookChar() {
   btn.disabled = true;
   btn.textContent = "⏳ AI 生成中...";
   try {
-    const res = await api("/api/projects/characters/ai_fill", {
+    const res = await apiTracked("/api/projects/characters/ai_fill", {
       book_id: ACTIVE_BOOK.id,
       idea,
       existing_content: document.getElementById("bchContent").value.trim(),
       ...getConfiguredModelParams()
-    });
+    }, { label: "👤 AI 结合圣经填写角色卡" });
     const it = res.item;
     if (!editingOrigIds.char) document.getElementById("bchId").value = it.id || ("char_" + Date.now());
     document.getElementById("bchName").value = it.name || "";
@@ -2191,7 +2388,8 @@ async function aiFillBookChar() {
     document.getElementById("bchContent").value = it.content || "";
     toast("✨ AI 已结合本书圣经填好角色卡，确认微调后点击「💾 保存角色卡到本书」！");
   } catch (e) {
-    toast("❌ AI 生成角色卡失败：" + e.message);
+    if (e.name === "AbortError") toast("⏹️ 已取消角色卡生成");
+    else toast("❌ AI 生成角色卡失败：" + e.message);
   } finally {
     btn.disabled = false;
     btn.textContent = oldLabel;
@@ -2206,15 +2404,16 @@ async function extractBookCharsFromBible() {
   btn.disabled = true;
   btn.textContent = "⏳ 正在从圣经提取角色...";
   try {
-    const res = await api("/api/projects/characters/ai_extract_from_bible", {
+    const res = await apiTracked("/api/projects/characters/ai_extract_from_bible", {
       book_id: ACTIVE_BOOK.id,
       ...getConfiguredModelParams()
-    });
+    }, { label: "🪄 从《设定圣经》批量提取角色" });
     await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
     if (ACTIVE_BOOK.characters.length) selectBookChar(ACTIVE_BOOK.characters[0].id);
     toast(`🪄 已从《设定圣经》一键提取并保存 ${res.count} 张本书专属角色卡！`);
   } catch (e) {
-    toast("❌ 提取失败：" + e.message);
+    if (e.name === "AbortError") toast("⏹️ 已取消角色提取");
+    else toast("❌ 提取失败：" + e.message);
   } finally {
     btn.disabled = false;
     btn.textContent = oldLabel;
@@ -2285,7 +2484,7 @@ async function aiGenerateSceneCard() {
   btn.disabled = true;
   btn.textContent = "⏳ AI规划中...";
   try {
-    const res = await api("/api/projects/gen_scene_card", {
+    const res = await apiTracked("/api/projects/gen_scene_card", {
       book_id: ACTIVE_BOOK.id,
       volume: getActiveVolumeName(),
       idea,
@@ -2295,12 +2494,18 @@ async function aiGenerateSceneCard() {
       mount_tracker: document.getElementById("chkMountTracker").checked,
       mount_prev: document.getElementById("chkMountPrev").checked,
       ...getConfiguredModelParams()
+    }, {
+      label: "🎬 AI 按卷纲生成场景导演卡",
+      onProgress: (p) => {
+        btn.textContent = `⏳ ${p.think_chars > 0 && !p.chars ? `思考${p.think_chars}字` : `已生成${p.chars || 0}字`} (${p.elapsedSec}s)`;
+      }
     });
     document.getElementById("sceneCardInput").value = res.scene_card;
     saveWorkspaceDraft();
     toast("✨ 已按当前挂载的设定与记忆状态生成本章场景导演卡！");
   } catch (e) {
-    toast("❌ 生成失败：" + e.message);
+    if (e.name === "AbortError") toast("⏹️ 已取消导演卡生成");
+    else toast("❌ 生成失败：" + e.message);
   } finally {
     btn.disabled = false;
     btn.textContent = "✨ AI按卷纲生成导演卡";
@@ -2349,7 +2554,7 @@ async function proposeTrackerSync() {
   btn.disabled = true;
   btn.textContent = "⏳ 分析新章中...";
   try {
-    const res = await api("/api/projects/propose_tracker_sync", {
+    const res = await apiTracked("/api/projects/propose_tracker_sync", {
       book_id: ACTIVE_BOOK.id,
       chapter_title: chapterTitle,
       chapter_content: content,
@@ -2357,10 +2562,16 @@ async function proposeTrackerSync() {
       api_base: document.getElementById("customApiBase").value.trim(),
       api_key: document.getElementById("customApiKey").value.trim(),
       model: document.getElementById("modelInput").value.trim() || "deepseek-chat"
+    }, {
+      label: `🔄 AI 同步记忆追踪表（${chapterTitle}）`,
+      onProgress: (p) => {
+        btn.textContent = `⏳ 同步 ${p.chars || 0}字 (${p.elapsedSec}s)`;
+      }
     });
     openDocDiffModal("tracker", `🧠 AI 同步《02_记忆与状态追踪表.md》审核（基于：${chapterTitle}）`, res.old_tracker, res.proposed_tracker);
   } catch (e) {
-    toast("❌ 状态同步分析失败：" + e.message);
+    if (e.name === "AbortError") toast("⏹️ 已取消追踪表同步");
+    else toast("❌ 状态同步分析失败：" + e.message);
   } finally {
     btn.disabled = false;
     btn.textContent = "🔄 AI同步追踪表";
@@ -2658,11 +2869,36 @@ async function runStream(polishOnly, opts = {}) {
   statusText.textContent = polishOnly ? "正在流式重跑二轮润色..." : "正在连接模型...";
   liveChars.textContent = "0 字";
 
-  if (!polishOnly) lastResult = { draft: "", final: "" };
-  else lastResult.final = "";
+  if (!polishOnly) {
+    lastResult = { draft: "", final: "" };
+    switchOutTab("draft");
+    editor.value = "";
+  } else {
+    lastResult.final = "";
+    switchOutTab("final");
+  }
 
   document.getElementById("diffLegend").style.display = "none";
   streamAbortCtrl = new AbortController();
+
+  const streamStartedAt = Date.now();
+  let streamStageLabel = polishOnly ? "✨ [二轮润色] 等待模型首字..." : "📝 [初稿] 等待模型首字...";
+  let streamGotFirstDelta = false;
+  globalAiDepth++;
+  const streamCancel = () => {
+    stopStream();
+    if (autoLoopRunning) stopAutoLoop();
+  };
+  showGlobalAiBar(opts.progressTitle || (polishOnly ? "✨ 流式润色正文" : "✍️ 流式生成章节正文"), streamStageLabel, "0 字", "", streamCancel);
+  const streamWaitTimer = setInterval(() => {
+    const sec = ((Date.now() - streamStartedAt) / 1000).toFixed(1);
+    const tEl = document.getElementById("globalAiTimer");
+    if (tEl) tEl.textContent = sec + "s";
+    if (!streamGotFirstDelta) {
+      statusText.textContent = `${streamStageLabel}（已等待 ${sec}s）`;
+      showGlobalAiBar(opts.progressTitle || (polishOnly ? "✨ 流式润色正文" : "✍️ 流式生成章节正文"), `${streamStageLabel}（已等待 ${sec}s）`, liveChars.textContent || "0 字", "", streamCancel);
+    }
+  }, 350);
 
   const handleSseLine = (rawLine, state) => {
     const line = rawLine.trimEnd();
@@ -2671,13 +2907,19 @@ async function runStream(polishOnly, opts = {}) {
     } else if (line.startsWith("data:")) {
       const data = JSON.parse(line.slice(5).trim());
       if (state.curEvent === "stage") {
-        statusText.textContent = (data.stage === "draft" ? "📝 [阶段 1/2] " : "✨ [阶段 2/2] ") + data.message;
+        streamGotFirstDelta = false;
+        streamStageLabel = (data.stage === "draft" ? "📝 [阶段 1/2] " : "✨ [阶段 2/2] ") + data.message;
+        statusText.textContent = streamStageLabel;
+        showGlobalAiBar(opts.progressTitle || (polishOnly ? "✨ 流式润色正文" : "✍️ 流式生成章节正文"), streamStageLabel, liveChars.textContent || "0 字", "", streamCancel);
         if (data.stage === "draft") switchOutTab("draft");
         if (data.stage === "polish") switchOutTab("final");
       } else if (state.curEvent === "thinking") {
+        streamGotFirstDelta = true;
         const prefix = data.stage === "draft" ? "🧠 [初稿思考中]" : "🧠 [润色思考中]";
         statusText.textContent = `${prefix} 模型正在推理规划（已思考 ${data.chars} 字）...`;
+        showGlobalAiBar(opts.progressTitle || (polishOnly ? "✨ 流式润色正文" : "✍️ 流式生成章节正文"), statusText.textContent, `思考 ${data.chars} 字`, "", streamCancel);
       } else if (state.curEvent === "delta") {
+        streamGotFirstDelta = true;
         if (data.stage === "draft") {
           lastResult.draft += data.text;
           if (outTab === "draft") {
@@ -2686,6 +2928,8 @@ async function runStream(polishOnly, opts = {}) {
             liveChars.textContent = lastResult.draft.length + " 字";
             document.getElementById("outCount").textContent = lastResult.draft.length + " 字";
           }
+          const tail = lastResult.draft.slice(-100).replace(/[\r\n]+/g, " ").trim();
+          showGlobalAiBar(opts.progressTitle || "✍️ 流式生成章节正文", "📝 正在吐字生成初稿...", `初稿 ${lastResult.draft.length} 字`, tail, streamCancel);
         } else if (data.stage === "polish") {
           lastResult.final += data.text;
           if (outTab === "final") {
@@ -2694,6 +2938,8 @@ async function runStream(polishOnly, opts = {}) {
             liveChars.textContent = lastResult.final.length + " 字";
             document.getElementById("outCount").textContent = lastResult.final.length + " 字";
           }
+          const tail = lastResult.final.slice(-100).replace(/[\r\n]+/g, " ").trim();
+          showGlobalAiBar(opts.progressTitle || "✨ 流式润色正文", "✨ 正在主编去油润色...", `定稿 ${lastResult.final.length} 字`, tail, streamCancel);
         }
       } else if (state.curEvent === "done") {
         lastResult.draft = normalizeHardcodedEntitiesOnly(data.draft || "");
@@ -2783,6 +3029,9 @@ async function runStream(polishOnly, opts = {}) {
       streamOutcome = { ok: false, aborted: false, error: err.message, text: "" };
     }
   } finally {
+    clearInterval(streamWaitTimer);
+    globalAiDepth = Math.max(0, globalAiDepth - 1);
+    hideGlobalAiBar();
     streamAbortCtrl = null;
     editor.readOnly = false;
     genBtn.disabled = false;
@@ -2856,7 +3105,32 @@ function detectSevereBibleConflict(reportText) {
   return { severe: false, reason: "" };
 }
 
-async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, chapterContent, signal) {
+function setAutoLoopStepState(stepIdx, state) {
+  const wrap = document.getElementById("autoLoopSteps");
+  if (wrap) wrap.style.display = "flex";
+  for (let i = 1; i <= 5; i++) {
+    const el = document.getElementById("alStep" + i);
+    if (!el) continue;
+    if (stepIdx === 0) {
+      el.className = "loop-step";
+    } else if (i === stepIdx) {
+      el.className = "loop-step " + state;
+    } else if (i < stepIdx && !el.classList.contains("error")) {
+      el.className = "loop-step done";
+    }
+  }
+}
+
+function mirrorAutoLoopToRightPanel(text, rightChars = "") {
+  const sb = document.getElementById("streamStatus");
+  const st = document.getElementById("streamStatusText");
+  const lc = document.getElementById("streamLiveChars");
+  if (sb) sb.style.display = "flex";
+  if (st) st.textContent = text;
+  if (lc && rightChars !== null) lc.textContent = rightChars;
+}
+
+async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, chapterContent, signal, chapterTag = "") {
   const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
   const payload = {
     book_id: bookId,
@@ -2880,51 +3154,73 @@ async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, 
   if (outBox) outBox.textContent = "";
   lastBibleAuditReport = "";
 
-  const resp = await fetch("/api/bible/check_stream", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal,
-    body: JSON.stringify(payload)
-  });
-  if (!resp.ok) {
-    let errMsg = `HTTP ${resp.status}`;
-    try { const j = await resp.json(); if (j.error) errMsg = j.error; } catch {}
-    throw new Error(errMsg);
-  }
-  const reader = resp.body.getReader();
-  const decoder = new TextDecoder("utf-8");
-  let buffer = "";
-  let curEvent = "";
-  const handleLine = (rawLine) => {
-    const line = rawLine.trimEnd();
-    if (line.startsWith("event:")) curEvent = line.slice(6).trim();
-    else if (line.startsWith("data:")) {
-      const data = JSON.parse(line.slice(5).trim());
-      if (curEvent === "delta") {
-        lastBibleAuditReport += data.text;
-        if (outBox) outBox.innerHTML = renderMarkdownHtml(lastBibleAuditReport);
-        if (liveChars) liveChars.textContent = lastBibleAuditReport.length + " 字";
-      } else if (curEvent === "done") {
-        lastBibleAuditReport = normalizeHardcodedEntitiesOnly(data.report || lastBibleAuditReport);
-        if (outBox) outBox.innerHTML = renderMarkdownHtml(lastBibleAuditReport);
-        if (statusText) statusText.textContent = `✅ 自动抽检完成（${chapterTitle}）`;
-        if (liveChars) liveChars.textContent = lastBibleAuditReport.length + " 字";
-        if (fixBar && ACTIVE_BOOK && !ACTIVE_BOOK.archived) fixBar.style.display = "flex";
-      } else if (curEvent === "error") {
-        throw new Error(data.error);
-      }
+  const startedAt = Date.now();
+  globalAiDepth++;
+  const titleLabel = `🛡️ 自动抽检防吃书${chapterTag ? ` (${chapterTag})` : ""}：${chapterTitle}`;
+  showGlobalAiBar(titleLabel, "正在对照圣经与追踪表核查...", "0 字", "", () => stopAutoLoop());
+  const bcTimer = setInterval(() => {
+    const tEl = document.getElementById("globalAiTimer");
+    if (tEl) tEl.textContent = ((Date.now() - startedAt) / 1000).toFixed(1) + "s";
+  }, 300);
+
+  try {
+    const resp = await fetch("/api/bible/check_stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal,
+      body: JSON.stringify(payload)
+    });
+    if (!resp.ok) {
+      let errMsg = `HTTP ${resp.status}`;
+      try { const j = await resp.json(); if (j.error) errMsg = j.error; } catch {}
+      throw new Error(errMsg);
     }
-  };
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop();
-    for (const l of lines) handleLine(l);
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    let curEvent = "";
+    const handleLine = (rawLine) => {
+      const line = rawLine.trimEnd();
+      if (line.startsWith("event:")) curEvent = line.slice(6).trim();
+      else if (line.startsWith("data:")) {
+        const data = JSON.parse(line.slice(5).trim());
+        if (curEvent === "thinking") {
+          const msg = `🧠 抽检深度推理中（已思考 ${data.chars} 字）...`;
+          mirrorAutoLoopToRightPanel(`${chapterTag} ⑤ ${msg}`, `思考 ${data.chars} 字`);
+          showGlobalAiBar(titleLabel, msg, `思考 ${data.chars} 字`, "", () => stopAutoLoop());
+        } else if (curEvent === "delta") {
+          lastBibleAuditReport += data.text;
+          if (outBox) outBox.innerHTML = renderMarkdownHtml(lastBibleAuditReport);
+          if (liveChars) liveChars.textContent = lastBibleAuditReport.length + " 字";
+          const tail = lastBibleAuditReport.slice(-100).replace(/[\r\n]+/g, " ").trim();
+          mirrorAutoLoopToRightPanel(`${chapterTag} ⑤ 正在生成防吃书抽检报告...`, `${lastBibleAuditReport.length} 字`);
+          showGlobalAiBar(titleLabel, "🛡️ 正在输出防吃书抽检报告...", `${lastBibleAuditReport.length} 字`, tail, () => stopAutoLoop());
+        } else if (curEvent === "done") {
+          lastBibleAuditReport = normalizeHardcodedEntitiesOnly(data.report || lastBibleAuditReport);
+          if (outBox) outBox.innerHTML = renderMarkdownHtml(lastBibleAuditReport);
+          if (statusText) statusText.textContent = `✅ 自动抽检完成（${chapterTitle}）`;
+          if (liveChars) liveChars.textContent = lastBibleAuditReport.length + " 字";
+          if (fixBar && ACTIVE_BOOK && !ACTIVE_BOOK.archived) fixBar.style.display = "flex";
+        } else if (curEvent === "error") {
+          throw new Error(data.error);
+        }
+      }
+    };
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const l of lines) handleLine(l);
+    }
+    if (buffer.trim()) handleLine(buffer);
+    return lastBibleAuditReport;
+  } finally {
+    clearInterval(bcTimer);
+    globalAiDepth = Math.max(0, globalAiDepth - 1);
+    hideGlobalAiBar();
   }
-  if (buffer.trim()) handleLine(buffer);
-  return lastBibleAuditReport;
 }
 
 function viewLastAutoLoopReport() {
@@ -2986,18 +3282,23 @@ async function startAutoLoop() {
   try {
     for (let idx = 1; idx <= totalChaps; idx++) {
       if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
+      setAutoLoopStepState(0, "");
       const curVol = getActiveVolumeName() || activeVol;
       const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
+      const chTag = `第 ${idx}/${totalChaps} 章`;
 
       // Step 1: Scene Director Card
+      setAutoLoopStepState(1, "active");
       const existingCard = document.getElementById("sceneCardInput").value.trim();
       if (idx === 1 && useCurrentFirst && existingCard.length >= 20) {
-        setAutoLoopStatus(`第 ${idx}/${totalChaps} 章`, `🎬 第 ${idx}/${totalChaps} 章：沿用当前已有场景导演卡`);
-        appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 1/5 沿用当前已有场景导演卡 (${existingCard.length} 字)`);
+        setAutoLoopStatus(chTag, `🎬 ${chTag}：沿用当前已有场景导演卡`);
+        mirrorAutoLoopToRightPanel(`🤖 自动循环 [${chTag}] ① 沿用已有导演卡，准备流式写章...`, `${existingCard.length} 字`);
+        appendAutoLoopLog(`[${chTag}] 1/5 沿用当前已有场景导演卡 (${existingCard.length} 字)`);
       } else {
-        setAutoLoopStatus(`第 ${idx}/${totalChaps} 章`, `🎬 第 ${idx}/${totalChaps} 章：AI 按当前卷细纲与最新记忆表生成导演卡...`);
-        appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 1/5 AI 生成场景导演卡...`);
-        const cardRes = await api("/api/projects/gen_scene_card", {
+        setAutoLoopStatus(chTag, `🎬 ${chTag}：AI 按当前卷细纲与最新记忆表生成导演卡...`);
+        mirrorAutoLoopToRightPanel(`🤖 自动循环 [${chTag}] ① 正在生成场景导演卡（实时进度见顶部栏）...`, "0 字");
+        appendAutoLoopLog(`[${chTag}] 1/5 AI 生成场景导演卡...`);
+        const cardRes = await apiTracked("/api/projects/gen_scene_card", {
           book_id: ACTIVE_BOOK.id,
           volume: curVol,
           idea: loopIdea || `按当前卷细纲与最新记忆追踪表无缝推进下一章（自动连载第 ${idx}/${totalChaps} 轮）`,
@@ -3005,12 +3306,22 @@ async function startAutoLoop() {
           mount_vol_outline: document.getElementById("chkMountVolOutline").checked,
           mount_prev: document.getElementById("chkMountPrev").checked,
           ...getConfiguredModelParams()
-        }, autoLoopAbortCtrl.signal);
+        }, {
+          label: `🤖 自动连载 [${chTag}] ① AI 生成场景导演卡`,
+          signal: autoLoopAbortCtrl.signal,
+          onProgress: (p) => {
+            mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ① 导演卡：${p.stage || "生成中..."} (${p.elapsedSec}s)`, p.metricsText);
+            if (p.preview) {
+              document.getElementById("sceneCardInput").value = `⏳ 正在实时生成本章导演卡（已输出 ${p.chars || 0} 字，耗时 ${p.elapsedSec}s）...\n\n...${p.preview}`;
+            }
+          }
+        });
         document.getElementById("sceneCardInput").value = cardRes.scene_card || "";
         renderPromptPreview();
         saveWorkspaceDraft();
-        appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 1/5 导演卡就绪 (${(cardRes.scene_card || "").length} 字)`);
+        appendAutoLoopLog(`[${chTag}] 1/5 导演卡就绪 (${(cardRes.scene_card || "").length} 字)`);
       }
+      setAutoLoopStepState(1, "done");
       if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
 
       // Compute unique next chapter filename
@@ -3024,21 +3335,30 @@ async function startAutoLoop() {
       lastSavedChapMeta = { bookId: "", volume: "", filename: "" };
 
       // Step 2: Stream Draft (+ Optional Polish)
-      setAutoLoopStatus(`第 ${idx}/${totalChaps} 章`, `✍️ 第 ${idx}/${totalChaps} 章：流式生成「${targetFilename}」中...`);
-      appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 2/5 流式生成正文「${targetFilename}」...`);
-      const genRes = await runStream(false, { silent: true, skipAutoAdvance: true });
+      setAutoLoopStepState(2, "active");
+      setAutoLoopStatus(chTag, `✍️ ${chTag}：流式生成「${targetFilename}」中...`);
+      appendAutoLoopLog(`[${chTag}] 2/5 流式生成正文「${targetFilename}」...`);
+      const genRes = await runStream(false, {
+        silent: true,
+        skipAutoAdvance: true,
+        progressTitle: `🤖 自动连载 [${chTag}] ② 写正文：${targetFilename}`
+      });
       // Re-lock buttons that runStream's finally re-enabled
       lockIds.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
       if (genRes.aborted || autoLoopStopRequested) { haltedReason = "手动停止"; break; }
       if (!genRes.ok || genRes.text.length < 60) {
+        setAutoLoopStepState(2, "error");
         haltedReason = `第 ${idx} 章正文生成异常：${genRes.error || "字数过短"}`;
         appendAutoLoopLog(`❌ ${haltedReason}`);
         break;
       }
-      appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 2/5 正文生成完成 (${genRes.text.length} 字)`);
+      setAutoLoopStepState(2, "done");
+      appendAutoLoopLog(`[${chTag}] 2/5 正文生成完成 (${genRes.text.length} 字)`);
 
       // Step 3: Save Chapter to Disk (never overwrite existing chapter)
-      setAutoLoopStatus(`第 ${idx}/${totalChaps} 章`, `💾 第 ${idx}/${totalChaps} 章：落盘入卷「${targetFilename}」...`);
+      setAutoLoopStepState(3, "active");
+      setAutoLoopStatus(chTag, `💾 ${chTag}：落盘入卷「${targetFilename}」...`);
+      mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ③ 正在落盘保存「${targetFilename}」...`, `${genRes.text.length} 字`);
       let saveRes = await api("/api/projects/save_chapter", {
         book_id: ACTIVE_BOOK.id,
         volume: curVol,
@@ -3065,21 +3385,31 @@ async function startAutoLoop() {
       await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
       lockIds.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
       completedChaps++;
-      appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 3/5 已落盘 → ${saveRes.rel_path || (curVol + "/" + savedFileName)}`);
+      setAutoLoopStepState(3, "done");
+      appendAutoLoopLog(`[${chTag}] 3/5 已落盘 → ${saveRes.rel_path || (curVol + "/" + savedFileName)}`);
       if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
 
       // Step 4: Auto AI Sync Memory Tracker (with anti-truncation safety guard)
-      setAutoLoopStatus(`第 ${idx}/${totalChaps} 章`, `🔄 第 ${idx}/${totalChaps} 章：AI 同步记忆与状态追踪表...`);
-      appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 4/5 AI 同步记忆追踪表...`);
-      const syncRes = await api("/api/projects/propose_tracker_sync", {
+      setAutoLoopStepState(4, "active");
+      setAutoLoopStatus(chTag, `🔄 ${chTag}：AI 同步记忆与状态追踪表...`);
+      mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ④ AI 正在分析新章并同步记忆追踪表...`, "0 字");
+      appendAutoLoopLog(`[${chTag}] 4/5 AI 同步记忆追踪表...`);
+      const syncRes = await apiTracked("/api/projects/propose_tracker_sync", {
         book_id: ACTIVE_BOOK.id,
         chapter_title: savedBaseName,
         chapter_content: genRes.text,
         ...getConfiguredModelParams()
-      }, autoLoopAbortCtrl.signal);
+      }, {
+        label: `🤖 自动连载 [${chTag}] ④ AI 同步记忆追踪表`,
+        signal: autoLoopAbortCtrl.signal,
+        onProgress: (p) => {
+          mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ④ 同步追踪表：${p.stage || "分析中..."} (${p.elapsedSec}s)`, p.metricsText);
+        }
+      });
       const oldTr = String(syncRes.old_tracker || ACTIVE_BOOK.tracker || "");
       const newTr = String(syncRes.proposed_tracker || "").trim();
       if (!newTr || (oldTr.length > 200 && newTr.length < Math.floor(oldTr.length * 0.35))) {
+        setAutoLoopStepState(4, "error");
         haltedReason = `第 ${idx} 章追踪表更新内容异常偏短（旧 ${oldTr.length} 字 → 新 ${newTr.length} 字），已暂停并弹出 Diff 供人工确认`;
         appendAutoLoopLog(`⚠️ ${haltedReason}`);
         openDocDiffModal("tracker", `⚠️ 自动循环暂停：请人工审核《02_记忆与状态追踪表.md》`, oldTr, newTr);
@@ -3093,34 +3423,42 @@ async function startAutoLoop() {
       ACTIVE_BOOK.tracker = newTr;
       renderBookEditorContent();
       renderPromptPreview();
-      appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 4/5 记忆追踪表已自动更新并备份旧版 (${newTr.length} 字)`);
+      setAutoLoopStepState(4, "done");
+      appendAutoLoopLog(`[${chTag}] 4/5 记忆追踪表已自动更新并备份旧版 (${newTr.length} 字)`);
       if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
 
       // Step 5: Interval Anti-Retcon Bible Check
       if (checkEvery > 0 && (idx % checkEvery === 0)) {
-        setAutoLoopStatus(`第 ${idx}/${totalChaps} 章 · 抽检中`, `🛡️ 第 ${idx}/${totalChaps} 章：架构模型抽检防吃书...`);
-        appendAutoLoopLog(`[第 ${idx}/${totalChaps} 章] 5/5 触发间隔抽检（每 ${checkEvery} 章），正在对照圣经与追踪表核查...`);
+        setAutoLoopStepState(5, "active");
+        setAutoLoopStatus(`${chTag} · 抽检中`, `🛡️ ${chTag}：架构模型抽检防吃书...`);
+        mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ⑤ 触发每 ${checkEvery} 章防吃书抽检中...`, "0 字");
+        appendAutoLoopLog(`[${chTag}] 5/5 触发间隔抽检（每 ${checkEvery} 章），正在对照圣经与追踪表核查...`);
         const report = await runBibleCheckForAutoLoop(
           ACTIVE_BOOK.id,
           curVol,
           savedFileName,
           savedBaseName,
           genRes.text,
-          autoLoopAbortCtrl.signal
+          autoLoopAbortCtrl.signal,
+          chTag
         );
         lastAutoLoopReport = report;
         document.getElementById("btnViewAutoLoopReport").style.display = "inline-block";
         const verdict = detectSevereBibleConflict(report);
         if (verdict.severe) {
-          appendAutoLoopLog(`🔴 [第 ${idx}/${totalChaps} 章] 抽检警报：${verdict.reason}`);
+          setAutoLoopStepState(5, "error");
+          appendAutoLoopLog(`🔴 [${chTag}] 抽检警报：${verdict.reason}`);
           if (pauseOnSevere) {
             haltedReason = `第 ${idx} 章防吃书抽检发现严重冲突（${verdict.reason}），已自动暂停供审阅`;
             toast("🔴 抽检发现严重吃书/硬冲突，自动循环已暂停！请点击「📄 查看抽检报告」");
             break;
           }
         } else {
-          appendAutoLoopLog(`✅ [第 ${idx}/${totalChaps} 章] 5/5 防吃书抽检通过！`);
+          setAutoLoopStepState(5, "done");
+          appendAutoLoopLog(`✅ [${chTag}] 5/5 防吃书抽检通过！`);
         }
+      } else {
+        setAutoLoopStepState(5, "done");
       }
     }
   } catch (err) {
@@ -3323,11 +3661,11 @@ async function aiFillStyle() {
   btn.disabled = true;
   btn.textContent = "⏳ AI 生成中...";
   try {
-    const res = await api("/api/styles/ai_fill", {
+    const res = await apiTracked("/api/styles/ai_fill", {
       idea,
       existing_prompt: document.getElementById("stPrompt").value.trim(),
       ...getConfiguredModelParams()
-    });
+    }, { label: "🎨 AI 生成文风与范文锚点" });
     const it = res.item;
     if (!editingOrigIds.style) {
       editingStyleStatus = "pending";
@@ -3341,7 +3679,8 @@ async function aiFillStyle() {
     document.getElementById("styleEditorHeading").textContent = `✨ AI 已填写文风（待保存）：${it.name || ""}`;
     toast("✨ AI 已填好文风表单与 Few-Shot 范文锚点！微调后可保存或直接入档。");
   } catch (e) {
-    toast("❌ AI 填写文风失败：" + e.message);
+    if (e.name === "AbortError") toast("⏹️ 已取消文风生成");
+    else toast("❌ AI 填写文风失败：" + e.message);
   } finally {
     btn.disabled = false;
     btn.textContent = oldLabel;
@@ -3420,10 +3759,10 @@ async function aiCreateRule() {
   btn.disabled = true;
   btn.textContent = "⏳ AI 创造中...";
   try {
-    const res = await api("/api/rules/ai_create", {
+    const res = await apiTracked("/api/rules/ai_create", {
       idea,
       ...getConfiguredModelParams()
-    });
+    }, { label: "🧱 AI 创造铁律分块" });
     const it = res.item;
     editingOrigIds.rule = "";
     document.getElementById("rlId").value = it.id || ("rule_" + Date.now());
@@ -3436,7 +3775,8 @@ async function aiCreateRule() {
     renderRulesManager();
     toast("✨ AI 已创造新铁律分块！检查无误后点击「💾 保存铁律分块」即可生效。");
   } catch (e) {
-    toast("❌ AI 创造铁律失败：" + e.message);
+    if (e.name === "AbortError") toast("⏹️ 已取消铁律创造");
+    else toast("❌ AI 创造铁律失败：" + e.message);
   } finally {
     btn.disabled = false;
     btn.textContent = oldLabel;
@@ -3777,18 +4117,19 @@ async function synthesizeWorldbuild(docType) {
     if (docType === "vol_outline" && !volName) {
       return toast("本书尚无分卷目录，请先在书库新建分卷！");
     }
-    const res = await api("/api/worldbuild/synthesize", {
+    const res = await apiTracked("/api/worldbuild/synthesize", {
       book_id: ACTIVE_BOOK.id,
       volume: volName,
       doc_type: docType,
       messages: wbMessages,
       character_ids: checkedChars,
       ...getWorldbuildModelParams()
-    });
+    }, { label: `🧭 提炼《${docType === "vol_outline" ? volName + "细纲" : (DOC_TYPE_LABELS[docType] || docType)}》` });
     const label = docType === "vol_outline" ? `当前卷《${res.volume || volName}》细纲` : (DOC_TYPE_LABELS[docType] || docType);
     openDocDiffModal(docType, `🧭 从世界观问答沉淀《${label}》（Diff 审核）`, res.old_content, res.proposed_content, res.volume || volName);
   } catch (e) {
-    toast("❌ 沉淀生成失败：" + e.message);
+    if (e.name === "AbortError") toast("⏹️ 已取消提炼");
+    else toast("❌ 沉淀生成失败：" + e.message);
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = oldLabel; }
   }
@@ -3802,13 +4143,13 @@ async function createBookFromWorldbuild() {
   btn.textContent = "⏳ 正在生成全套三件套...";
   try {
     const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
-    const syn = await api("/api/worldbuild/synthesize", {
+    const syn = await apiTracked("/api/worldbuild/synthesize", {
       book_id: "",
       doc_type: "all",
       messages: wbMessages,
       character_ids: checkedChars,
       ...getWorldbuildModelParams()
-    });
+    }, { label: "📚 基于世界观问答一键生成新书三件套" });
     const title = prompt("确认新书书名（已从问答自动拟定，可修改）：", syn.title || "未命名新书");
     if (!title || !title.trim()) return;
     const genre = prompt("确认题材与基调：", syn.genre || "原创世界观") || "";
@@ -3989,16 +4330,17 @@ async function proposeBibleFix(docType) {
   const label = docType === "vol_outline" ? `当前卷《${volName}》细纲` : (DOC_TYPE_LABELS[docType] || docType);
   toast(`⏳ 正在根据检查报告生成《${label}》修订提案...`);
   try {
-    const res = await api("/api/bible/propose_fix", {
+    const res = await apiTracked("/api/bible/propose_fix", {
       book_id: ACTIVE_BOOK.id,
       volume: volName,
       doc_type: docType,
       audit_report: lastBibleAuditReport,
       ...getWorldbuildModelParams()
-    });
+    }, { label: `🛠️ AI 按报告修订《${label}》` });
     openDocDiffModal(docType, `🛠️ 按圣经检查报告修订《${label}》（Diff 审核）`, res.old_content, res.proposed_content, res.volume || volName);
   } catch (e) {
-    toast("❌ 生成修订提案失败：" + e.message);
+    if (e.name === "AbortError") toast("⏹️ 已取消修订提案生成");
+    else toast("❌ 生成修订提案失败：" + e.message);
   }
 }
 
