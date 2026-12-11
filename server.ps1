@@ -905,36 +905,21 @@ function Format-WorldbuildTranscript {
     return ($lines -join "`n`n---`n`n")
 }
 
-function Get-WorldbuildHistory {
-    param([string]$BookId, [bool]$PreferArchived = $false)
-    $loc = Resolve-BookDir -BookId $BookId -PreferArchived $PreferArchived
-    $hPath = Join-Path $loc.Dir "worldbuild_chat.json"
-    if (-not (Test-Path $hPath)) { return @() }
-    try {
-        $raw = Read-TextSafe $hPath
-        if ([string]::IsNullOrWhiteSpace($raw)) { return @() }
-        $parsed = $raw | ConvertFrom-Json
-        if ($null -eq $parsed) { return @() }
-        return @($parsed)
-    } catch {
-        $bak = "$hPath.corrupt.$(Get-Date -Format 'yyyyMMdd_HHmmss').bak"
-        try { Copy-Item $hPath $bak -Force -ErrorAction SilentlyContinue } catch {}
-        Write-ServerLog "ERROR" "worldbuild_chat.json 解析失败 ($hPath)，已备份至 $bak : $($_.Exception.Message)"
-        throw "世界观对话历史文件损坏（已自动备份至 $(Split-Path -Leaf $bak)），请检查原文件后再重试。"
+function Get-AutoSessionTitle {
+    param($Messages, [string]$Fallback = "新对话")
+    foreach ($m in @($Messages)) {
+        if ($m -and $m.role -eq "user" -and $m.content) {
+            $t = ([string]$m.content -replace '[\r\n\t]+', ' ').Trim()
+            if ($t.Length -gt 0) {
+                return $(if ($t.Length -gt 20) { $t.Substring(0, 20) + "…" } else { $t })
+            }
+        }
     }
+    return $Fallback
 }
 
-function Save-WorldbuildHistory {
-    param([string]$BookId, $Messages)
-    $id = Sanitize-Id $BookId
-    $bDir = Join-Path $ProjectsDir $id
-    if (-not (Test-Path $bDir)) {
-        $archDir = Join-Path $ArchiveDir $id
-        if (Test-Path $archDir) {
-            throw "当前作品已归档只读，无法保存世界观对话历史: $id"
-        }
-        throw "未找到作品目录，世界观对话历史未能保存: $id"
-    }
+function Normalize-ChatMessages {
+    param($Messages)
     $arr = @()
     foreach ($m in @($Messages)) {
         if ($m -and ($m.role -eq "user" -or $m.role -eq "assistant") -and $m.content) {
@@ -944,9 +929,128 @@ function Save-WorldbuildHistory {
             }
         }
     }
-    $hPath = Join-Path $bDir "worldbuild_chat.json"
-    $json = if ($arr.Count -eq 0) { "[]" } else { ConvertTo-Json -InputObject @($arr) -Depth 6 }
-    Write-TextSafe $hPath $json
+    return ,$arr
+}
+
+function Get-WorldbuildStore {
+    param([string]$BookId, [bool]$PreferArchived = $false)
+    $loc = Resolve-BookDir -BookId $BookId -PreferArchived $PreferArchived
+    $hPath = Join-Path $loc.Dir "worldbuild_chat.json"
+    if (-not (Test-Path $hPath)) {
+        return [ordered]@{ version = 2; active_session_id = ""; sessions = @() }
+    }
+    try {
+        $raw = Read-TextSafe $hPath
+        if ([string]::IsNullOrWhiteSpace($raw)) {
+            return [ordered]@{ version = 2; active_session_id = ""; sessions = @() }
+        }
+        $parsed = $raw | ConvertFrom-Json
+        if ($null -eq $parsed) {
+            return [ordered]@{ version = 2; active_session_id = ""; sessions = @() }
+        }
+        # V2 multi-session format
+        if ($parsed -is [PSCustomObject] -and $parsed.PSObject.Properties["sessions"]) {
+            $normSessions = @()
+            foreach ($s in @($parsed.sessions)) {
+                if (-not $s) { continue }
+                $sid = if ($s.id) { [string]$s.id } else { "s_" + [Guid]::NewGuid().ToString("N").Substring(0, 8) }
+                $msgs = Normalize-ChatMessages $s.messages
+                $title = if ($s.title -and ([string]$s.title).Trim()) { ([string]$s.title).Trim() } else { Get-AutoSessionTitle $msgs "未命名对话" }
+                $normSessions += [ordered]@{
+                    id         = $sid
+                    title      = $title
+                    focus      = if ($s.focus) { [string]$s.focus } else { "worldbuild" }
+                    updated_at = if ($s.updated_at) { [string]$s.updated_at } else { (Get-Date).ToString("yyyy-MM-dd HH:mm:ss") }
+                    messages   = $msgs
+                }
+            }
+            $actId = if ($parsed.active_session_id) { [string]$parsed.active_session_id } else { "" }
+            if ($normSessions.Count -gt 0 -and -not ($normSessions | Where-Object { $_.id -eq $actId })) {
+                $actId = [string]$normSessions[0].id
+            }
+            return [ordered]@{ version = 2; active_session_id = $actId; sessions = $normSessions }
+        }
+        # Legacy flat message array -> wrap seamlessly into 1 session
+        $legacyMsgs = Normalize-ChatMessages $parsed
+        if ($legacyMsgs.Count -eq 0) {
+            return [ordered]@{ version = 2; active_session_id = ""; sessions = @() }
+        }
+        $legacyTs = (Get-Item $hPath).LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss")
+        $legacySess = [ordered]@{
+            id         = "s_legacy"
+            title      = Get-AutoSessionTitle $legacyMsgs "历史世界观问答"
+            focus      = "worldbuild"
+            updated_at = $legacyTs
+            messages   = $legacyMsgs
+        }
+        return [ordered]@{ version = 2; active_session_id = "s_legacy"; sessions = @($legacySess) }
+    } catch {
+        $bak = "$hPath.corrupt.$(Get-Date -Format 'yyyyMMdd_HHmmss').bak"
+        try { Copy-Item $hPath $bak -Force -ErrorAction SilentlyContinue } catch {}
+        Write-ServerLog "ERROR" "worldbuild_chat.json 解析失败 ($hPath)，已备份至 $bak : $($_.Exception.Message)"
+        throw "世界观对话历史文件损坏（已自动备份至 $(Split-Path -Leaf $bak)），请检查原文件后再重试。"
+    }
+}
+
+function Save-WorldbuildStore {
+    param([string]$BookId, $Sessions, [string]$ActiveSessionId = "")
+    $loc = Resolve-BookDir -BookId $BookId -PreferArchived $false
+    if ($loc.Archived) {
+        throw "当前作品已归档只读，无法保存世界观对话历史: $($loc.Id)"
+    }
+    $normSessions = @()
+    foreach ($s in @($Sessions)) {
+        if (-not $s) { continue }
+        $sid = if ($s.id) { [string]$s.id } else { "s_" + [Guid]::NewGuid().ToString("N").Substring(0, 8) }
+        $msgs = Normalize-ChatMessages $s.messages
+        $rawTitle = if ($s.title) { ([string]$s.title).Trim() } else { "" }
+        $title = if ($rawTitle -and $rawTitle -ne "新对话") { $rawTitle } else { Get-AutoSessionTitle $msgs "新对话" }
+        $normSessions += [ordered]@{
+            id         = $sid
+            title      = $title
+            focus      = if ($s.focus) { [string]$s.focus } else { "worldbuild" }
+            updated_at = if ($s.updated_at) { [string]$s.updated_at } else { (Get-Date).ToString("yyyy-MM-dd HH:mm:ss") }
+            messages   = $msgs
+        }
+    }
+    $actId = $ActiveSessionId
+    if ($normSessions.Count -gt 0 -and -not ($normSessions | Where-Object { $_.id -eq $actId })) {
+        $actId = [string]$normSessions[0].id
+    }
+    $store = [ordered]@{
+        version           = 2
+        active_session_id = $actId
+        sessions          = $normSessions
+    }
+    $hPath = Join-Path $loc.Dir "worldbuild_chat.json"
+    Write-TextSafe $hPath (ConvertTo-Json -InputObject $store -Depth 8)
+    return $store
+}
+
+function Upsert-WorldbuildSession {
+    param([string]$BookId, [string]$SessionId, [string]$Title, [string]$Focus, $Messages)
+    $store = Get-WorldbuildStore -BookId $BookId -PreferArchived $false
+    $existing = @($store.sessions)
+    $sid = if ($SessionId -and $SessionId.Trim()) { $SessionId.Trim() } elseif ($store.active_session_id) { [string]$store.active_session_id } else { "s_" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+    $msgs = Normalize-ChatMessages $Messages
+    $nowStr = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+
+    $oldSess = $existing | Where-Object { $_.id -eq $sid } | Select-Object -First 1
+    $candTitle = if ($Title -and $Title.Trim()) { $Title.Trim() } elseif ($oldSess -and $oldSess.title) { [string]$oldSess.title } else { "" }
+    $finalTitle = if ($candTitle -and $candTitle -ne "新对话") { $candTitle } else { Get-AutoSessionTitle $msgs "新对话" }
+    $finalFocus = if ($Focus) { $Focus } elseif ($oldSess -and $oldSess.focus) { [string]$oldSess.focus } else { "worldbuild" }
+
+    $updatedSess = [ordered]@{
+        id         = $sid
+        title      = $finalTitle
+        focus      = $finalFocus
+        updated_at = $nowStr
+        messages   = $msgs
+    }
+    $others = @($existing | Where-Object { $_.id -ne $sid })
+    $newList = @($updatedSess) + $others
+    [void](Save-WorldbuildStore -BookId $BookId -Sessions $newList -ActiveSessionId $sid)
+    return $updatedSess
 }
 
 function Add-LocalCorsHeader {
@@ -1449,22 +1553,35 @@ function Invoke-HttpRequest {
                 $q = Get-QueryMap $req
                 $bookId = [string]$q["book_id"]
                 if (-not $bookId) {
-                    Send-Response $req $res 200 "application/json" '{"ok":true,"messages":[]}'
+                    Send-Response $req $res 200 "application/json" '{"ok":true,"active_session_id":"","sessions":[],"messages":[]}'
                     continue
                 }
                 $preferArch = ($q["archived"] -eq "1" -or $q["archived"] -eq "true")
-                $hist = @(Get-WorldbuildHistory -BookId $bookId -PreferArchived $preferArch)
-                Send-Response $req $res 200 "application/json" (@{ ok = $true; messages = $hist } | ConvertTo-Json -Depth 6)
+                $store = Get-WorldbuildStore -BookId $bookId -PreferArchived $preferArch
+                $sessions = @($store.sessions)
+                $actId = [string]$store.active_session_id
+                $actSess = $sessions | Where-Object { $_.id -eq $actId } | Select-Object -First 1
+                $actMsgs = if ($actSess) { @($actSess.messages) } else { @() }
+                Send-Response $req $res 200 "application/json" (@{
+                    ok                = $true
+                    active_session_id = $actId
+                    sessions          = $sessions
+                    messages          = $actMsgs
+                } | ConvertTo-Json -Depth 8)
                 continue
             }
 
             if ($method -eq "POST" -and $path -eq "/api/worldbuild/save_history") {
                 $body = Read-RequestJson $req
                 $bookId = [string]$body.book_id
-                if ($bookId) {
-                    Save-WorldbuildHistory -BookId $bookId -Messages $body.messages
+                if (-not $bookId) { throw "缺少作品 ID" }
+                if ($null -ne $body.sessions) {
+                    $saved = Save-WorldbuildStore -BookId $bookId -Sessions $body.sessions -ActiveSessionId ([string]$body.active_session_id)
+                    Send-Response $req $res 200 "application/json" (@{ ok = $true; active_session_id = $saved.active_session_id; count = @($saved.sessions).Count } | ConvertTo-Json)
+                } else {
+                    $up = Upsert-WorldbuildSession -BookId $bookId -SessionId ([string]$body.session_id) -Title ([string]$body.title) -Focus ([string]$body.focus) -Messages $body.messages
+                    Send-Response $req $res 200 "application/json" (@{ ok = $true; session_id = $up.id; title = $up.title } | ConvertTo-Json)
                 }
-                Send-Response $req $res 200 "application/json" (@{ ok = $true } | ConvertTo-Json)
                 continue
             }
 
@@ -1530,16 +1647,20 @@ function Invoke-HttpRequest {
                     Write-SseEvent $outStream "stage" @{ stage = "chat"; message = "世界观架构师思考中..." }
                     $reply = Invoke-LLMChatStream -Messages $chatMsgs -Model $model -Temp $temp -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -Stage "chat" -OutStream $outStream
                     $saveErr = ""
+                    $savedSid = [string]$body.session_id
+                    $savedTitle = [string]$body.session_title
                     if ($bookId -and $reply) {
                         $rawHist += @{ role = "assistant"; content = $reply }
                         try {
-                            Save-WorldbuildHistory -BookId $bookId -Messages $rawHist
+                            $up = Upsert-WorldbuildSession -BookId $bookId -SessionId $savedSid -Title $savedTitle -Focus $focus -Messages $rawHist
+                            $savedSid = $up.id
+                            $savedTitle = $up.title
                         } catch {
                             $saveErr = $_.Exception.Message
                             Write-ServerLog "WARN" "chat_stream 历史保存失败 ($bookId): $saveErr"
                         }
                     }
-                    Write-SseEvent $outStream "done" @{ ok = $true; reply = $reply; save_error = $saveErr }
+                    Write-SseEvent $outStream "done" @{ ok = $true; reply = $reply; session_id = $savedSid; session_title = $savedTitle; save_error = $saveErr }
                 } catch {
                     if ($_.Exception.Message -ne "__CLIENT_ABORTED__") {
                         try { Write-SseEvent $outStream "error" @{ ok = $false; error = $_.Exception.Message } } catch {}
