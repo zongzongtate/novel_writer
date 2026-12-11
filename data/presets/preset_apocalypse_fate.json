@@ -3,7 +3,7 @@
   "name": "冰河末世·战损反客为主组合",
   "description": "适配废土/极寒/孤岛求生题材，强化冷暖感官反差与生死边缘的克制疯批独占。",
   "style_id": "cold_apocalypse",
-  "rule_ids": ["01_anti_ai_slop", "02_human_speech", "03_slow_motion_tension", "04_sensory_replace_abstract", "05_dialogue_subtext", "07_adult_tension_boundary"],
+  "rule_ids": ["01_anti_ai_slop", "02_human_speech", "03_slow_motion_tension", "04_sensory_replace_abstract", "05_dialogue_subtext", "07_adult_tension_boundary", "08_cut_filler_dialogue"],
   "character_ids": ["chen_zong", "chen_xi"],
   "polisher_id": "chief_editor_anti_slop",
   "model": "deepseek-chat",
