@@ -708,6 +708,38 @@ function Split-MarkdownIntoChapterOutlines {
     return $finalList
 }
 
+function Get-DefaultChapterOutlineTemplate {
+    return @"
+# 第XXX章 章节标题
+
+【承接】紧接上一章收尾定格与角色当前状态（说明承接点与时间衔接）。
+【场景】时间、地点、核心空间环境与单/多场景说明。
+【在场人】出场角色及当前相对位置/关系状态。
+【动作序列】
+1. 节拍一：开场进入与外部压迫/局面定调
+2. 节拍二：核心试探、博弈或冲突升级的具体动作与台词
+3. 节拍三：张力顶点、微动作反差或反转节点
+4. 节拍四：局势收束与人物退场/状态落定
+【动作→心理（白话）】
+* 关键动作 → 潜台词与真实心理（用大白话直白点破，拒绝空泛抒情套话）
+【关键动作链（排死）】动作1→动作2→动作3→动作4（标明不可跳过的递进顺序与尺度/场景硬边界）。
+【收尾钩】本章最终定格画面与悬念钩子（在此定格，严禁抢写下一章）。
+【伏笔】本章埋设或回收的具体伏笔锚点。
+"@.Trim() + "`n"
+}
+
+function Get-BookOutlineTemplate {
+    param([string]$BookDir)
+    if ($BookDir) {
+        $p = Join-Path $BookDir "_outline_template.md"
+        if (Test-Path $p -PathType Leaf) {
+            $txt = (Read-TextSafe $p).Trim()
+            if ($txt) { return ($txt + "`n") }
+        }
+    }
+    return (Get-DefaultChapterOutlineTemplate)
+}
+
 function Get-ProjectDetail {
     param([string]$BookId, [bool]$PreferArchived = $false)
     $loc = Resolve-BookDir -BookId $BookId -PreferArchived $PreferArchived
@@ -785,18 +817,23 @@ function Get-ProjectDetail {
         $lastChapterTail = if ($fullLast.Length -gt 1500) { $fullLast.Substring($fullLast.Length - 1500) } else { $fullLast }
     }
 
+    $customTplPath = Join-Path $bDir "_outline_template.md"
+    $hasCustomTpl = (Test-Path $customTplPath -PathType Leaf) -and (-not [string]::IsNullOrWhiteSpace((Read-TextSafe $customTplPath)))
+
     return [ordered]@{
-        id                = $id
-        archived          = [bool]$loc.Archived
-        meta              = $meta
-        bible             = Read-TextSafe (Join-Path $bDir "00_设定圣经.md")
-        outline           = Read-TextSafe (Join-Path $bDir "01_全书总纲与分卷计划.md")
-        tracker           = Read-TextSafe (Join-Path $bDir "02_记忆与状态追踪表.md")
-        characters        = @(Read-JsonDir (Join-Path $bDir "characters"))
-        volumes           = $volumes
-        chapter_count     = $allChapters.Count
-        last_chapter_name = $lastChapterName
-        last_chapter_tail = $lastChapterTail
+        id                          = $id
+        archived                    = [bool]$loc.Archived
+        meta                        = $meta
+        bible                       = Read-TextSafe (Join-Path $bDir "00_设定圣经.md")
+        outline                     = Read-TextSafe (Join-Path $bDir "01_全书总纲与分卷计划.md")
+        tracker                     = Read-TextSafe (Join-Path $bDir "02_记忆与状态追踪表.md")
+        outline_template            = (Get-BookOutlineTemplate -BookDir $bDir)
+        has_custom_outline_template = [bool]$hasCustomTpl
+        characters                  = @(Read-JsonDir (Join-Path $bDir "characters"))
+        volumes                     = $volumes
+        chapter_count               = $allChapters.Count
+        last_chapter_name           = $lastChapterName
+        last_chapter_tail           = $lastChapterTail
     }
 }
 
@@ -1810,6 +1847,59 @@ function Invoke-HttpRequest {
                 continue
             }
 
+            # Save or reset per-book custom Chapter Outline Template (_outline_template.md)
+            if ($method -eq "POST" -and $path -eq "/api/projects/save_outline_template") {
+                $body = Read-RequestJson $req
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                $tplPath = Join-Path $loc.Dir "_outline_template.md"
+                $rawTpl = if ($null -ne $body.content) { ([string]$body.content).Trim() } else { "" }
+                if (-not $rawTpl) {
+                    if (Test-Path $tplPath -PathType Leaf) { Remove-Item $tplPath -Force -ErrorAction SilentlyContinue }
+                    Send-Response $req $res 200 "application/json" (@{
+                        ok               = $true
+                        has_custom       = $false
+                        outline_template = (Get-DefaultChapterOutlineTemplate)
+                    } | ConvertTo-Json -Depth 4)
+                    continue
+                }
+                Write-TextSafe $tplPath ($rawTpl + "`n")
+                Send-Response $req $res 200 "application/json" (@{
+                    ok               = $true
+                    has_custom       = $true
+                    outline_template = ($rawTpl + "`n")
+                } | ConvertTo-Json -Depth 4)
+                continue
+            }
+
+            # AI auto-extract reusable Chapter Outline Template from user-provided sample chapter outline(s)
+            if ($method -eq "POST" -and $path -eq "/api/projects/extract_outline_template") {
+                $body = Read-RequestJson $req
+                $llm = Resolve-LLMRequest $body
+                $sampleContent = if ($body.sample_content) { ([string]$body.sample_content).Trim() } else { "" }
+                if (-not $sampleContent) { throw "请先粘贴或提供一段范例章纲内容，AI 才能为你自动提取章纲模板！" }
+
+                $sys = "你是专业的小说写作工作流与提示词架构师。作者会提供一篇（或多篇）他们最满意的【章纲范例】，请你精准分析其结构骨架、栏目标签、描写颗粒度与排版习惯，反推提炼出一份【可直接复用的通用章纲模板】！`n【提取模板铁律】`n1. 100% 忠实保留原范例的全部栏目标签与顺序（例如原范例用了『【场景】』『【在场人】』『【动作序列】』『【动作→心理（白话）】』『【官能动作（排死）】』『【收尾钩】』『【伏笔】』等标签，必须原字保留这些标签，严禁擅自改名、合并或缩减成笼统的四段式！）；`n2. 完整保留原范例的排版形式与颗粒度（例如逐拍换行/编号列表、`动作 → 白话心理` 箭头映射、`动作1→动作2→...` 动作链、尺度/场景硬边界声明等）；`n3. 剥离范例中的具体人名与一次性情节，替换为清晰可执行的『[填写要求：...]』占位说明，让后续 AI 套用该模板生成任何新章细纲时都能精确复刻范例的节奏、口吻与密度；`n4. 若原范例缺少承接上章的锚点，可在最顶部轻轻补充一行可选的『【承接】...』，其余严格以范例为准；`n5. 首行统一用 `# 第XXX章 · 章节名`（或贴合范例的标题样式），只输出纯模板 Markdown 正文，严禁包裹代码块围栏或附加任何解释说明。"
+                $usr = "=== 作者提供的范例章纲内容 ===`n$sampleContent"
+                $rawTpl = Invoke-LLMOnce -System $sys -User $usr -Model $llm.Model -Temp 0.25 -ApiBase $llm.Cfg.ApiBase -ApiKey $llm.Cfg.ApiKey -RequiresKey $llm.Cfg.RequiresKey -Provider $llm.Provider -MaxTokens 4096 -TaskId ([string]$body.task_id)
+                $cleanTpl = (Clean-MarkdownFence (Strip-ThinkTags $rawTpl)).Trim() + "`n"
+
+                $didSave = $false
+                if ([bool]$body.auto_save -and $body.book_id) {
+                    $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                    if (-not $loc.Archived) {
+                        Write-TextSafe (Join-Path $loc.Dir "_outline_template.md") $cleanTpl
+                        $didSave = $true
+                    }
+                }
+                Send-Response $req $res 200 "application/json" (@{
+                    ok       = $true
+                    template = $cleanTpl
+                    saved    = $didSave
+                } | ConvertTo-Json -Depth 4)
+                continue
+            }
+
             # List all historical volume outline sources (disk _volume_outline.md, archived backups, and worldbuild_chat.json Q&A sessions)
             if ($method -eq "GET" -and $path -eq "/api/projects/legacy_outline_sources") {
                 $q = Get-QueryMap $req
@@ -1944,12 +2034,13 @@ function Invoke-HttpRequest {
 
                 if ($useAi) {
                     $llm = Resolve-LLMRequest $body
+                    $outlineTpl = Get-BookOutlineTemplate -BookDir $loc.Dir
                     $rangeDesc = if ($hasExplicitRange) {
                         "【仅提取并更新 第$('{0:D3}' -f $startNum)章 至 第$('{0:D3}' -f $endNum)章（共 $($endNum - $startNum + 1) 章）】——范围之外的任何章节严禁输出！"
                     } else {
                         "【从 第$('{0:D3}' -f $startNum)章 起按源文本实际包含的章节逐章整理】"
                     }
-                    $sys = "你是极其严谨的长篇小说章纲整理架构师。作者提供了一份【历史旧卷细纲 / 精选历史问答片段】，请严格按目标范围 $rangeDesc 将其整理或定向更新为本卷（$vName）的独立逐章细纲（章纲）。`n【范围锁定与精准更新铁律】`n1. 严格锁定目标范围：$(if ($hasExplicitRange) { "本次只允许输出 第$('{0:D3}' -f $startNum)章 到 第$('{0:D3}' -f $endNum)章 范围内的章纲，严禁从头重抽范围外的章节！" } else { "只整理源文本实际涉及的章节，切勿编造无关章节。" })`n2. 精准改写 + 零稀释保留：若下方提供了『目标范围内现有章纲』，请以其为底稿——源材料明确要求修改、替换、推翻或删减的情节必须果断按新内容彻底改写（不残留已作废旧剧情）；源材料未涉及改动的部分则完整保留原有具体动作、伏笔与细节密度，绝不把原本精细的章纲压缩稀释成空泛概括！`n3. 忠于源材料：完整保留源文本中的核心事件、名场面、反转与伏笔；每章拟定 4~8 字精准有画面感的章节名（严禁叫『自动续写』或『待定』），每章 200~450 字保持高信息密度。`n4. 【严格输出格式】：每一章必须严格以 <<<CHAPTER>>> 分隔，按如下格式输出（严禁包裹代码块围栏）：`n<<<CHAPTER>>>`nFILENAME: 第$('{0:D3}' -f $startNum)章_四到八字章名`nCONTENT:`n# 第$('{0:D3}' -f $startNum)章 四到八字章名`n* **承接起点与时空**：...`n* **核心冲突与推进阶梯**：...`n* **角色状态/关系变化与伏笔**：...`n* **章末定格钩子（防抢跑边界）**：..."
+                    $sys = "你是极其严谨的长篇小说章纲整理架构师。作者提供了一份【历史旧卷细纲 / 精选历史问答片段】，请严格按目标范围 $rangeDesc 将其整理或定向更新为本卷（$vName）的独立逐章细纲（章纲）。`n【范围锁定与精准更新铁律】`n1. 严格锁定目标范围：$(if ($hasExplicitRange) { "本次只允许输出 第$('{0:D3}' -f $startNum)章 到 第$('{0:D3}' -f $endNum)章 范围内的章纲，严禁从头重抽范围外的章节！" } else { "只整理源文本实际涉及的章节，切勿编造无关章节。" })`n2. 精准改写 + 零稀释保留：若下方提供了『目标范围内现有章纲』，请以其为底稿——源材料明确要求修改、替换、推翻或删减的情节必须果断按新内容彻底改写（不残留已作废旧剧情）；源材料未涉及改动的部分则完整保留原有具体动作、伏笔与细节密度，绝不把原本精细的章纲压缩稀释成空泛概括！`n3. 严格套用本书章纲模板：每章 CONTENT 必须严格按下方【本书章纲模板】的每一项栏目标签、分拍格式与颗粒度填写（严禁删减模板栏目或把分拍动作揉成一整段概括），每章拟定 4~8 字有画面感的精准章节名（严禁叫『自动续写』或『待定』）。`n4. 【严格输出分隔格式】：每一章必须严格以 <<<CHAPTER>>> 分隔（严禁包裹代码块围栏）：`n<<<CHAPTER>>>`nFILENAME: 第$('{0:D3}' -f $startNum)章_四到八字章名`nCONTENT:`n（严格套用下方【本书章纲模板】生成的完整单章细纲正文）`n`n=== 本书章纲模板（每章 CONTENT 必须严格按此骨架输出） ===`n$outlineTpl"
                     $usrParts = @()
                     if ($detailNow.bible) { $usrParts += "=== 本书《00_设定圣经》参考 ===`n$($detailNow.bible)" }
                     if ($prevNeighbor) { $usrParts += "=== 前序紧邻章纲《$($prevNeighbor.title)》（只读衔接边界，严禁重新输出！） ===`n$($prevNeighbor.content)" }
@@ -2043,7 +2134,7 @@ function Invoke-HttpRequest {
                 $existingCos = if ($vInfo.Volume) { @($vInfo.Volume.chapter_outlines) } else { @() }
                 $defaultStart = 1
                 if ($existingCos.Count -gt 0) {
-                    $maxCoNum = ($existingCos | Measure-Object -Property chapter_num -Maximum).Maximum
+                    $maxCoNum = ($existingCos | ForEach-Object { [int]$_.chapter_num } | Measure-Object -Maximum).Maximum
                     if ($maxCoNum -gt 0) { $defaultStart = [int]$maxCoNum + 1 }
                 } elseif ($detail.chapter_count -gt 0) {
                     $defaultStart = [int]$detail.chapter_count + 1
@@ -2063,7 +2154,8 @@ function Invoke-HttpRequest {
                     ($inRangeExisting | ForEach-Object { "--- 现有精细章纲：$($_.title) ---`n$($_.content.Trim())" }) -join "`n`n"
                 } else { "" }
 
-                $sys = "你是资深的长篇小说分章总策划。本系统采用【单章独立章纲 + 动态记忆追踪表】续写架构（写作台将整卷细纲替换为挂载当前单章细纲）。`n请结合《00_设定圣经》《01_全书轻总纲》《02_记忆与状态追踪表》及相邻章纲，为分卷【$vName】严格仅规划/升级 **第$('{0:D3}' -f $startChap)章 至 第$('{0:D3}' -f $endChap)章（共 $genCount 章）** 的独立逐章细纲！`n【规划与防稀释铁律】`n1. 严格锁定范围：仅输出 第$('{0:D3}' -f $startChap)章 至 第$('{0:D3}' -f $endChap)章，绝不重抽范围外的其他章节；`n2. 若提供了范围内现有章纲，必须完整保留原有有效精细情节与伏笔细节并做增量深化，严禁稀释压缩！`n3. 节奏递进不注水：每章聚焦核心冲突与高张力场次，章与章因果咬合，章末留明确悬念钩子与防抢跑边界；每章拟定 4~8 字精准有画面感的标题，每章 200~420 字；`n4. 【严格输出格式】：必须输出恰好 $genCount 个 <<<CHAPTER>>> 块，格式如下（严禁使用代码块围栏）：`n<<<CHAPTER>>>`nFILENAME: 第$('{0:D3}' -f $startChap)章_四到八字章名`nCONTENT:`n# 第$('{0:D3}' -f $startChap)章 四到八字章名`n* **承接起点与时空**：...`n* **核心冲突与推进阶梯**（2~3步）：...`n* **人物状态/关系推进与伏笔**：...`n* **章末定格钩子（防抢跑边界）**：..."
+                $outlineTpl = Get-BookOutlineTemplate -BookDir $loc.Dir
+                $sys = "你是资深的长篇小说分章总策划。本系统采用【单章独立章纲 + 动态记忆追踪表】续写架构（写作台将整卷细纲替换为挂载当前单章细纲）。`n请结合《00_设定圣经》《01_全书轻总纲》《02_记忆与状态追踪表》及相邻章纲，为分卷【$vName】严格仅规划/升级 **第$('{0:D3}' -f $startChap)章 至 第$('{0:D3}' -f $endChap)章（共 $genCount 章）** 的独立逐章细纲！`n【规划与模板铁律】`n1. 严格锁定范围：仅输出 第$('{0:D3}' -f $startChap)章 至 第$('{0:D3}' -f $endChap)章，绝不重抽范围外的其他章节；`n2. 若提供了范围内现有章纲，凡新要求明确修改的部分果断改写，未改动的有效细节完整保留不稀释；`n3. 严格套用下方【本书章纲模板】的每一项栏目标签、分拍结构与高密度颗粒度（严禁删减模板栏目或把逐拍动作压缩成笼统概括）；每章拟定 4~8 字精准有画面感的标题；`n4. 【严格输出分隔格式】：必须输出恰好 $genCount 个 <<<CHAPTER>>> 块（严禁使用代码块围栏）：`n<<<CHAPTER>>>`nFILENAME: 第$('{0:D3}' -f $startChap)章_四到八字章名`nCONTENT:`n（严格套用下方【本书章纲模板】生成的完整单章细纲正文）`n`n=== 本书章纲模板（每章 CONTENT 必须严格按此骨架输出） ===`n$outlineTpl"
                 $usrParts = @(
                     "=== 本书《00_设定圣经》 ===`n$($detail.bible)",
                     "=== 本书《01_全书总纲与分卷计划》（锚定本卷《$vName》走向） ===`n$($detail.outline)",
@@ -2125,7 +2217,8 @@ function Invoke-HttpRequest {
                 $nextCo = $allCos | Where-Object { $_.chapter_num -gt $chapNum } | Select-Object -First 1
 
                 $chapPrefix = ("第{0:D3}章" -f $chapNum)
-                $sys = "你是资深小说单章策划师。请结合《00_设定圣经》《01_全书轻总纲》《02_记忆与状态追踪表》以及相邻章纲，为分卷【$vName】的【$chapPrefix】撰写或精修一份高密度、可直接喂给写作模型的【单章细纲（章纲）】。`n【输出要求】`n1. 首行必须输出：`# $chapPrefix 四到八字章节标题`（必须拟定贴切有张力的章节名，严禁写『待定』或『自动续写』）；`n2. 包含 4 个精炼要点（总长 200~400 字）：`n   - `* **承接起点与时空**：`（无缝顺接记忆追踪表的上一章收尾定格与角色当前状态）`n   - `* **本章核心冲突与推进阶梯**：`（拆出 2~3 个具体递进动作/博弈节点，严禁重复已发生剧情）`n   - `* **人物状态/关系变化与伏笔**：`（本章需要埋设或回收的具体细节）`n   - `* **章末定格钩子（防抢跑边界）**：`（明确本章停在哪个画面，严禁抢写下一章内容）`n3. 只输出完整 Markdown 正文，严禁包裹代码块围栏或多余寒暄。"
+                $outlineTpl = Get-BookOutlineTemplate -BookDir $loc.Dir
+                $sys = "你是资深小说单章策划师。请结合《00_设定圣经》《01_全书轻总纲》《02_记忆与状态追踪表》以及相邻章纲，为分卷【$vName】的【$chapPrefix】撰写或精修一份高密度、可直接喂给写作模型的【单章细纲（章纲）】。`n【输出要求】`n1. 首行必须包含明确章号与 4~8 字有张力的章节标题（如 `# $chapPrefix · 章节标题`，严禁写『待定』或『自动续写』）；`n2. 严格按照下方【本书章纲模板】的全部栏目标签、分拍结构与描写密度填写，无缝承接记忆追踪表的上一章收尾定格并严禁抢写下一章内容；若提供了本章现有旧版章纲，凡作者要求修改的果断改写，未改动的有效细节保持高密度不稀释；`n3. 只输出完整 Markdown 正文，严禁包裹代码块围栏或多余寒暄。`n`n=== 本书章纲模板（必须严格遵循此结构与栏目标签） ===`n$outlineTpl"
                 $usrParts = @(
                     "=== 本书《00_设定圣经》 ===`n$($detail.bible)",
                     "=== 本书《01_全书总纲与分卷计划》 ===`n$($detail.outline)",
@@ -2638,7 +2731,7 @@ function Invoke-HttpRequest {
                     $fallbackStart = if ($startChap -gt 0) { $startChap } else {
                         $mNum = Get-ChapterNumberFromText $transcript
                         if ($mNum -gt 0) { $mNum } elseif ($allCosSyn.Count -gt 0) {
-                            $mx = ($allCosSyn | Measure-Object -Property chapter_num -Maximum).Maximum
+                            $mx = ($allCosSyn | ForEach-Object { [int]$_.chapter_num } | Measure-Object -Maximum).Maximum
                             if ($mx -gt 0) { [int]$mx + 1 } else { 1 }
                         } else { 1 }
                     }
@@ -2682,7 +2775,8 @@ function Invoke-HttpRequest {
                         "【精准局部增量】：只提取下方对话片段中明确讨论/修订的那几章，严禁从第001章开始把整卷全部从头重抽一遍！"
                     }
 
-                    $sys = "你是极其严谨的长篇小说逐章细纲定向更新专家。你的核心职责是【读取下方目标章节的现有章纲底稿 + 作者选定的对话片段】，严格只对目标范围内的章节执行精准更改、重写或补充，绝不允许从头到尾重抽范围外章纲！`n$rangeRule`n【精准改写与防稀释铁律】`n1. 该改则彻底改，未改则原密度保留：若下方提供了目标章节的『现有章纲底稿』，请先读透——凡是新对话片段明确要求修改、替换、推翻、删减或重排的桥段/人物/反转，必须果断按新意图彻底改写（绝不把被推翻的旧剧情和新剧情生硬拼在一起）；而新对话未要求改动、仍有效的具体动作、潜台词与伏笔细节则必须完整保留其精细度，绝不允许被顺手稀释成两三句概括！`n2. 严禁越界修改：前序/后续『只读衔接边界』仅供对齐时间线和防抢跑，严禁在输出中重新生成它们！`n3. 每章拟定 4~8 字有画面感的精准标题（严禁写『待定』『自动续写』），每章保持 220~480 字高密度细节。`n4. 【严格输出格式】：每一章严格以 <<<CHAPTER>>> 分隔（严禁包裹代码块围栏）：`n<<<CHAPTER>>>`nFILENAME: 第$('{0:D3}' -f $fallbackStart)章_四到八字章名`nCONTENT:`n# 第$('{0:D3}' -f $fallbackStart)章 四到八字章名`n* **承接起点与时空**：...`n* **核心冲突与推进阶梯**：...`n* **人物状态/关系推进与伏笔**：...`n* **章末定格钩子（防抢跑边界）**：..."
+                    $outlineTpl = Get-BookOutlineTemplate -BookDir $loc.Dir
+                    $sys = "你是极其严谨的长篇小说逐章细纲定向更新专家。你的核心职责是【读取下方目标章节的现有章纲底稿 + 作者选定的对话片段】，严格只对目标范围内的章节执行精准更改、重写或补充，绝不允许从头到尾重抽范围外章纲！`n$rangeRule`n【精准改写、套用模板与防稀释铁律】`n1. 该改则彻底改，未改则原密度保留：若下方提供了目标章节的『现有章纲底稿』，请先读透——凡是新对话片段明确要求修改、替换、推翻、删减或重排的桥段/人物/反转，必须果断按新意图彻底改写（绝不把被推翻的旧剧情和新剧情生硬拼在一起）；而新对话未要求改动、仍有效的具体动作、潜台词与伏笔细节则必须完整保留其精细度，绝不允许被顺手稀释成两三句概括！`n2. 严禁越界修改：前序/后续『只读衔接边界』仅供对齐时间线和防抢跑，严禁在输出中重新生成它们！`n3. 严格套用本书章纲模板：每章 CONTENT 必须严格遵循下方【本书章纲模板】的全部栏目标签、分拍结构、白话/映射风格与高密度颗粒度（严禁擅自删改模板栏目或压缩成笼统段落），每章拟定 4~8 字有画面感的精准标题（严禁写『待定』『自动续写』）。`n4. 【严格输出分隔格式】：每一章严格以 <<<CHAPTER>>> 分隔（严禁包裹代码块围栏）：`n<<<CHAPTER>>>`nFILENAME: 第$('{0:D3}' -f $fallbackStart)章_四到八字章名`nCONTENT:`n（严格套用下方【本书章纲模板】生成的完整单章细纲正文）`n`n=== 本书章纲模板（每章 CONTENT 必须严格按此骨架输出） ===`n$outlineTpl"
 
                     $usrParts = @()
                     if ($detail -and $detail.bible) { $usrParts += "=== 本书《00_设定圣经》 ===`n$($detail.bible)" }
