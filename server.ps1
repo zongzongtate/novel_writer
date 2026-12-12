@@ -497,6 +497,217 @@ function Resolve-BookDir {
     throw "未找到作品目录: $rawId"
 }
 
+function Convert-ChineseNumToInt {
+    param([string]$S)
+    if (-not $S) { return 0 }
+    $t = $S.Trim()
+    if ($t -match '^\d+$') { return [int]$t }
+    $map = @{ '零'=0; '〇'=0; '一'=1; '二'=2; '两'=2; '三'=3; '四'=4; '五'=5; '六'=6; '七'=7; '八'=8; '九'=9 }
+    $total = 0
+    $cur = 0
+    foreach ($ch in $t.ToCharArray()) {
+        $k = [string]$ch
+        if ($map.ContainsKey($k)) {
+            $cur = $map[$k]
+        } elseif ($k -eq '十') {
+            $total += $(if ($cur -eq 0) { 10 } else { $cur * 10 })
+            $cur = 0
+        } elseif ($k -eq '百') {
+            $total += $(if ($cur -eq 0) { 100 } else { $cur * 100 })
+            $cur = 0
+        } elseif ($k -eq '千') {
+            $total += $(if ($cur -eq 0) { 1000 } else { $cur * 1000 })
+            $cur = 0
+        }
+    }
+    return ($total + $cur)
+}
+
+function Get-ChapterNumberFromText {
+    param([string]$Text)
+    if (-not $Text) { return 0 }
+    if ($Text -match '第\s*([0-9]+)\s*章') { return [int]$Matches[1] }
+    if ($Text -match '第\s*([零〇一二两三四五六七八九十百千]+)\s*章') {
+        return (Convert-ChineseNumToInt $Matches[1])
+    }
+    if ($Text -match '^\s*0*([1-9]\d{0,3})(?:[_\-\.\s]|$)') { return [int]$Matches[1] }
+    return 0
+}
+
+function Clean-ChapterSubtitle {
+    param([string]$RawTitle)
+    if (-not $RawTitle) { return "" }
+    $s = ([string]$RawTitle).Trim()
+    $s = $s -replace '\.md$', ''
+    $s = ($s -replace '[*`#《》【】\[\]「」『』"''（）()]', ' ').Trim()
+    $s = ($s -replace '^\s*\d+[\.、\s]+', '').Trim()
+    $s = ($s -replace '^\s*(?:本章标题建议|章节标题建议|本章标题|章节标题|标题建议|标题|章名|章纲)\s*[：:·\-—_\s]*', '').Trim()
+    $s = ($s -replace '^\s*第\s*[0-9零〇一二两三四五六七八九十百千]+\s*章\s*[：:·\-—_\s]*', '').Trim()
+    $s = ($s -replace '[\\/:*?"<>|\r\n\t]+', ' ').Trim()
+    $s = ($s -replace '\s+', '_') -replace '^_+|_+$', ''
+    if ($s -match '^(?:场景导演卡|本章导演卡|导演卡|章节标题建议|标题建议|本章细纲|逐章细纲|开场承接|自动续写)$') {
+        return ""
+    }
+    if ($s.Length -gt 16) { $s = $s.Substring(0, 16).TrimEnd('_') }
+    return (Sanitize-Id $s)
+}
+
+function Format-ChapterOutlineFilename {
+    param([int]$ChapNum, [string]$RawTitle)
+    $num = $ChapNum
+    if ($num -le 0) { $num = Get-ChapterNumberFromText $RawTitle }
+    $sub = Clean-ChapterSubtitle $RawTitle
+    if ($num -gt 0) {
+        if ($sub -and $sub -notmatch '^unnamed') {
+            return ("第{0:D3}章_{1}.md" -f $num, $sub)
+        }
+        return ("第{0:D3}章_待定章名.md" -f $num)
+    }
+    if ($sub) { return "$sub.md" }
+    return ("第001章_开篇破局.md")
+}
+
+function Extract-SuggestedTitleFromCard {
+    param([string]$CardText, [string]$FallbackSubtitle = "")
+    if ($CardText) {
+        $patterns = @(
+            '【本章标题】\s*[：:]\s*([^\r\n]+)',
+            '(?:章节标题建议|本章标题建议|本章标题|章节标题|标题建议|章名)\s*[*`]*\s*[：:]\s*([^\r\n]+)',
+            '(?m)^(?:#+\s*|\d+[\.、]\s*)\*{0,2}(?:章节标题建议|本章标题建议|本章标题|章节标题)\*{0,2}\s*[\r\n]+\s*(?:[-*•]\s*)?([^\r\n]+)',
+            '(?m)^#+\s*第\s*[0-9零〇一二两三四五六七八九十百千]+\s*章\s*[：:·\-—_\s]+([^\r\n]+)'
+        )
+        foreach ($pat in $patterns) {
+            if ($CardText -match $pat) {
+                $cand = Clean-ChapterSubtitle $Matches[1]
+                if ($cand -and $cand.Length -ge 2 -and $cand -notmatch '^unnamed') {
+                    return $cand
+                }
+            }
+        }
+    }
+    $fb = Clean-ChapterSubtitle $FallbackSubtitle
+    if ($fb -and $fb -notmatch '^unnamed') { return $fb }
+    return ""
+}
+
+function Split-MarkdownIntoChapterOutlines {
+    param([string]$RawMd, [int]$FallbackStartNum = 1)
+    $results = @()
+    if ([string]::IsNullOrWhiteSpace($RawMd)) { return $results }
+    $text = (Clean-MarkdownFence (Strip-ThinkTags $RawMd)) -replace "`r`n", "`n"
+
+    # Mode 1: Explicit <<<CHAPTER>>> blocks from AI generator/importer
+    if ($text -match '<<<CHAPTER>>>') {
+        $blocks = $text -split '<<<CHAPTER>>>'
+        $seqNum = $FallbackStartNum
+        foreach ($blk in $blocks) {
+            $b = $blk.Trim()
+            if (-not $b) { continue }
+            $fnLine = ""
+            $bodyTxt = $b
+            if ($b -match '(?m)^(?:FILENAME|TITLE|章节|标题)\s*[：:]\s*([^\n]+)') {
+                $fnLine = $Matches[1].Trim()
+                $bodyTxt = ($b -replace '(?m)^(?:FILENAME|TITLE|章节|标题)\s*[：:]\s*[^\n]+\s*', '') -replace '(?m)^CONTENT\s*[：:]\s*\n?', ''
+            }
+            $bodyTxt = (Clean-MarkdownFence $bodyTxt).Trim()
+            if (-not $bodyTxt) { continue }
+            $cNum = Get-ChapterNumberFromText $fnLine
+            if ($cNum -le 0) { $cNum = Get-ChapterNumberFromText ($bodyTxt.Split("`n")[0]) }
+            if ($cNum -le 0) { $cNum = $seqNum }
+            $seqNum = $cNum + 1
+            $titleSrc = if ($fnLine) { $fnLine } else { $bodyTxt.Split("`n")[0] }
+            $finalFn = Format-ChapterOutlineFilename -ChapNum $cNum -RawTitle $titleSrc
+            if ($bodyTxt -notmatch '^\s*#') {
+                $dispTitle = ($finalFn -replace '\.md$', '') -replace '_', ' '
+                $bodyTxt = "# $dispTitle`n`n$bodyTxt"
+            }
+            $results += [ordered]@{
+                chapter_num = $cNum
+                filename    = $finalFn
+                content     = $bodyTxt.Trim() + "`n"
+            }
+        }
+        if ($results.Count -gt 0) { return $results }
+    }
+
+    # Mode 2: Deterministic Markdown chapter headings or bullet items (e.g. legacy _volume_outline.md)
+    $lines = $text -split "`n"
+    $volContextLines = @()
+    $curItem = $null
+    $inVolHeader = $false
+    foreach ($line in $lines) {
+        $trimLine = $line.Trim()
+        # Detect chapter start line: e.g. "* **第001章_规则盲区**：..." or "## 第001章 规则盲区" or "第1章：..."
+        $isChapHeader = $false
+        $matchedNum = 0
+        $matchedHead = ""
+        $matchedRest = ""
+        if ($trimLine -match '^(?:#{1,4}\s*|(?:[-*•]|\d+[\.、])\s*)\*{0,2}(第\s*[0-9零〇一二两三四五六七八九十百千]+\s*章[^\n：:*]*)\*{0,2}\s*[：:·\-—]?\s*(.*)$') {
+            $isChapHeader = $true
+            $matchedHead = $Matches[1].Trim()
+            $matchedRest = $Matches[2].Trim()
+            $matchedNum = Get-ChapterNumberFromText $matchedHead
+        } elseif ($trimLine -match '^\*{0,2}(第\s*[0-9零〇一二两三四五六七八九十百千]+\s*章[^\n：:*]{0,20})\*{0,2}\s*[：:]\s*(.+)$') {
+            $isChapHeader = $true
+            $matchedHead = $Matches[1].Trim()
+            $matchedRest = $Matches[2].Trim()
+            $matchedNum = Get-ChapterNumberFromText $matchedHead
+        }
+
+        if ($isChapHeader -and $matchedNum -gt 0) {
+            if ($null -ne $curItem) { $results += $curItem }
+            $fn = Format-ChapterOutlineFilename -ChapNum $matchedNum -RawTitle $(if ($matchedHead -match '章\s*[_\-\s]*(.+)$' -and $Matches[1].Trim()) { $matchedHead } else { $matchedRest })
+            $disp = ($fn -replace '\.md$', '') -replace '_', ' '
+            $initBody = @("# $disp")
+            if ($volContextLines.Count -gt 0) {
+                $initBody += "> 本卷背景锚点：" + (($volContextLines -join "；") -replace '\s+', ' ')
+            }
+            if ($matchedRest) {
+                $initBody += ""
+                $initBody += "* **本章核心剧情**：$matchedRest"
+            }
+            $curItem = [ordered]@{
+                chapter_num = $matchedNum
+                filename    = $fn
+                lines       = $initBody
+            }
+            continue
+        }
+
+        # Stop appending to last chapter if we hit a volume-ending section like "## 卷末高潮"
+        if ($null -ne $curItem -and $trimLine -match '^#{1,3}\s*(?:卷末|下卷|备注|附：|总结)') {
+            $results += $curItem
+            $curItem = $null
+            continue
+        }
+
+        if ($null -ne $curItem) {
+            $curItem.lines += $line
+        } else {
+            if ($trimLine -match '^#{1,3}\s*(?:本卷核心|本卷舞台|核心目标)') {
+                $inVolHeader = $true
+            } elseif ($trimLine -match '^#{1,3}\s*') {
+                $inVolHeader = $false
+            } elseif ($inVolHeader -and $trimLine) {
+                $cleanCtx = ($trimLine -replace '^[-*•]\s*', '') -replace '\*\*', ''
+                if ($cleanCtx -and $volContextLines.Count -lt 3) { $volContextLines += $cleanCtx }
+            }
+        }
+    }
+    if ($null -ne $curItem) { $results += $curItem }
+
+    $finalList = @()
+    foreach ($it in $results) {
+        $cBody = (($it.lines -join "`n").Trim()) + "`n"
+        $finalList += [ordered]@{
+            chapter_num = [int]$it.chapter_num
+            filename    = [string]$it.filename
+            content     = $cBody
+        }
+    }
+    return $finalList
+}
+
 function Get-ProjectDetail {
     param([string]$BookId, [bool]$PreferArchived = $false)
     $loc = Resolve-BookDir -BookId $BookId -PreferArchived $PreferArchived
@@ -515,19 +726,53 @@ function Get-ProjectDetail {
     if (Test-Path $chapDir) {
         Get-ChildItem -Path $chapDir -Directory | Sort-Object Name | ForEach-Object {
             $vName = $_.Name
+            $vFull = $_.FullName
             $vChaps = @()
-            Get-ChildItem -Path $_.FullName -Filter "*.md" | Where-Object { -not $_.Name.StartsWith("_") } | Sort-Object Name | ForEach-Object {
+            $writtenNums = @{}
+            $writtenBases = @{}
+            Get-ChildItem -Path $vFull -Filter "*.md" -File | Where-Object { -not $_.Name.StartsWith("_") } | Sort-Object Name | ForEach-Object {
+                $cNum = Get-ChapterNumberFromText $_.BaseName
+                if ($cNum -gt 0) { $writtenNums[$cNum] = $_.Name }
+                $writtenBases[$_.BaseName] = $_.Name
                 $cObj = [ordered]@{
-                    volume   = $vName
-                    filename = $_.Name
-                    rel_path = "$vName/$($_.Name)"
-                    chars    = (Read-TextSafe $_.FullName).Length
+                    volume      = $vName
+                    filename    = $_.Name
+                    chapter_num = $cNum
+                    rel_path    = "$vName/$($_.Name)"
+                    chars       = (Read-TextSafe $_.FullName).Length
                 }
                 $vChaps += $cObj
                 $allChapters += $cObj
             }
-            $vOutline = Read-TextSafe (Join-Path $_.FullName "_volume_outline.md")
-            $volumes += [ordered]@{ name = $vName; outline = $vOutline; chapters = $vChaps }
+
+            $coDir = Join-Path $vFull "_outlines"
+            $rawChapOutlines = @()
+            if (Test-Path $coDir -PathType Container) {
+                Get-ChildItem -Path $coDir -Filter "*.md" -File | ForEach-Object {
+                    $coTxt = Read-TextSafe $_.FullName
+                    $coNum = Get-ChapterNumberFromText $_.BaseName
+                    $isDone = ($coNum -gt 0 -and $writtenNums.ContainsKey($coNum)) -or $writtenBases.ContainsKey($_.BaseName)
+                    $matchedChapFn = if ($coNum -gt 0 -and $writtenNums.ContainsKey($coNum)) { $writtenNums[$coNum] } elseif ($writtenBases.ContainsKey($_.BaseName)) { $writtenBases[$_.BaseName] } else { "" }
+                    $rawChapOutlines += [ordered]@{
+                        filename        = $_.Name
+                        title           = $_.BaseName
+                        chapter_num     = $coNum
+                        chars           = $coTxt.Length
+                        written         = [bool]$isDone
+                        written_chapter = $matchedChapFn
+                        content         = $coTxt
+                    }
+                }
+            }
+            $sortedChapOutlines = @($rawChapOutlines | Sort-Object @{ Expression = { if ($_.chapter_num -gt 0) { $_.chapter_num } else { 999999 } } }, filename)
+            $vOutline = Read-TextSafe (Join-Path $vFull "_volume_outline.md")
+            $volumes += [ordered]@{
+                name               = $vName
+                outline            = $vOutline
+                has_legacy_outline = (-not [string]::IsNullOrWhiteSpace($vOutline))
+                chapter_outlines   = $sortedChapOutlines
+                chapters           = $vChaps
+            }
         }
     }
 
@@ -557,16 +802,85 @@ function Get-ProjectDetail {
 
 function Get-VolumeOutlineText {
     param($Detail, [string]$VolumeName)
-    if (-not $Detail -or -not $Detail.volumes) { return @{ Name = ""; Content = "" } }
+    if (-not $Detail -or -not $Detail.volumes) { return @{ Name = ""; Content = ""; Volume = $null } }
     $vols = @($Detail.volumes)
-    if ($vols.Count -eq 0) { return @{ Name = ""; Content = "" } }
+    if ($vols.Count -eq 0) { return @{ Name = ""; Content = ""; Volume = $null } }
     $target = $null
     if ($VolumeName) {
         $vClean = Sanitize-Id $VolumeName
         $target = $vols | Where-Object { $_.name -eq $VolumeName -or $_.name -eq $vClean } | Select-Object -First 1
     }
     if (-not $target) { $target = $vols[$vols.Count - 1] }
-    return @{ Name = [string]$target.name; Content = [string]$target.outline }
+    return @{ Name = [string]$target.name; Content = [string]$target.outline; Volume = $target }
+}
+
+function Get-ActiveChapterOutlineContext {
+    param(
+        $Detail,
+        [string]$VolumeName = "",
+        [string]$ChapterOutlineFilename = "",
+        [string]$ChapterHint = "",
+        [int]$ChapterNum = 0
+    )
+    $vInfo = Get-VolumeOutlineText -Detail $Detail -VolumeName $VolumeName
+    $vol = $vInfo.Volume
+    if (-not $vol) {
+        return @{ VolumeName = ""; Current = $null; Prev = $null; Next = $null; AllOutlines = @(); LegacyVolumeOutline = "" }
+    }
+    $list = @($vol.chapter_outlines)
+    $cur = $null
+    if ($list.Count -gt 0) {
+        if ($ChapterOutlineFilename) {
+            $cleanFn = $ChapterOutlineFilename.Trim()
+            $cur = $list | Where-Object { $_.filename -eq $cleanFn -or $_.title -eq ($cleanFn -replace '\.md$', '') } | Select-Object -First 1
+        }
+        $targetNum = $ChapterNum
+        if ($targetNum -le 0 -and $ChapterHint) {
+            $targetNum = Get-ChapterNumberFromText $ChapterHint
+        }
+        if (-not $cur -and $targetNum -gt 0) {
+            $cur = $list | Where-Object { $_.chapter_num -eq $targetNum } | Select-Object -First 1
+        }
+        if (-not $cur) {
+            $cur = $list | Where-Object { -not $_.written } | Select-Object -First 1
+        }
+        if (-not $cur) {
+            $cur = $list[$list.Count - 1]
+        }
+    }
+    $prev = $null
+    $next = $null
+    if ($cur -and $list.Count -gt 1) {
+        $idx = -1
+        for ($i = 0; $i -lt $list.Count; $i++) {
+            if ($list[$i].filename -eq $cur.filename) { $idx = $i; break }
+        }
+        if ($idx -gt 0) { $prev = $list[$idx - 1] }
+        if ($idx -ge 0 -and $idx -lt ($list.Count - 1)) { $next = $list[$idx + 1] }
+    }
+    return @{
+        VolumeName          = [string]$vol.name
+        Current             = $cur
+        Prev                = $prev
+        Next                = $next
+        AllOutlines         = $list
+        LegacyVolumeOutline = [string]$vol.outline
+    }
+}
+
+function Get-VolumeChapterDirectorySummary {
+    param($VolumeObj)
+    if (-not $VolumeObj) { return "" }
+    $list = @($VolumeObj.chapter_outlines)
+    if ($list.Count -eq 0) { return [string]$VolumeObj.outline }
+    $rows = @()
+    foreach ($co in $list) {
+        $firstLine = (($co.content -split "`r?`n" | Where-Object { $_.Trim() -and $_ -notmatch '^\s*#' } | Select-Object -First 1) -replace '\s+', ' ')
+        if ($firstLine.Length -gt 90) { $firstLine = $firstLine.Substring(0, 90) + "…" }
+        $st = if ($co.written) { "已写" } else { "待写" }
+        $rows += "* [$st] **$($co.title)**：$firstLine"
+    }
+    return ($rows -join "`n")
 }
 
 function Write-SseEvent {
@@ -1238,19 +1552,31 @@ function Invoke-HttpRequest {
                     "# 00_设定圣经（$title）`n`n## 1. 核心基调与世界观规则`n* **题材**：$($body.genre)`n* **核心压迫源 / 底层规则**：`n`n## 2. 核心角色恒定锚点（只写不变底色、外貌与声纹，动态年龄/伤势归入追踪表）`n* **主角A**：`n* **主角B**：`n`n## 3. 防吃书核心红线`n* 随时间跨度变化的角色年龄、伤势、位置、关系进度，一律以《02_记忆与状态追踪表.md》最新状态为准。`n"
                 }
                 $defaultOutline = if ($body.outline) { [string]$body.outline } else {
-                    "# 01_全书总纲与分卷计划（$title）`n`n> 本文件保持轻薄，只记录全书主线终局与各卷卷旨/钩子；每卷的逐章细纲请写在「📋 分卷细纲」中按卷独立维护与挂载。`n`n## 全书核心主线与终局`n* 主线目标：`n* 终局收束：`n`n## 第一卷：`n* 本卷舞台与核心冲突：`n* 卷末大钩子：`n`n## 第二卷：`n* 本卷舞台与核心冲突：`n* 卷末大钩子：`n"
-                }
-                $defaultVolOutline = if ($body.volume_outline) { [string]$body.volume_outline } else {
-                    "# 本卷细纲（01_第一卷）`n`n## 本卷核心目标与压迫源`n* `n`n## 逐章细纲`n* **第001章**：`n* **第002章**：`n* **第003章**：`n`n## 卷末高潮与下卷过渡钩子`n* `n"
+                    "# 01_全书总纲与分卷计划（$title）`n`n> 本文件保持轻薄，只记录全书主线终局与各卷卷旨/钩子；每章的独立细纲请写在「📋 逐章细纲」中（每章一个轻薄文件，写作时仅挂载当前章纲 + 记忆表）。`n`n## 全书核心主线与终局`n* 主线目标：`n* 终局收束：`n`n## 第一卷：`n* 本卷舞台与核心冲突：`n* 卷末大钩子：`n`n## 第二卷：`n* 本卷舞台与核心冲突：`n* 卷末大钩子：`n"
                 }
                 $defaultTracker = if ($body.tracker) { [string]$body.tracker } else {
-                    "# 02_记忆与状态追踪表（$title）`n`n## 1. 当前时间线与进度`n* **当前卷**：第一卷（尚未开篇）`n* **当前时间 / 时间跨度**：`n* **当前卷纲进度**：尚未开篇（待推进第001章节点）`n* **核心关系状态**：`n`n## 2. 角色动态状态追踪（随时间推进同步更新年龄/伤势/物品）`n| 角色 | 年龄/阶段 | 当前位置/身份 | 情感与关系状态 | 持有物品 / 伤势 / 伏笔 |`n| :--- | :--- | :--- | :--- | :--- |`n| **主角A** |  |  |  |  |`n| **主角B** |  |  |  |  |`n`n## 3. 未回收伏笔与关键物品`n* `n`n## 4. 上章定格与下章承接推进锚点（纯事实摘要，防失真防原地打转）`n* **上一章收尾定格**：尚未开篇`n* **下一章推进目标**：按当前卷细纲展开第001章开篇冲突`n"
+                    "# 02_记忆与状态追踪表（$title）`n`n## 1. 当前时间线与进度`n* **当前卷**：第一卷（尚未开篇）`n* **当前时间 / 时间跨度**：`n* **当前章纲进度**：尚未开篇（待推进第001章章纲）`n* **核心关系状态**：`n`n## 2. 角色动态状态追踪（随时间推进同步更新年龄/伤势/物品）`n| 角色 | 年龄/阶段 | 当前位置/身份 | 情感与关系状态 | 持有物品 / 伤势 / 伏笔 |`n| :--- | :--- | :--- | :--- | :--- |`n| **主角A** |  |  |  |  |`n| **主角B** |  |  |  |  |`n`n## 3. 未回收伏笔与关键物品`n* `n`n## 4. 上章定格与下章承接推进锚点（纯事实摘要，防失真防原地打转）`n* **上一章收尾定格**：尚未开篇`n* **下一章推进目标**：按第001章章纲展开开篇核心冲突`n"
                 }
 
                 Write-TextSafe (Join-Path $bDir "00_设定圣经.md") $defaultBible
                 Write-TextSafe (Join-Path $bDir "01_全书总纲与分卷计划.md") $defaultOutline
                 Write-TextSafe (Join-Path $bDir "02_记忆与状态追踪表.md") $defaultTracker
-                Write-TextSafe (Join-Path $bDir "chapters\01_第一卷\_volume_outline.md") $defaultVolOutline
+
+                $coDir = Join-Path $bDir "chapters\01_第一卷\_outlines"
+                New-Item -ItemType Directory -Path $coDir -Force | Out-Null
+                if ($body.volume_outline -and ([string]$body.volume_outline).Trim()) {
+                    $splitItems = Split-MarkdownIntoChapterOutlines -RawMd ([string]$body.volume_outline) -FallbackStartNum 1
+                    if ($splitItems.Count -gt 0) {
+                        foreach ($it in $splitItems) {
+                            Write-TextSafe (Join-Path $coDir $it.filename) $it.content
+                        }
+                    } else {
+                        Write-TextSafe (Join-Path $coDir "第001章_开篇破局.md") ([string]$body.volume_outline)
+                    }
+                } else {
+                    $defaultChap1 = "# 第001章 开篇破局`n`n* **承接起点与时空**：故事开篇初始场景与时间点`n* **本章核心冲突与推进事件**（2~3个递进节点）：`n  1. `n  2. `n* **人物状态变化 / 伏笔埋设**：`n* **章末定格钩子（防抢跑边界）**：`n"
+                    Write-TextSafe (Join-Path $coDir "第001章_开篇破局.md") $defaultChap1
+                }
 
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; project = (Get-ProjectDetail -BookId $id) } | ConvertTo-Json -Depth 10)
                 continue
@@ -1409,14 +1735,377 @@ function Invoke-HttpRequest {
                 $body = Read-RequestJson $req
                 $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
                 if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                $detailBefore = Get-ProjectDetail -BookId $loc.Id
+                $maxNum = [int]$detailBefore.chapter_count
+                foreach ($v in @($detailBefore.volumes)) {
+                    foreach ($c in @($v.chapters)) { if ($c.chapter_num -gt $maxNum) { $maxNum = [int]$c.chapter_num } }
+                    foreach ($co in @($v.chapter_outlines)) { if ($co.chapter_num -gt $maxNum) { $maxNum = [int]$co.chapter_num } }
+                }
+                $nextStartNum = $maxNum + 1
                 $volResolved = Resolve-SafeVolumeDir -BookDir $loc.Dir -Volume ([string]$body.volume_name) -CreateIfMissing $true
                 $vName = $volResolved.Name
-                $voPath = Join-Path $volResolved.Dir "_volume_outline.md"
-                if (-not (Test-Path $voPath)) {
-                    $voTpl = "# 本卷细纲（$vName）`n`n## 本卷核心目标与压迫源`n* `n`n## 逐章细纲`n* **本章节点1**：`n* **本章节点2**：`n`n## 卷末高潮与下卷过渡钩子`n* `n"
-                    Write-TextSafe $voPath $voTpl
+                $coDir = Join-Path $volResolved.Dir "_outlines"
+                if (-not (Test-Path $coDir)) { New-Item -ItemType Directory -Path $coDir -Force | Out-Null }
+                $existingCos = @(Get-ChildItem -Path $coDir -Filter "*.md" -File -ErrorAction SilentlyContinue)
+                if ($existingCos.Count -eq 0) {
+                    $firstFn = ("第{0:D3}章_本卷开篇.md" -f $nextStartNum)
+                    $firstDisp = ("第{0:D3}章 本卷开篇" -f $nextStartNum)
+                    $coTpl = "# $firstDisp`n`n* **承接起点与时空**：顺接上一卷结尾状态开启《$vName》新舞台`n* **本章核心冲突与推进事件**：`n  1. `n  2. `n* **人物状态变化 / 伏笔埋设**：`n* **章末定格钩子（防抢跑边界）**：`n"
+                    Write-TextSafe (Join-Path $coDir $firstFn) $coTpl
                 }
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; volume = $vName } | ConvertTo-Json)
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/projects/save_chapter_outline") {
+                $body = Read-RequestJson $req
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                $volResolved = Resolve-SafeVolumeDir -BookDir $loc.Dir -Volume ([string]$body.volume) -CreateIfMissing $true
+                $coDir = Join-Path $volResolved.Dir "_outlines"
+                if (-not (Test-Path $coDir)) { New-Item -ItemType Directory -Path $coDir -Force | Out-Null }
+
+                $rawFn = ([string]$body.filename).Trim()
+                if (-not $rawFn) { throw "章纲名称不能为空" }
+                $cNum = if ($body.chapter_num -and [int]$body.chapter_num -gt 0) { [int]$body.chapter_num } else { Get-ChapterNumberFromText $rawFn }
+                $fnClean = ""
+                if ((Test-SafeLeafSegment $rawFn) -and $rawFn.EndsWith(".md") -and (Test-Path (Join-Path $coDir $rawFn) -PathType Leaf)) {
+                    $fnClean = $rawFn
+                } elseif ($cNum -gt 0) {
+                    $fnClean = Format-ChapterOutlineFilename -ChapNum $cNum -RawTitle $rawFn
+                } else {
+                    $baseClean = Sanitize-Id ($rawFn -replace '\.md$', '')
+                    $fnClean = "$baseClean.md"
+                }
+
+                $targetPath = Join-Path $coDir $fnClean
+                Write-TextSafe $targetPath ([string]$body.content)
+
+                $oldFn = if ($body.old_filename) { ([string]$body.old_filename).Trim() } else { "" }
+                if ($oldFn -and $oldFn -ne $fnClean -and (Test-SafeLeafSegment $oldFn)) {
+                    $oldPath = Join-Path $coDir $oldFn
+                    if (Test-Path $oldPath -PathType Leaf) { Remove-Item $oldPath -Force -ErrorAction SilentlyContinue }
+                }
+
+                Send-Response $req $res 200 "application/json" (@{
+                    ok          = $true
+                    volume      = $volResolved.Name
+                    filename    = $fnClean
+                    title       = ($fnClean -replace '\.md$', '')
+                    chapter_num = (Get-ChapterNumberFromText $fnClean)
+                } | ConvertTo-Json)
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/projects/delete_chapter_outline") {
+                $body = Read-RequestJson $req
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                $volResolved = Resolve-SafeVolumeDir -BookDir $loc.Dir -Volume ([string]$body.volume) -CreateIfMissing $false
+                $fn = ([string]$body.filename).Trim()
+                if (-not $fn -or -not (Test-SafeLeafSegment $fn)) { throw "无效的章纲文件名: $fn" }
+                $targetPath = Join-Path $volResolved.Dir ("_outlines\" + $fn)
+                if (Test-Path $targetPath -PathType Leaf) { Remove-Item $targetPath -Force }
+                Send-Response $req $res 200 "application/json" (@{ ok = $true } | ConvertTo-Json)
+                continue
+            }
+
+            # List all historical volume outline sources (disk _volume_outline.md, archived backups, and worldbuild_chat.json Q&A sessions)
+            if ($method -eq "GET" -and $path -eq "/api/projects/legacy_outline_sources") {
+                $q = Get-QueryMap $req
+                $bookId = [string]$q["book_id"]
+                if (-not $bookId) { throw "缺少 book_id 参数" }
+                $loc = Resolve-BookDir -BookId $bookId -PreferArchived $false
+                $volName = [string]$q["volume"]
+                $detail = Get-ProjectDetail -BookId $bookId
+                $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName $volName
+
+                $sources = @()
+                # 1. Active or other volumes' legacy _volume_outline.md files on disk
+                foreach ($v in @($detail.volumes)) {
+                    if (-not [string]::IsNullOrWhiteSpace([string]$v.outline)) {
+                        $isCurVol = ($v.name -eq $vInfo.Name)
+                        $sources += [ordered]@{
+                            id      = "disk_vol::$($v.name)"
+                            kind    = "disk_legacy"
+                            label   = $(if ($isCurVol) { "📄 本卷旧版整卷大细纲 ($($v.name)/_volume_outline.md)" } else { "📄 其他卷旧细纲 ($($v.name)/_volume_outline.md)" })
+                            volume  = [string]$v.name
+                            chars   = ([string]$v.outline).Length
+                            content = [string]$v.outline
+                        }
+                    }
+                }
+
+                # 2. Any backed-up legacy volume outlines in _backups/
+                $bakDir = Join-Path $loc.Dir "_backups"
+                if (Test-Path $bakDir) {
+                    Get-ChildItem -Path $bakDir -Filter "legacy_vol_outline_*.md" -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 8 | ForEach-Object {
+                        $bTxt = Read-TextSafe $_.FullName
+                        if (-not [string]::IsNullOrWhiteSpace($bTxt)) {
+                            $sources += [ordered]@{
+                                id      = "backup::$($_.Name)"
+                                kind    = "backup_legacy"
+                                label   = "🗂️ 历史备份旧卷纲 ($($_.Name) · $($_.LastWriteTime.ToString('MM-dd HH:mm')))"
+                                volume  = $vInfo.Name
+                                chars   = $bTxt.Length
+                                content = $bTxt
+                            }
+                        }
+                    }
+                }
+
+                # 3. Historical Worldbuilding Q&A sessions from worldbuild_chat.json
+                try {
+                    $wbStore = Get-WorldbuildStore -BookId $bookId -PreferArchived $false
+                    foreach ($s in @($wbStore.sessions)) {
+                        $msgs = @($s.messages)
+                        if ($msgs.Count -gt 0) {
+                            $trans = Format-WorldbuildTranscript $msgs
+                            if (-not [string]::IsNullOrWhiteSpace($trans)) {
+                                $focusTag = if ($s.focus -eq "vol_outline" -or $s.focus -eq "outline") { "★大纲相关 · " } else { "" }
+                                $sources += [ordered]@{
+                                    id      = "wb::$($s.id)"
+                                    kind    = "wb_session"
+                                    label   = "💬 历史问答记录：${focusTag}$($s.title) ($($msgs.Count)条 · $($s.updated_at))"
+                                    volume  = $vInfo.Name
+                                    chars   = $trans.Length
+                                    content = $trans
+                                }
+                            }
+                        }
+                    }
+                } catch {}
+
+                # 4. Macro 01_全书总纲与分卷计划.md (in case user wrote old detailed outlines inside 01_全书总纲)
+                if (-not [string]::IsNullOrWhiteSpace([string]$detail.outline)) {
+                    $sources += [ordered]@{
+                        id      = "macro_outline"
+                        kind    = "macro_outline"
+                        label   = "🗺️ 本书《01_全书总纲与分卷计划.md》（若曾把旧细纲写在总纲里可选此项）"
+                        volume  = $vInfo.Name
+                        chars   = ([string]$detail.outline).Length
+                        content = [string]$detail.outline
+                    }
+                }
+
+                Send-Response $req $res 200 "application/json" (@{
+                    ok      = $true
+                    volume  = $vInfo.Name
+                    sources = $sources
+                } | ConvertTo-Json -Depth 6)
+                continue
+            }
+
+            # Organize & split historical legacy volume outline / Q&A history into individual per-chapter outlines (_outlines/第00X章_xxx.md)
+            if ($method -eq "POST" -and $path -eq "/api/projects/import_legacy_outlines") {
+                $body = Read-RequestJson $req
+                $bookId = [string]$body.book_id
+                if (-not $bookId) { throw "缺少作品 ID" }
+                $loc = Resolve-BookDir -BookId $bookId -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                $volResolved = Resolve-SafeVolumeDir -BookDir $loc.Dir -Volume ([string]$body.volume) -CreateIfMissing $true
+                $vName = $volResolved.Name
+                $coDir = Join-Path $volResolved.Dir "_outlines"
+                if (-not (Test-Path $coDir)) { New-Item -ItemType Directory -Path $coDir -Force | Out-Null }
+
+                $rawSourceText = if ($body.raw_text) { ([string]$body.raw_text).Trim() } else { "" }
+                if (-not $rawSourceText) {
+                    $legacyPath = Join-Path $volResolved.Dir "_volume_outline.md"
+                    if (Test-Path $legacyPath) { $rawSourceText = (Read-TextSafe $legacyPath).Trim() }
+                }
+                if (-not $rawSourceText) { throw "未读取到历史旧细卷纲内容，请选择历史来源或粘贴旧细纲文本。" }
+
+                $startNum = if ($body.start_chapter -and [int]$body.start_chapter -gt 0) { [int]$body.start_chapter } else { 1 }
+                $useAi = if ($null -ne $body.use_ai) { [bool]$body.use_ai } else { $true }
+                $parsedItems = @()
+
+                if ($useAi) {
+                    $llm = Resolve-LLMRequest $body
+                    $detail = Get-ProjectDetail -BookId $bookId
+                    $sys = "你是极其严谨的长篇小说章纲整理架构师。作者提供了一份【历史记录中的旧版卷细纲 / 历史问答大纲记录】，请将其无损整理并拆解为【本卷（$vName）的一系列独立逐章细纲（章纲）】。`n【整理与拆分铁律】`n1. 忠于历史原纲：完整保留原旧细纲中每一章的核心事件、名场面、人物互动、反转与伏笔设计，绝不丢失关键剧情设定；若原纲某章只有一句话，请结合《00_设定圣经》将其补齐为可直接指导单章写作的清晰章纲（每章 150~380 字，精炼不臃肿）。`n2. 每章必须拟定一个 4~8 字有画面感的精准章节名（严禁叫『自动续写』或『待定』）。`n3. 【严格输出格式】：每一章必须严格以 <<<CHAPTER>>> 分隔，按如下格式输出（严禁包裹代码块围栏，严禁漏掉标记）：`n<<<CHAPTER>>>`nFILENAME: 第001章_四到八字章名`nCONTENT:`n# 第001章 四到八字章名`n* **承接起点与时空**：...`n* **核心冲突与推进阶梯**：...`n* **角色状态/关系变化与伏笔**：...`n* **章末定格钩子（防抢跑边界）**：..."
+                    $usrParts = @()
+                    if ($detail.bible) { $usrParts += "=== 本书《00_设定圣经》参考 ===`n$($detail.bible)" }
+                    $usrParts += "=== 待整理拆分的【历史旧卷细纲 / 历史问答记录】（目标分卷：$vName，起始章号参考：第$('{0:D3}' -f $startNum)章） ===`n$rawSourceText"
+                    $rawAiOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $llm.Model -Temp 0.3 -ApiBase $llm.Cfg.ApiBase -ApiKey $llm.Cfg.ApiKey -RequiresKey $llm.Cfg.RequiresKey -Provider $llm.Provider -MaxTokens 8192 -TaskId ([string]$body.task_id)
+                    $parsedItems = @(Split-MarkdownIntoChapterOutlines -RawMd $rawAiOut -FallbackStartNum $startNum)
+                } else {
+                    $parsedItems = @(Split-MarkdownIntoChapterOutlines -RawMd $rawSourceText -FallbackStartNum $startNum)
+                }
+
+                if ($parsedItems.Count -eq 0) {
+                    throw "未能从该历史文本中识别出章节结构，建议点击「🧠 用提取模型深度整理为标准逐章章纲」由 AI 自动拆解。"
+                }
+
+                $writtenFiles = @()
+                foreach ($it in $parsedItems) {
+                    # Remove duplicate chapter_num outline files with old names if chapter_num matches and overwrite is true
+                    if ([bool]$body.overwrite_same_num -and $it.chapter_num -gt 0) {
+                        $prefix = ("第{0:D3}章" -f [int]$it.chapter_num)
+                        Get-ChildItem -Path $coDir -Filter "${prefix}*.md" -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne $it.filename } | ForEach-Object {
+                            Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue
+                        }
+                    }
+                    Write-TextSafe (Join-Path $coDir $it.filename) $it.content
+                    $writtenFiles += $it.filename
+                }
+
+                # Optionally archive the old monolithic _volume_outline.md into _backups/ so the giant file doesn't linger
+                $archivedLegacyAs = ""
+                $legacyFile = Join-Path $volResolved.Dir "_volume_outline.md"
+                if ([bool]$body.archive_legacy_file -and (Test-Path $legacyFile -PathType Leaf)) {
+                    $bakDir = Join-Path $loc.Dir "_backups"
+                    if (-not (Test-Path $bakDir)) { New-Item -ItemType Directory -Path $bakDir -Force | Out-Null }
+                    $bakName = "legacy_vol_outline_" + (Get-Date -Format "yyyyMMdd_HHmmss") + "__" + (Sanitize-Id $vName) + ".md"
+                    Move-Item -Path $legacyFile -Destination (Join-Path $bakDir $bakName) -Force
+                    $archivedLegacyAs = $bakName
+                }
+
+                Send-Response $req $res 200 "application/json" (@{
+                    ok                 = $true
+                    volume             = $vName
+                    count              = $writtenFiles.Count
+                    files              = $writtenFiles
+                    archived_legacy_as = $archivedLegacyAs
+                } | ConvertTo-Json -Depth 5)
+                continue
+            }
+
+            # AI Batch Generate N consecutive individual per-chapter outlines for current volume
+            if ($method -eq "POST" -and $path -eq "/api/projects/gen_chapter_outlines_batch") {
+                $body = Read-RequestJson $req
+                $llm = Resolve-LLMRequest $body
+                $bookId = [string]$body.book_id
+                if (-not $bookId) { throw "缺少作品 ID" }
+                $loc = Resolve-BookDir -BookId $bookId -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                $detail = Get-ProjectDetail -BookId $bookId
+                $volResolved = Resolve-SafeVolumeDir -BookDir $loc.Dir -Volume ([string]$body.volume) -CreateIfMissing $true
+                $vName = $volResolved.Name
+                $coDir = Join-Path $volResolved.Dir "_outlines"
+                if (-not (Test-Path $coDir)) { New-Item -ItemType Directory -Path $coDir -Force | Out-Null }
+
+                $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName $vName
+                $existingCos = if ($vInfo.Volume) { @($vInfo.Volume.chapter_outlines) } else { @() }
+                $defaultStart = 1
+                if ($existingCos.Count -gt 0) {
+                    $maxCoNum = ($existingCos | Measure-Object -Property chapter_num -Maximum).Maximum
+                    if ($maxCoNum -gt 0) { $defaultStart = [int]$maxCoNum + 1 }
+                } elseif ($detail.chapter_count -gt 0) {
+                    $defaultStart = [int]$detail.chapter_count + 1
+                }
+                $startChap = if ($body.start_chapter -and [int]$body.start_chapter -gt 0) { [int]$body.start_chapter } else { $defaultStart }
+                $genCount = if ($body.count -and [int]$body.count -gt 0) { [Math]::Min(15, [Math]::Max(1, [int]$body.count)) } else { 6 }
+                $endChap = $startChap + $genCount - 1
+
+                # Include latest 2 preceding chapter outlines for tight continuity without bloating prompt
+                $prevOutlines = @($existingCos | Where-Object { $_.chapter_num -lt $startChap } | Select-Object -Last 2)
+                $prevContext = if ($prevOutlines.Count -gt 0) {
+                    ($prevOutlines | ForEach-Object { "--- $($_.title) ---`n$($_.content.Trim())" }) -join "`n`n"
+                } else { "" }
+
+                $sys = "你是资深的长篇小说分章总策划。本系统采用【单章独立章纲 + 动态记忆追踪表】续写架构（写作模型每次只读当前一章的章纲，不读整卷大纲）。`n请结合《00_设定圣经》《01_全书轻总纲》《02_记忆与状态追踪表》及前序章纲，为分卷【$vName】连续规划 **第$('{0:D3}' -f $startChap)章 至 第$('{0:D3}' -f $endChap)章（共 $genCount 章）** 的独立逐章细纲！`n【规划铁律】`n1. 节奏递进不注水：每章只聚焦 1 个核心冲突或高张力场次，章与章之间因果咬合，章末留明确悬念钩子与防抢跑边界；`n2. 每章拟定 4~8 字精准有画面感的标题；每章篇幅控制在 180~360 字，信息密度极高，可直接喂给写作模型写 2000 字正文；`n3. 【严格输出格式】：必须输出恰好 $genCount 个 <<<CHAPTER>>> 块，格式如下（严禁使用代码块围栏）：`n<<<CHAPTER>>>`nFILENAME: 第$('{0:D3}' -f $startChap)章_四到八字章名`nCONTENT:`n# 第$('{0:D3}' -f $startChap)章 四到八字章名`n* **承接起点与时空**：...`n* **核心冲突与推进阶梯**（2~3步）：...`n* **人物状态/关系推进与伏笔**：...`n* **章末定格钩子（防抢跑边界）**：..."
+                $usrParts = @(
+                    "=== 本书《00_设定圣经》 ===`n$($detail.bible)",
+                    "=== 本书《01_全书总纲与分卷计划》（锚定本卷《$vName》走向） ===`n$($detail.outline)",
+                    "=== 本书当前《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
+                )
+                if ($prevContext) { $usrParts += "=== 紧邻的前序章纲（请严密顺接，切勿重复已发生剧情） ===`n$prevContext" }
+                if ($body.idea -and ([string]$body.idea).Trim()) { $usrParts += "=== 作者对这批章节的剧情要求 ===`n$([string]$body.idea)" }
+
+                $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $llm.Model -Temp 0.45 -ApiBase $llm.Cfg.ApiBase -ApiKey $llm.Cfg.ApiKey -RequiresKey $llm.Cfg.RequiresKey -Provider $llm.Provider -MaxTokens 8192 -TaskId ([string]$body.task_id)
+                $parsedItems = @(Split-MarkdownIntoChapterOutlines -RawMd $rawOut -FallbackStartNum $startChap)
+                if ($parsedItems.Count -eq 0) { throw "模型未返回可解析的逐章细纲块，请重试。" }
+
+                $writtenFiles = @()
+                foreach ($it in $parsedItems) {
+                    $prefix = ("第{0:D3}章" -f [int]$it.chapter_num)
+                    Get-ChildItem -Path $coDir -Filter "${prefix}*.md" -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne $it.filename } | ForEach-Object {
+                        Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue
+                    }
+                    Write-TextSafe (Join-Path $coDir $it.filename) $it.content
+                    $writtenFiles += $it.filename
+                }
+
+                Send-Response $req $res 200 "application/json" (@{
+                    ok     = $true
+                    volume = $vName
+                    count  = $writtenFiles.Count
+                    files  = $writtenFiles
+                } | ConvertTo-Json -Depth 5)
+                continue
+            }
+
+            # AI Generate or Refine ONE Single Chapter Outline (used both manually in Book Library/Studio and automatically by Auto-Loop when outlines run out)
+            if ($method -eq "POST" -and $path -eq "/api/projects/gen_single_chapter_outline") {
+                $body = Read-RequestJson $req
+                $llm = Resolve-LLMRequest $body
+                $bookId = [string]$body.book_id
+                if (-not $bookId) { throw "缺少作品 ID" }
+                $loc = Resolve-BookDir -BookId $bookId -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                $detail = Get-ProjectDetail -BookId $bookId
+                $volResolved = Resolve-SafeVolumeDir -BookDir $loc.Dir -Volume ([string]$body.volume) -CreateIfMissing $true
+                $vName = $volResolved.Name
+                $coDir = Join-Path $volResolved.Dir "_outlines"
+                if (-not (Test-Path $coDir)) { New-Item -ItemType Directory -Path $coDir -Force | Out-Null }
+
+                $reqFn = if ($body.filename) { ([string]$body.filename).Trim() } else { "" }
+                $chapNum = if ($body.chapter_num -and [int]$body.chapter_num -gt 0) { [int]$body.chapter_num } elseif ($reqFn) { Get-ChapterNumberFromText $reqFn } else { [int]$detail.chapter_count + 1 }
+                if ($chapNum -le 0) { $chapNum = 1 }
+
+                $ctx = Get-ActiveChapterOutlineContext -Detail $detail -VolumeName $vName -ChapterOutlineFilename $reqFn -ChapterNum $chapNum
+                $oldCo = if ($ctx.Current -and ($ctx.Current.filename -eq $reqFn -or $ctx.Current.chapter_num -eq $chapNum)) { $ctx.Current } else { $null }
+                $oldContent = if ($oldCo) { [string]$oldCo.content } else { "" }
+
+                # Find immediate previous & next outlines around $chapNum
+                $allCos = @($ctx.AllOutlines)
+                $prevCo = $allCos | Where-Object { $_.chapter_num -gt 0 -and $_.chapter_num -lt $chapNum } | Select-Object -Last 1
+                $nextCo = $allCos | Where-Object { $_.chapter_num -gt $chapNum } | Select-Object -First 1
+
+                $chapPrefix = ("第{0:D3}章" -f $chapNum)
+                $sys = "你是资深小说单章策划师。请结合《00_设定圣经》《01_全书轻总纲》《02_记忆与状态追踪表》以及相邻章纲，为分卷【$vName】的【$chapPrefix】撰写或精修一份高密度、可直接喂给写作模型的【单章细纲（章纲）】。`n【输出要求】`n1. 首行必须输出：`# $chapPrefix 四到八字章节标题`（必须拟定贴切有张力的章节名，严禁写『待定』或『自动续写』）；`n2. 包含 4 个精炼要点（总长 200~400 字）：`n   - `* **承接起点与时空**：`（无缝顺接记忆追踪表的上一章收尾定格与角色当前状态）`n   - `* **本章核心冲突与推进阶梯**：`（拆出 2~3 个具体递进动作/博弈节点，严禁重复已发生剧情）`n   - `* **人物状态/关系变化与伏笔**：`（本章需要埋设或回收的具体细节）`n   - `* **章末定格钩子（防抢跑边界）**：`（明确本章停在哪个画面，严禁抢写下一章内容）`n3. 只输出完整 Markdown 正文，严禁包裹代码块围栏或多余寒暄。"
+                $usrParts = @(
+                    "=== 本书《00_设定圣经》 ===`n$($detail.bible)",
+                    "=== 本书《01_全书总纲与分卷计划》 ===`n$($detail.outline)",
+                    "=== 本书当前《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
+                )
+                if ($prevCo) { $usrParts += "=== 上一章细纲（$($prevCo.title)） ===`n$($prevCo.content)" }
+                if ($oldContent) { $usrParts += "=== 本章现有旧版章纲（请在此基础上升级完善） ===`n$oldContent" }
+                if ($nextCo) { $usrParts += "=== 下一章细纲（$($nextCo.title)，注意衔接且严禁抢跑） ===`n$($nextCo.content)" }
+                if ($body.idea -and ([string]$body.idea).Trim()) { $usrParts += "=== 作者对本章的要求 ===`n$([string]$body.idea)" }
+
+                $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $llm.Model -Temp 0.45 -ApiBase $llm.Cfg.ApiBase -ApiKey $llm.Cfg.ApiKey -RequiresKey $llm.Cfg.RequiresKey -Provider $llm.Provider -MaxTokens 4096 -TaskId ([string]$body.task_id)
+                $proposed = (Clean-MarkdownFence (Strip-ThinkTags $rawOut)).Trim()
+                $titleCand = ""
+                if ($proposed -match '(?m)^(?:TITLE|FILENAME|标题|章名)\s*[：:]\s*([^\r\n]+)') {
+                    $titleCand = $Matches[1].Trim()
+                    $proposed = (($proposed -replace '(?m)^(?:TITLE|FILENAME|标题|章名)\s*[：:]\s*[^\r\n]+\s*', '') -replace '(?m)^CONTENT\s*[：:]\s*\r?\n?', '').Trim()
+                }
+                $firstHeading = ($proposed -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
+                if (-not $titleCand) { $titleCand = $firstHeading }
+                $newFn = Format-ChapterOutlineFilename -ChapNum $chapNum -RawTitle $titleCand
+                $proposed = $proposed + "`n"
+
+                if ([bool]$body.auto_save) {
+                    if ($oldCo -and $oldCo.filename -and $oldCo.filename -ne $newFn) {
+                        $oldP = Join-Path $coDir $oldCo.filename
+                        if (Test-Path $oldP -PathType Leaf) { Remove-Item $oldP -Force -ErrorAction SilentlyContinue }
+                    }
+                    Write-TextSafe (Join-Path $coDir $newFn) $proposed
+                }
+
+                Send-Response $req $res 200 "application/json" (@{
+                    ok                 = $true
+                    volume             = $vName
+                    chapter_num        = $chapNum
+                    old_filename       = $(if ($oldCo) { [string]$oldCo.filename } else { "" })
+                    filename           = $newFn
+                    suggested_filename = $newFn
+                    suggested_title    = ($newFn -replace '\.md$', '')
+                    old_content        = $oldContent
+                    proposed_content   = $proposed
+                    saved              = [bool]$body.auto_save
+                } | ConvertTo-Json -Depth 5)
                 continue
             }
 
@@ -1576,36 +2265,53 @@ function Invoke-HttpRequest {
                 continue
             }
 
-            # AI Assistant: Auto-generate Scene Director Card from Bible + Outline + Tracker (Pure Setting+Memory by default; previous chapter prose opt-in only)
+            # AI Assistant: Auto-generate Scene Director Card from Bible + Current Chapter Outline + Memory Tracker
             if ($method -eq "POST" -and $path -eq "/api/projects/gen_scene_card") {
                 $body = Read-RequestJson $req
                 $llm = Resolve-LLMRequest $body
                 $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
 
-                $mountBible      = if ($null -ne $body.mount_bible)       { [bool]$body.mount_bible }       else { $true }
-                $mountOutline    = if ($null -ne $body.mount_outline)     { [bool]$body.mount_outline }     else { $true }
-                $mountVolOutline = if ($null -ne $body.mount_vol_outline) { [bool]$body.mount_vol_outline } else { $true }
-                $mountTracker    = if ($null -ne $body.mount_tracker)     { [bool]$body.mount_tracker }     else { $true }
-                $mountPrev       = if ($null -ne $body.mount_prev)        { [bool]$body.mount_prev }        else { $false }
+                $mountBible       = if ($null -ne $body.mount_bible)       { [bool]$body.mount_bible }       else { $true }
+                $mountOutline     = if ($null -ne $body.mount_outline)     { [bool]$body.mount_outline }     else { $true }
+                $mountChapOutline = if ($null -ne $body.mount_vol_outline) { [bool]$body.mount_vol_outline } else { $true }
+                $mountTracker     = if ($null -ne $body.mount_tracker)     { [bool]$body.mount_tracker }     else { $true }
+                $mountPrev        = if ($null -ne $body.mount_prev)        { [bool]$body.mount_prev }        else { $false }
 
                 $detail = Get-ProjectDetail -BookId ([string]$body.book_id)
-                $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
-                $sys = "你是专业的小说分章策划导演。本系统写新章时默认不读前文正文，请严格依据《00_设定圣经》（不变底色）、《01_全书轻总纲》（宏观方向）、《当前卷逐章细纲》（本章节点）与《02_记忆与状态追踪表》（当前动态存档与推进锚点），结合[作者对本章的意图]，输出一份结构清晰、可直接喂给正文写作模型的【场景导演卡】。`n【承接与推进铁律】`n1. 无缝承接不吃书：开篇时空、角色年龄/伤势/持有物、情绪余波必须 100% 顺接《记忆追踪表》中的『上一章收尾定格』与角色状态表；`n2. 严禁原地踏步或重复旧戏：核对《记忆追踪表》已完成的『当前卷纲进度』，严禁把上一章已发生过的冲突再演一遍，必须紧扣『下一章推进目标』与《当前卷细纲》把剧情实质推向下一个节点！`n3. 导演卡必须包含：1. 章节标题建议 2. 开场承接与空间外部压迫/氛围 3. 角色当前状态与心理暗流 4. 本章实质推进的 3~4 个情节阶梯（含电影级微动作与潜台词钩子） 5. 本章收尾悬念/伏笔衔接点与目标字数（1600~2500字）。`n禁止直接写小说正文，只输出精炼高密度的场景导演卡。"
+                $coCtx = Get-ActiveChapterOutlineContext -Detail $detail -VolumeName ([string]$body.volume) -ChapterOutlineFilename ([string]$body.chapter_outline_filename) -ChapterHint ([string]$body.chapter_hint) -ChapterNum ([int]($(if ($body.chapter_num) { $body.chapter_num } else { 0 })))
+
+                $sys = "你是专业的小说分章策划导演。本系统写新章时默认不读前文正文，并将庞大的整卷细纲替换为【当前单章独立细纲】（配合《00_设定圣经》《01_全书轻总纲》与《02_记忆与状态追踪表》）。请结合[作者对本章的意图]，输出一份结构清晰、可直接喂给正文写作模型的【场景导演卡】。`n【承接与格式铁律】`n1. 【首行固定标题格式】：第一行必须严格输出 `【本章标题】：四到八字精炼章节名`（严禁写『待定』『自动续写』，勿带『第X章』前缀，如本章章纲已有好标题可直接沿用或微调优化）；`n2. 无缝承接不吃书：开篇时空、角色年龄/伤势/持有物、情绪余波必须 100% 顺接《记忆追踪表》中的『上一章收尾定格』与角色状态表；`n3. 严禁抢跑或原地踏步：只把【本章细纲】规定的冲突写透、拉满戏剧张力；若下方给出了『下一章边界预告』，严禁越界把下一章的剧情提前写完！`n4. 导演卡正文依次包含：1. 开场承接与空间外部压迫/氛围 2. 角色当前状态与心理暗流 3. 本章实质推进的 3~4 个情节阶梯（含电影级微动作与潜台词钩子） 4. 本章收尾悬念定格点与目标字数（1600~2500字）。`n禁止直接写小说正文，只输出精炼高密度的场景导演卡。"
                 $usrParts = @()
-                if ($mountBible -and $detail.bible) { $usrParts += "=== 设定圣经 ===`n$($detail.bible)" }
-                if ($mountOutline -and $detail.outline) { $usrParts += "=== 全书轻总纲 ===`n$($detail.outline)" }
-                if ($mountVolOutline -and $vInfo.Content) { $usrParts += "=== 当前卷《$($vInfo.Name)》细纲（本章核心推进依据） ===`n$($vInfo.Content)" }
-                if ($mountTracker -and $detail.tracker) { $usrParts += "=== 当前记忆与状态追踪表（严格承接已完成进度、收尾定格与下章推进目标） ===`n$($detail.tracker)" }
+                if ($mountBible -and $detail.bible) { $usrParts += "=== 设定圣经（恒定底座） ===`n$($detail.bible)" }
+                if ($mountOutline -and $detail.outline) { $usrParts += "=== 全书轻总纲（宏观参考） ===`n$($detail.outline)" }
+                if ($mountChapOutline) {
+                    if ($coCtx.Current) {
+                        $usrParts += "=== 本章独立细纲《$($coCtx.Current.title)》（本章唯一核心剧情蓝图） ===`n$($coCtx.Current.content)"
+                        if ($coCtx.Next) {
+                            $usrParts += "=== 下一章边界防抢跑提示 ===`n下一章为《$($coCtx.Next.title)》。本章必须在进入下一章剧情前定格收尾，严禁抢跑越界！"
+                        }
+                    } elseif ($coCtx.LegacyVolumeOutline) {
+                        $usrParts += "=== 当前卷《$($coCtx.VolumeName)》旧版细纲（建议拆分为逐章细纲） ===`n$($coCtx.LegacyVolumeOutline)"
+                    }
+                }
+                if ($mountTracker -and $detail.tracker) { $usrParts += "=== 当前记忆与状态追踪表（严格承接状态与上章定格） ===`n$($detail.tracker)" }
                 if ($mountPrev -and $detail.last_chapter_tail) { $usrParts += "=== 上一章结尾参考 ===`n$($detail.last_chapter_tail)" }
                 $usrParts += "=== 作者对本章的意图 ===`n$([string]$body.idea)"
                 $usr = $usrParts -join "`n`n"
                 $rawCard = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.55 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
-                $card = Clean-MarkdownFence $rawCard
-                Send-Response $req $res 200 "application/json" (@{ ok = $true; scene_card = $card } | ConvertTo-Json -Depth 4)
+                $card = Clean-MarkdownFence (Strip-ThinkTags $rawCard)
+                $coTitleFallback = if ($coCtx.Current) { [string]$coCtx.Current.title } else { "" }
+                $sugTitle = Extract-SuggestedTitleFromCard -CardText $card -FallbackSubtitle $coTitleFallback
+                Send-Response $req $res 200 "application/json" (@{
+                    ok                    = $true
+                    scene_card            = $card
+                    suggested_title       = $sugTitle
+                    chapter_outline_title = $coTitleFallback
+                } | ConvertTo-Json -Depth 4)
                 continue
             }
 
-            # AI Assistant: Propose updated 02_记忆与状态追踪表.md after finishing a chapter (supports pre-chapter snapshot rollback & audit-report pollution purge)
+            # AI Assistant: Propose updated 02_记忆与状态追踪表.md after finishing a chapter (mounts ONLY current + next chapter outline!)
             if ($method -eq "POST" -and $path -eq "/api/projects/propose_tracker_sync") {
                 $body = Read-RequestJson $req
                 $llm = Resolve-LLMRequest $body
@@ -1614,7 +2320,7 @@ function Invoke-HttpRequest {
                 $bookId = [string]$body.book_id
                 $loc = Resolve-BookDir -BookId $bookId -PreferArchived $false
                 $detail = Get-ProjectDetail -BookId $bookId
-                $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
+                $coCtx = Get-ActiveChapterOutlineContext -Detail $detail -VolumeName ([string]$body.volume) -ChapterOutlineFilename ([string]$body.chapter_outline_filename) -ChapterHint ([string]$body.chapter_title)
                 $preferPreBackup = [bool]$body.prefer_pre_chapter_backup
                 $auditReport = if ($body.audit_report) { ([string]$body.audit_report).Trim() } else { "" }
 
@@ -1643,19 +2349,26 @@ function Invoke-HttpRequest {
                     }
                 }
 
-                $sys = "你是极其严谨的小说连载记忆状态提取与进度承接管理员。本系统采用 128k 纯状态续写架构——后续写新章时【默认不读取前面章节正文】，完全依赖这份《02_记忆与状态追踪表.md》承上启下、推动剧情发展。`n请严格对比【旧版《02_记忆与状态追踪表.md》】、【当前卷逐章细纲】与【刚写完的最新章节正文】，输出更新后的完整版《02_记忆与状态追踪表.md》。`n【核心防失真与承接铁律】`n1. 零脑补防失真：所有新增或变更的状态（时间推进、角色年龄/阶段、具体位置、伤势/体力、物品消耗或获得、关系实质突破、伏笔埋设或回收）必须 100% 忠于【最新章节正文已实际发生的事实】！正文没写到的绝不臆测脑补，更不得用笼统空话模糊关键事实细节。`n2. 增量合并防丢记忆：旧版追踪表中未被本章推翻的既有状态与【尚未回收的伏笔/关键物品】必须完整保留；本章已明确解决或回收的伏笔，请移出待回收列表或标注『已于本章回收』，保持全表精炼高信息密度。`n3. 卷纲进度定位（防原地打转）：在『## 1. 当前时间线与进度』中明确维护『* **当前卷纲进度**：』，对照当前卷细纲标注本章实际推进到了哪个节点（若本章只写完某节点上半段也如实标注）。`n4. 严格保留四节 Markdown 结构：`n   - ## 1. 当前时间线与进度（当前卷与最新章、当前时间/跨度、当前卷纲进度、核心关系状态）`n   - ## 2. 角色动态状态追踪（表格列：角色 | 年龄/阶段 | 当前位置/身份 | 情感与关系状态 | 持有物品 / 伤势 / 伏笔；若有时间跨度务必同步年龄/阶段）`n   - ## 3. 未回收伏笔与关键物品`n   - ## 4. 上章定格与下章承接推进锚点（必须拆成两条具体锚点，驱动剧情向前发展而非原地重复：`n     * **上一章收尾定格**：精确到本章结尾最后一幕的人物具体位置、动作定格、情绪张力与未解悬念（80~140字纯事实摘要，禁抄大段原文）；`n     * **下一章推进目标**：紧接上述定格，对照《当前卷细纲》指出下一章必须向前推进的下一个具体冲突/事件增量，明确区分『已写完不可重复』与『下章待展开』。）`n5. 只输出更新后的完整 Markdown 正文，严禁包裹代码块围栏或附加任何解释寒暄。"
+                $sys = "你是极其严谨的小说连载记忆状态提取与进度承接管理员。本系统采用 128k 纯状态续写架构——后续写新章时【不读前文正文，而是挂载设定圣经 + 全书轻总纲 + 当前单章细纲 + 本记忆追踪表】。`n请严格对比【旧版《02_记忆与状态追踪表.md》】、【本章与下一章章纲】及【刚写完的最新章节正文】，输出更新后的完整版《02_记忆与状态追踪表.md》。`n【核心防失真与承接铁律】`n1. 零脑补防失真：所有新增或变更的状态（时间推进、角色年龄/阶段、具体位置、伤势/体力、物品消耗或获得、关系实质突破、伏笔埋设或回收）必须 100% 忠于【最新章节正文已实际发生的事实】！正文没写到的绝不臆测脑补，更不得用笼统空话模糊关键事实细节。`n2. 增量合并防丢记忆：旧版追踪表中未被本章推翻的既有状态与【尚未回收的伏笔/关键物品】必须完整保留；本章已明确解决或回收的伏笔，请移出待回收列表或标注『已于本章回收』，保持全表精炼高信息密度。`n3. 章纲进度定位（防原地打转）：在『## 1. 当前时间线与进度』中明确维护『* **当前章纲进度**：』，核对本章细纲标注已完成哪一章、下一章待推进哪一章（若本章只写完当前章纲前半段也如实标注）。`n4. 严格保留四节 Markdown 结构：`n   - ## 1. 当前时间线与进度（当前卷与最新章、当前时间/跨度、当前章纲进度、核心关系状态）`n   - ## 2. 角色动态状态追踪（表格列：角色 | 年龄/阶段 | 当前位置/身份 | 情感与关系状态 | 持有物品 / 伤势 / 伏笔；若有时间跨度务必同步年龄/阶段）`n   - ## 3. 未回收伏笔与关键物品`n   - ## 4. 上章定格与下章承接推进锚点（必须拆成两条具体锚点，驱动剧情向前发展而非原地重复：`n     * **上一章收尾定格**：精确到本章结尾最后一幕的人物具体位置、动作定格、情绪张力与未解悬念（80~140字纯事实摘要，禁抄大段原文）；`n     * **下一章推进目标**：紧接上述定格，对照【下一章细纲】指出下一章必须向前推进的具体新冲突/新事件增量，明确区分『本章已写完不可重复』与『下章待展开』。）`n5. 只输出更新后的完整 Markdown 正文，严禁包裹代码块围栏或附加任何解释寒暄。"
                 if ($auditReport) {
                     $sys += "`n6. 【吃书脏记忆纠偏清洗】：本章此前曾检出吃书硬伤并已重新修正正文！请务必结合下方【本章此前防吃书审查报告】：若旧版追踪表中已混入报告指出的错误伤势/错误年龄/错误物品/错误位置或违背设定圣经的污染项，必须一并彻底清洗纠正，一切以《00_设定圣经》与【修正后的最新章节正文】为准！"
                 }
                 $usrParts = @()
                 if ($detail.bible) { $usrParts += "=== 本书《00_设定圣经》（角色恒定底座参考，勿改动圣经本身） ===`n$($detail.bible)" }
-                if ($vInfo.Content) { $usrParts += "=== 当前卷《$($vInfo.Name)》逐章细纲（用于核对本章已完成到哪个节点，并锚定下一章推进目标） ===`n$($vInfo.Content)" }
+                if ($coCtx.Current) {
+                    $usrParts += "=== 本章细纲《$($coCtx.Current.title)》（核对本章完成度用） ===`n$($coCtx.Current.content)"
+                    if ($coCtx.Next) {
+                        $usrParts += "=== 下一章细纲《$($coCtx.Next.title)》（锚定下一章推进目标用） ===`n$($coCtx.Next.content)"
+                    }
+                } elseif ($coCtx.LegacyVolumeOutline) {
+                    $usrParts += "=== 当前卷《$($coCtx.VolumeName)》细纲 ===`n$($coCtx.LegacyVolumeOutline)"
+                }
                 if ($auditReport) { $usrParts += "=== 本章此前防吃书审查报告（必须剔除并纠正报告指出的所有吃书错误状态） ===`n$auditReport" }
                 $baseLabel = if ($usedPreBackup) { "=== 本章同步前的干净《02_记忆与状态追踪表》快照（已自动回退至本章落地前基准） ===" } else { "=== 旧版《02_记忆与状态追踪表》（未被本章推翻的既有事实与未回收伏笔必须完整保留） ===" }
                 $usrParts += "$baseLabel`n$baseTracker"
                 $usrParts += "=== 刚写完/修正后的最新章节正文【$([string]$body.chapter_title)】（唯一事实增量来源，严禁脑补未发生情节） ===`n$([string]$body.chapter_content)"
                 $rawProposed = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.2 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
-                $proposed = Clean-MarkdownFence $rawProposed
+                $proposed = Clean-MarkdownFence (Strip-ThinkTags $rawProposed)
                 Send-Response $req $res 200 "application/json" (@{
                     ok               = $true
                     old_tracker      = $detail.tracker
@@ -1729,10 +2442,11 @@ function Invoke-HttpRequest {
                     try {
                         $detail = Get-ProjectDetail -BookId $bookId
                         $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
+                        $volDirSummary = Get-VolumeChapterDirectorySummary $vInfo.Volume
                         $sysParts += "=== 当前绑定作品：《$($detail.meta.title)》（题材：$($detail.meta.genre)） ==="
                         if ($detail.bible)   { $sysParts += "--- 现有《00_设定圣经.md》 ---`n$($detail.bible)" }
                         if ($detail.outline) { $sysParts += "--- 现有《01_全书总纲与分卷计划.md》（全书轻总纲） ---`n$($detail.outline)" }
-                        if ($vInfo.Content)  { $sysParts += "--- 当前选中卷《$($vInfo.Name)》细纲 ---`n$($vInfo.Content)" }
+                        if ($volDirSummary)  { $sysParts += "--- 当前选中卷《$($vInfo.Name)》现有逐章章纲目录 ---`n$volDirSummary" }
                         if ($detail.tracker) { $sysParts += "--- 现有《02_记忆与状态追踪表.md》 ---`n$($detail.tracker)" }
                     } catch {}
                 }
@@ -1831,17 +2545,51 @@ function Invoke-HttpRequest {
                     continue
                 }
 
+                # When synthesizing vol_outline from Worldbuilding Q&A, directly split & land per-chapter outline files into chapters/<vol>/_outlines/!
+                if ($docType -eq "vol_outline") {
+                    if (-not $bookId) { throw "请先选择或创建一本作品再沉淀逐章细纲。" }
+                    $loc = Resolve-BookDir -BookId $bookId -PreferArchived $false
+                    if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                    $volResolved = Resolve-SafeVolumeDir -BookDir $loc.Dir -Volume ([string]$body.volume) -CreateIfMissing $true
+                    $targetVolName = $volResolved.Name
+                    $coDir = Join-Path $volResolved.Dir "_outlines"
+                    if (-not (Test-Path $coDir)) { New-Item -ItemType Directory -Path $coDir -Force | Out-Null }
+
+                    $sys = "你是资深的长篇小说分章总策划。请根据下方【世界观问答实录】与本书《00_设定圣经》《01_全书总纲》，将问答中敲定的分卷【$targetVolName】剧情拆解为独立、轻薄、高密度的【逐章细纲（每章一个独立章纲文件）】！`n【输出格式铁律】每一章严格以 <<<CHAPTER>>> 分隔（严禁输出成一个大长篇单文件，严禁包裹代码块围栏）：`n<<<CHAPTER>>>`nFILENAME: 第001章_四到八字章名`nCONTENT:`n# 第001章 四到八字章名`n* **承接起点与时空**：...`n* **核心冲突与推进阶梯**：...`n* **人物状态/关系推进与伏笔**：...`n* **章末定格钩子（防抢跑边界）**：..."
+                    $usrParts = @()
+                    if ($detail -and $detail.bible) { $usrParts += "=== 本书《00_设定圣经》 ===`n$($detail.bible)" }
+                    if ($detail -and $detail.outline) { $usrParts += "=== 本书《01_全书轻总纲》 ===`n$($detail.outline)" }
+                    $usrParts += "=== 世界观问答实录 ===`n$transcript"
+                    $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.35 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 8192 -TaskId ([string]$body.task_id)
+                    $parsedItems = @(Split-MarkdownIntoChapterOutlines -RawMd $rawOut -FallbackStartNum 1)
+                    if ($parsedItems.Count -eq 0) { throw "未能从问答生成可解析的逐章细纲块，请重试。" }
+
+                    $writtenFiles = @()
+                    foreach ($it in $parsedItems) {
+                        $prefix = ("第{0:D3}章" -f [int]$it.chapter_num)
+                        Get-ChildItem -Path $coDir -Filter "${prefix}*.md" -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne $it.filename } | ForEach-Object {
+                            Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue
+                        }
+                        Write-TextSafe (Join-Path $coDir $it.filename) $it.content
+                        $writtenFiles += $it.filename
+                    }
+                    Send-Response $req $res 200 "application/json" (@{
+                        ok          = $true
+                        doc_type    = "vol_outline"
+                        saved_batch = $true
+                        volume      = $targetVolName
+                        count       = $writtenFiles.Count
+                        files       = $writtenFiles
+                    } | ConvertTo-Json -Depth 5)
+                    continue
+                }
+
                 $oldContent = ""
                 $targetVolName = ""
                 if ($detail) {
                     if ($docType -eq "bible") { $oldContent = [string]$detail.bible }
                     elseif ($docType -eq "outline") { $oldContent = [string]$detail.outline }
                     elseif ($docType -eq "tracker") { $oldContent = [string]$detail.tracker }
-                    elseif ($docType -eq "vol_outline") {
-                        $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
-                        $targetVolName = $vInfo.Name
-                        $oldContent = $vInfo.Content
-                    }
                 }
 
                 $docInstruction = switch ($docType) {
@@ -1897,25 +2645,31 @@ function Invoke-HttpRequest {
                     }
                     if (-not $chapContent.Trim()) { throw "待检章节正文为空，请先生成正文或在下方选择已存章节。" }
 
-                    $stageMsg = "正在对照《设定圣经》《当前卷细纲》与《记忆追踪表》核查章节防吃书..."
-                    $sys = "你是极其严苛的长篇连载『防吃书审查官（圣经检查专家）』。`n请将【待检章节正文】逐条对照【《00_设定圣经》】【《01_全书轻总纲》】【当前卷细纲】【《02_记忆与状态追踪表》】进行一致性审查（严格基于设定与记忆状态核查，不臆测未给出内容）。`n请按以下结构输出清晰、可直接执行的审查报告：`n## 1. 总体一致性评级（✅ 通过 / ⚠️ 存在轻微瑕疵 / ❌ 存在吃书硬伤）`n## 2. 🔴 严重吃书与硬冲突（违背世界观规则/红线、时间线矛盾、伤势/位置/物品与追踪表打架，务必引用原句并说明冲突点与改法）`n## 3. 🟡 人设 OOC 与细节隐患（外貌锚点、称呼、性格、关系进度偏差，或未承接当前卷细纲与追踪表关键状态）`n## 4. 🟢 伏笔承接与记忆表更新提示（本章回应了哪些旧伏笔、新埋了哪些需要在同步追踪表时记录的状态变化）`n若某一项完全没有问题，请明确写『无问题』，切勿强行挑刺。"
+                    $coCtx = Get-ActiveChapterOutlineContext -Detail $detail -VolumeName ([string]$body.volume) -ChapterOutlineFilename ([string]$body.chapter_outline_filename) -ChapterHint $(if ($body.filename) { [string]$body.filename } else { $chapTitle })
+                    $stageMsg = "正在对照《设定圣经》《本章细纲》与《记忆追踪表》核查章节防吃书..."
+                    $sys = "你是极其严苛的长篇连载『防吃书审查官（圣经检查专家）』。`n请将【待检章节正文】逐条对照【《00_设定圣经》】【本章独立细纲】【《02_记忆与状态追踪表》】进行一致性审查（严格基于设定与记忆状态核查，不臆测未给出内容）。`n请按以下结构输出清晰、可直接执行的审查报告：`n## 1. 总体一致性评级（✅ 通过 / ⚠️ 存在轻微瑕疵 / ❌ 存在吃书硬伤）`n## 2. 🔴 严重吃书与硬冲突（违背世界观规则/红线、时间线矛盾、伤势/位置/物品与追踪表打架，或越界抢跑了下一章剧情，务必引用原句并说明冲突点与改法）`n## 3. 🟡 人设 OOC 与细节隐患（外貌锚点、称呼、性格、关系进度偏差，或未完成本章细纲核心冲突）`n## 4. 🟢 伏笔承接与记忆表更新提示（本章回应了哪些旧伏笔、新埋了哪些需要在同步追踪表时记录的状态变化）`n若某一项完全没有问题，请明确写『无问题』，切勿强行挑刺。"
                     $usrParts = @(
-                        "=== 本书《00_设定圣经》 ===`n$($detail.bible)",
-                        "=== 本书《01_全书轻总纲》 ===`n$($detail.outline)"
+                        "=== 本书《00_设定圣经》 ===`n$($detail.bible)"
                     )
-                    if ($vInfo.Content) { $usrParts += "=== 当前卷《$($vInfo.Name)》细纲 ===`n$($vInfo.Content)" }
+                    if ($coCtx.Current) {
+                        $usrParts += "=== 本章独立细纲《$($coCtx.Current.title)》 ===`n$($coCtx.Current.content)"
+                        if ($coCtx.Next) { $usrParts += "=== 下一章边界（检查是否抢跑越界）：《$($coCtx.Next.title)》 ===" }
+                    } elseif ($vInfo.Content) {
+                        $usrParts += "=== 当前卷《$($vInfo.Name)》旧版细纲 ===`n$($vInfo.Content)"
+                    }
                     $usrParts += "=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
                     if ($charsTxt) { $usrParts += "=== 角色卡设定 ===`n$charsTxt" }
                     $usrParts += "=== 待检章节（$chapTitle） ===`n$chapContent"
                     $usr = $usrParts -join "`n`n"
                 } else {
-                    $stageMsg = "正在对《设定圣经》《全书总纲》《当前卷细纲》《记忆追踪表》执行全书逻辑与一致性体检..."
-                    $sys = "你是顶级的长篇小说设定架构审查官（圣经检查专家）。请对本书的《00_设定圣经》《01_全书轻总纲》《当前卷细纲》《02_记忆与状态追踪表》以及本书角色卡进行深度逻辑自检与交叉核验。`n请重点检查：`n1. 【世界观内部漏洞】：核心规则、力量/金手指与代价机制是否存在自相矛盾或可被轻易钻空子的致命漏洞；`n2. 【跨文档交叉冲突】：圣经、全书总纲、当前卷细纲、记忆追踪表与角色卡之间，是否存在人名、年龄、外貌锚点、物品归属、位置、时间线、分卷剧情或关系进度的前后打架；`n3. 【长篇续写盲区预警】：因为后续写新章将【纯靠圣经+总纲+当前卷细纲+记忆状态续写，不读取前文全文】，请特别排查圣经或追踪表中缺失哪些关键状态/锚点会导致后续写崩或吃书；`n4. 【可执行修订清单】：按『🔴 严重冲突』『🟡 逻辑隐患与设定空白』『🟢 优化与精炼建议』分类列出，每条都给出具体可落地的修改建议。"
+                    $volDirSummary = Get-VolumeChapterDirectorySummary $vInfo.Volume
+                    $stageMsg = "正在对《设定圣经》《全书总纲》《本卷逐章章纲目录》《记忆追踪表》执行全书逻辑与一致性体检..."
+                    $sys = "你是顶级的长篇小说设定架构审查官（圣经检查专家）。请对本书的《00_设定圣经》《01_全书轻总纲》《本卷逐章章纲目录》《02_记忆与状态追踪表》进行深度逻辑自检与交叉核验。`n请重点检查：`n1. 【世界观内部漏洞】：核心规则、力量/金手指与代价机制是否存在自相矛盾或可被轻易钻空子的致命漏洞；`n2. 【跨文档交叉冲突】：圣经、全书总纲、逐章章纲目录与记忆追踪表之间，是否存在人名、年龄、外貌锚点、物品归属、位置、时间线、分卷剧情或关系进度的前后打架；`n3. 【长篇续写盲区预警】：因为后续写新章将【纯靠圣经+当前单章细纲+记忆状态续写，不读取前文全文】，请特别排查圣经或追踪表中缺失哪些关键状态/锚点会导致后续写崩或吃书；`n4. 【可执行修订清单】：按『🔴 严重冲突』『🟡 逻辑隐患与设定空白』『🟢 优化与精炼建议』分类列出，每条都给出具体可落地的修改建议。"
                     $usrParts = @(
                         "=== 本书《00_设定圣经》 ===`n$($detail.bible)",
                         "=== 本书《01_全书轻总纲》 ===`n$($detail.outline)"
                     )
-                    if ($vInfo.Content) { $usrParts += "=== 当前卷《$($vInfo.Name)》细纲 ===`n$($vInfo.Content)" }
+                    if ($volDirSummary) { $usrParts += "=== 当前卷《$($vInfo.Name)》逐章细纲概览 ===`n$volDirSummary" }
                     $usrParts += "=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
                     if ($charsTxt) { $usrParts += "=== 本书专属角色卡 ===`n$charsTxt" }
                     $usr = $usrParts -join "`n`n"
@@ -2019,8 +2773,13 @@ function Invoke-HttpRequest {
                     $sys += "`n`n【本章文风保持要求】`n$stylePrompt"
                 }
 
+                $coCtx = Get-ActiveChapterOutlineContext -Detail $detail -VolumeName $volOut -ChapterHint $(if ($fnOut) { $fnOut } else { $chapTitle })
                 $usrParts = @("=== 本书《00_设定圣经》（最高准绳，严禁违背） ===`n$($detail.bible)")
-                if ($vInfo.Content) { $usrParts += "=== 当前卷《$($vInfo.Name)》细纲 ===`n$($vInfo.Content)" }
+                if ($coCtx.Current) {
+                    $usrParts += "=== 本章独立细纲《$($coCtx.Current.title)》 ===`n$($coCtx.Current.content)"
+                } elseif ($vInfo.Content) {
+                    $usrParts += "=== 当前卷《$($vInfo.Name)》细纲 ===`n$($vInfo.Content)"
+                }
                 if ($detail.tracker) { $usrParts += "=== 本书《02_记忆与状态追踪表》参考 ===`n$($detail.tracker)" }
                 $usrParts += "=== 防吃书审查报告（请逐条修正其中指出的正文问题） ===`n$auditReport"
                 $usrParts += "=== 待修正的原章节正文【$chapTitle】 ===`n$chapContent"

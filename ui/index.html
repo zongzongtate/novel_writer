@@ -338,26 +338,32 @@
       <!-- Book Context Mount Card -->
       <div class="card" style="border-color: rgba(108,140,255,0.4);">
         <div class="card-title">
-          <span>📚 纯设定 + 记忆状态挂载（128k 优化）</span>
+          <span>📚 纯设定与记忆状态挂载（128k 友好）</span>
           <span id="mountedBookTag" class="tag">自由模式</span>
         </div>
         <div id="bookMountControls" class="check-list">
           <div class="row" style="margin-bottom:2px;">
-            <span style="font-size:11.5px;color:var(--muted);flex:0 0 66px;">当前分卷:</span>
+            <span style="font-size:11.5px;color:var(--muted);flex:0 0 60px;">当前分卷:</span>
             <select id="studioVolSelect" style="flex:1;padding:4px 8px;font-size:12px;" onchange="onStudioVolumeChange(this.value)"></select>
           </div>
+          <div class="row" style="margin-bottom:4px;gap:4px;">
+            <span style="font-size:11.5px;color:var(--muted);flex:0 0 60px;">当前章纲:</span>
+            <select id="studioChapOutlineSelect" style="flex:1;padding:4px 6px;font-size:12px;" onchange="onStudioChapOutlineChange(this.value)"></select>
+            <button class="btn btn-sm" style="flex:0 0 auto;padding:4px 7px;" title="在书库中查看或编辑当前章细纲" onclick="jumpToEditCurrentChapOutline()">✏️</button>
+            <button class="btn btn-sm btn-warn" style="flex:0 0 auto;padding:4px 7px;" title="读取历史记录中的旧卷细纲或世界观历史问答，一键整理拆分为独立逐章章纲" onclick="openLegacyOutlineImportModal()">📥 旧卷纲→章纲</button>
+          </div>
           <label class="check-item"><input type="checkbox" id="chkMountBible" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">00_设定圣经.md</div><div class="check-desc">恒定底座：世界观规则、红线与角色固定人设/声纹</div></div></label>
-          <label class="check-item"><input type="checkbox" id="chkMountOutline" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">01_全书轻总纲.md</div><div class="check-desc">保持轻薄：锚定全书主线与各卷卷旨</div></div></label>
-          <label class="check-item"><input type="checkbox" id="chkMountVolOutline" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">📋 当前卷细纲 <span id="mountedVolOutlineTag" class="tag">未选卷</span></div><div class="check-desc" id="volOutlineStatusLabel">仅挂载当前卷逐章细纲（不带其他卷，省上下文防剧透）</div></div></label>
-          <label class="check-item"><input type="checkbox" id="chkMountTracker" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">02_记忆与状态追踪表.md</div><div class="check-desc">动态接力棒：追踪年龄/伤势/伏笔、卷纲进度与下章推进锚点</div></div></label>
-          <label class="check-item"><input type="checkbox" id="chkMountPrev" onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">可选：附带上一章结尾（默认关闭）</div><div class="check-desc" id="prevChapLabel">默认不读前文正文，仅按设定与记忆状态续写</div></div></label>
+          <label class="check-item"><input type="checkbox" id="chkMountOutline" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">01_全书轻总纲.md</div><div class="check-desc">宏观主线：全书终局走向与各卷卷旨定位</div></div></label>
+          <label class="check-item"><input type="checkbox" id="chkMountVolOutline" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">📄 当前章细纲 <span id="mountedVolOutlineTag" class="tag">未选章纲</span></div><div class="check-desc" id="volOutlineStatusLabel">替代旧版整卷大细纲：仅挂载当前单章细纲（省上下文、防抢跑）</div></div></label>
+          <label class="check-item"><input type="checkbox" id="chkMountTracker" checked onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">02_记忆与状态追踪表.md</div><div class="check-desc">动态接力棒：追踪年龄/伤势/伏笔、章纲进度与上章收尾定格</div></div></label>
+          <label class="check-item"><input type="checkbox" id="chkMountPrev" onchange="renderPromptPreview()" /><div class="check-meta"><div class="check-name">可选：附带上一章正文结尾（默认关闭）</div><div class="check-desc" id="prevChapLabel">默认不读前文正文，靠设定+当前章细纲+记忆状态续写</div></div></label>
         </div>
         <details style="margin-top:8px;padding:7px 9px;border-radius:7px;background:rgba(108,140,255,0.07);border:1px dashed rgba(108,140,255,0.35);font-size:11.5px;line-height:1.58;color:var(--text);">
-          <summary style="cursor:pointer;font-weight:700;color:#9cb2ff;">💡 圣经 / 大纲 / 记忆表分别放什么？（防吃书与承接必读）</summary>
+          <summary style="cursor:pointer;font-weight:700;color:#9cb2ff;">💡 圣经 / 轻总纲+当前章纲 / 记忆表分别放什么？（防吃书与承接必读）</summary>
           <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px;">
             <div>📖 <b>00_设定圣经（不变宪法）</b>：只写全书恒定规则、力量代价、角色固定底色/外貌标志/说话声纹与禁忌红线。<span style="color:var(--amber);">切勿写死当前年龄、临时伤势或位置</span>。</div>
-            <div>🗺️ <b>三级大纲（分层路线图）</b>：<b>全书轻总纲</b>只定主线终局与各卷卷旨（保持轻薄）；<b>当前卷细纲</b>按卷拆解逐章冲突（仅挂当前卷防膨胀）；<b>场景导演卡</b>只管当下一章镜头施工。</div>
-            <div>🧠 <b>02_记忆追踪表（动态存档 & 推进接力棒）</b>：因写新章<b>默认不读前文正文</b>，全靠本表承上启下——实时记录动态年龄/伤势/物品、未回收伏笔、<b>当前卷纲已完成节点</b>，以及<b>「上一章收尾定格 + 下一章推进目标」</b>，推着剧情往前走不原地打转。</div>
+            <div>🗺️ <b>01_全书轻总纲 + 📄 当前章细纲（替代旧版整卷大细纲）</b>：轻总纲管全书主线与各卷方向；卷内拆成独立单章细纲小文件（200~400字/章），<b>写作台把原先挂载整卷细纲替换为挂载「当前章细纲 + 下章防抢跑边界」</b>；旧书整卷大细纲可点上方「📥 旧卷纲→章纲」一键整理拆分。</div>
+            <div>🧠 <b>02_记忆追踪表（动态存档 & 推进接力棒）</b>：因写新章<b>默认不读前文正文</b>，全靠本表承上启下——实时记录动态年龄/伤势/物品、未回收伏笔、<b>已完成章纲进度</b>，以及<b>「上一章收尾定格 + 下一章推进目标」</b>。</div>
           </div>
         </details>
       </div>
@@ -479,7 +485,7 @@
         <div class="card-title">
           <span>🎬 场景导演卡（本章剧情与微动作）</span>
           <div class="row" style="flex:0;gap:5px;">
-            <button id="aiCardBtn" class="btn btn-sm btn-warn" title="使用左侧「🧠 总结提取/规划模型」读取圣经+当前卷细纲+记忆表生成本章导演卡" onclick="aiGenerateSceneCard()">✨ AI按卷纲生成导演卡</button>
+            <button id="aiCardBtn" class="btn btn-sm btn-warn" title="使用左侧「🧠 总结提取/规划模型」读取圣经+当前单章细纲+记忆表生成本章导演卡并自动拟定章名" onclick="aiGenerateSceneCard()">✨ AI按当前章纲生成导演卡</button>
             <button class="btn btn-sm" onclick="fillSampleCard('infinite')">无限流示例</button>
             <button class="btn btn-sm" onclick="fillSampleCard('apocalypse')">末世示例</button>
             <button class="btn btn-sm" onclick="clearSceneCard()">清空</button>
@@ -586,7 +592,7 @@
         </div>
         <div class="row">
           <select id="saveVolSelect" style="flex:0 0 130px;" onchange="onStudioVolumeChange(this.value)"></select>
-          <input type="text" id="saveChapFilename" placeholder="如：第001章_规则盲区" oninput="saveWorkspaceDraft()" />
+          <input type="text" id="saveChapFilename" placeholder="如：第001章_规则盲区" oninput="onSaveChapFilenameInput()" />
           <button class="btn btn-sm" style="flex:0 0 74px;padding:7px 6px;" title="推进到下一章序号并清空旧场景导演卡" onclick="advanceNextChapterName()">➡️ 准备下章</button>
           <button id="saveChapBtn" class="btn btn-success" style="flex:0 0 102px;" onclick="saveToBookChapter()">💾 落盘入卷</button>
           <button id="syncTrackerBtn" class="btn btn-warn" style="flex:0 0 128px;" title="使用左侧「🧠 总结提取/规划模型」对照当前卷细纲与本章正文提取记忆增量" onclick="proposeTrackerSync()">🔄 AI同步追踪表</button>
@@ -673,7 +679,7 @@
         <div class="row" style="margin-bottom:8px;">
           <span style="font-size:11.5px;color:var(--muted);flex:0 0 62px;">目标分卷:</span>
           <select id="wbTargetVolSelect" style="flex:1;padding:4px 8px;font-size:12px;" onchange="onStudioVolumeChange(this.value)"></select>
-          <button id="btnSynVolOutline" class="btn btn-warn btn-sm" style="flex:0 0 156px;padding:6px 8px;" onclick="synthesizeWorldbuild('vol_outline')">📋 生成/更新《当前卷细纲》</button>
+          <button id="btnSynVolOutline" class="btn btn-warn btn-sm" style="flex:0 0 162px;padding:6px 8px;" onclick="synthesizeWorldbuild('vol_outline')">📋 拆解沉淀《逐章章纲》</button>
         </div>
         <div class="grid-2">
           <button id="btnSynBible" class="btn btn-primary" onclick="synthesizeWorldbuild('bible')">📜 生成/更新《设定圣经》</button>
@@ -729,7 +735,7 @@
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
               <button class="btn btn-sm btn-success" onclick="proposeBibleFix('bible')">🛠️ AI修订《设定圣经》</button>
               <button class="btn btn-sm" onclick="proposeBibleFix('outline')">🛠️ AI修订《全书轻总纲》</button>
-              <button class="btn btn-sm btn-warn" onclick="proposeBibleFix('vol_outline')">🛠️ AI修订《当前卷细纲》</button>
+              <button class="btn btn-sm btn-warn" onclick="jumpToEditCurrentChapOutline()">📄 去编辑《当前章细纲》</button>
               <button class="btn btn-sm" onclick="proposeBibleFix('tracker')">🛠️ AI修订《记忆追踪表》</button>
               <button class="btn btn-sm" onclick="openTrackerBackupPicker()">⏪ 回滚记忆快照</button>
             </div>
@@ -768,7 +774,7 @@
       <div class="tabs" style="flex:0;">
         <button id="btBible" class="active" onclick="switchBookDocTab('bible')">📖 00_设定圣经.md</button>
         <button id="btOutline" onclick="switchBookDocTab('outline')">🗺️ 01_全书轻总纲.md</button>
-        <button id="btVolOutline" onclick="switchBookDocTab('volOutline')">📋 分卷细纲</button>
+        <button id="btVolOutline" onclick="switchBookDocTab('volOutline')">📋 逐章细纲（章纲）</button>
         <button id="btTracker" onclick="switchBookDocTab('tracker')">🧠 02_记忆追踪表.md</button>
         <button id="btChapters" onclick="switchBookDocTab('chapters')">📑 正文章节库</button>
       </div>
@@ -785,28 +791,61 @@
       </div>
 
       <div id="bookVolOutlineWrap" style="flex:1;display:none;gap:14px;overflow:hidden;">
-        <div style="width:260px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;">
-          <button id="btnAddVolumeInOutline" class="btn btn-primary btn-sm" onclick="addVolumeToBook()">+ 新建分卷目录</button>
-          <div class="section-label">📋 分卷独立细纲（写章仅挂当前卷）</div>
-          <div id="bookVolOutlineList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        <div style="width:285px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;">
+          <div class="row" style="gap:5px;flex:0;">
+            <select id="outlineMgrVolSelect" style="flex:1;padding:5px 8px;font-size:12px;" onchange="onStudioVolumeChange(this.value)"></select>
+            <button id="btnAddVolumeInOutline" class="btn btn-sm" style="flex:0 0 auto;" onclick="addVolumeToBook()">+ 新卷</button>
+          </div>
+          <div class="row" style="gap:5px;flex:0;">
+            <button id="btnNewChapOutline" class="btn btn-primary btn-sm" style="flex:1;" onclick="createNewChapterOutline()">+ 新建单章纲</button>
+            <button id="btnImportLegacyOutline" class="btn btn-warn btn-sm" style="flex:1;" title="从历史旧卷细纲或问答记录整理拆分出逐章细纲" onclick="openLegacyOutlineImportModal()">📥 旧卷纲→章纲</button>
+          </div>
+          <div id="legacyVolOutlineBanner" class="card" style="display:none;padding:8px 10px;border-color:rgba(245,185,66,0.5);background:rgba(245,185,66,0.08);flex:0;">
+            <div style="font-size:11.5px;color:#ffe08a;line-height:1.45;margin-bottom:6px;">
+              💡 检测到本卷存有旧版整卷大细纲（<code>_volume_outline.md</code>），建议一键整理拆分为独立逐章细纲：
+            </div>
+            <button class="btn btn-sm btn-warn" style="width:100%;" onclick="openLegacyOutlineImportModal()">📥 读取并整理为逐章细纲</button>
+          </div>
+          <div class="row" style="justify-content:space-between;align-items:center;flex:0;">
+            <span class="section-label" style="margin:0;">📄 本卷逐章细纲（写章仅挂单章）</span>
+            <span id="chapOutlineCountTag" class="tag">0 章</span>
+          </div>
+          <div id="bookVolOutlineList" style="display:flex;flex-direction:column;gap:7px;"></div>
         </div>
+
         <div style="flex:1;display:flex;flex-direction:column;gap:10px;overflow:hidden;">
           <div class="card" style="border-color:rgba(245,185,66,0.4);padding:10px;flex:0;">
             <div class="card-title" style="margin-bottom:6px;flex-wrap:wrap;">
-              <span id="volOutlineEditorHeading">✨ AI 按圣经 + 全书轻总纲生成本卷逐章细纲</span>
-              <span style="font-size:11px;color:var(--muted);">使用「🧠 总结提取/规划模型」，经 Diff 预览确认写入</span>
+              <span id="volOutlineEditorHeading">✨ AI 批量规划连续逐章细纲（每章独立小文件，防大文件撑爆上下文）</span>
+              <span style="font-size:11px;color:var(--muted);">使用「🧠 总结提取/规划模型」</span>
             </div>
-            <div class="row">
-              <input type="text" id="voAiIdea" placeholder="可输入本卷重点剧情/反转要求（留空则按圣经与全书轻总纲自动拆解本卷逐章细纲）..." />
-              <button id="btnAiGenVolOutline" class="btn btn-warn" style="flex:0 0 162px;" onclick="aiGenerateVolumeOutline()">✨ AI 生成/更新本卷细纲</button>
+            <div class="row" style="flex-wrap:wrap;gap:6px;">
+              <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;flex:0 0 auto;">
+                从第
+                <input type="number" id="voBatchStartNum" min="1" max="999" value="1" style="width:62px;padding:5px 6px;" />
+                章起，连出
+                <input type="number" id="voBatchCount" min="1" max="15" value="6" style="width:52px;padding:5px 6px;" />
+                章
+              </label>
+              <input type="text" id="voAiIdea" style="flex:1;min-width:180px;" placeholder="可选：这几章的核心舞台/冲突要求（留空则按圣经+轻总纲+当前记忆表自动顺延规划）..." />
+              <button id="btnAiGenVolOutline" class="btn btn-warn" style="flex:0 0 154px;" onclick="aiGenerateChapterOutlinesBatch()">✨ AI 批量生成章纲</button>
             </div>
           </div>
-          <textarea id="volOutlineTextarea" style="flex:1;min-height:320px;font-family:Consolas,'PingFang SC',monospace;font-size:13.5px;" placeholder="选择左侧分卷即可编辑该卷的独立逐章细纲（chapters/<卷名>/_volume_outline.md）。"></textarea>
+
+          <div class="row" style="flex:0;gap:6px;flex-wrap:wrap;align-items:center;">
+            <span style="font-size:12px;color:var(--muted);flex:0 0 auto;">当前章纲名:</span>
+            <input type="text" id="chapOutlineTitleInput" style="flex:1;min-width:190px;font-weight:700;" placeholder="如：第001章_规则盲区" />
+            <button id="btnAiGenSingleChapOutline" class="btn btn-sm btn-warn" style="flex:0 0 auto;padding:7px 10px;" onclick="aiGenerateSingleChapterOutline()">✨ AI生成/精修本章纲</button>
+            <button id="btnMountAndGoWriteChap" class="btn btn-sm btn-primary" style="flex:0 0 auto;padding:7px 10px;" onclick="mountAndGoWriteThisChapterOutline()">✍️ 挂载此章去开写</button>
+            <button id="btnDelChapOutline" class="btn btn-sm btn-danger" style="flex:0 0 auto;padding:7px 10px;" onclick="deleteCurrentChapterOutline()">🗑️ 删除</button>
+          </div>
+
+          <textarea id="volOutlineTextarea" style="flex:1;min-height:300px;font-family:Consolas,'PingFang SC',monospace;font-size:13.5px;" placeholder="选择左侧某一章细纲编辑（chapters/<卷名>/_outlines/第XXX章_标题.md），或点击上方「✨ AI 批量生成章纲」/「📥 旧卷纲→章纲」。"></textarea>
           <div id="volOutlinePreview" class="output-box md-render" style="display:none;flex:1;font-size:13.5px;"></div>
           <div class="row" style="flex:0;">
-            <span id="volOutlineHint" style="font-size:12px;color:var(--muted);">保存后，写作台选中该卷时自动挂载本卷细纲（不加载其他卷）。</span>
+            <span id="volOutlineHint" style="font-size:12px;color:var(--muted);">每章独立小文件；写作台已将原先挂载整卷大细纲替换为挂载「当前章细纲」（配合圣经、轻总纲与记忆追踪表）。</span>
             <button id="btnToggleVolOutlinePreview" class="btn" style="flex:0 0 132px;" onclick="toggleVolOutlinePreview()">👁️ 富文本预览</button>
-            <button id="btnSaveVolOutline" class="btn btn-primary" style="flex:0 0 160px;" onclick="saveCurrentVolumeOutline()">💾 保存本卷细纲</button>
+            <button id="btnSaveVolOutline" class="btn btn-primary" style="flex:0 0 160px;" onclick="saveCurrentChapterOutline()">💾 保存本章细纲</button>
           </div>
         </div>
       </div>
@@ -973,6 +1012,45 @@
   </div>
 </div>
 
+<!-- LEGACY VOLUME OUTLINE / WORLDBUILD HISTORY -> PER-CHAPTER OUTLINES IMPORTER MODAL -->
+<div id="legacyOutlineModal" class="modal-mask">
+  <div class="modal" style="max-width:820px;height:auto;max-height:86vh;">
+    <div class="row" style="justify-content:space-between;flex:0;">
+      <h3 style="margin:0;">📥 读取历史旧细卷纲 / 历史问答 → 整理拆分为独立逐章章纲</h3>
+      <button class="btn btn-sm" onclick="closeLegacyOutlineImportModal()">关闭</button>
+    </div>
+    <div style="font-size:12px;color:var(--muted);line-height:1.55;">
+      可自动读取本书原有的整卷大细纲（<code>_volume_outline.md</code>）、历史备份或「🧭 世界观问答」历史会话记录，也可以直接粘贴旧细纲文本，一键整理拆解为 <code>chapters/&lt;当前卷&gt;/_outlines/第XXX章_标题.md</code> 独立小文件。
+    </div>
+    <div class="row" style="flex:0;gap:8px;flex-wrap:wrap;">
+      <span style="font-size:12px;color:var(--muted);flex:0 0 auto;">历史来源:</span>
+      <select id="legacySourceSelect" style="flex:1;min-width:260px;" onchange="onLegacySourceSelectChange()"></select>
+      <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;flex:0 0 auto;">
+        起始章号:
+        <input type="number" id="legacyStartChapNum" min="1" max="999" value="1" style="width:62px;padding:4px 6px;" />
+      </label>
+    </div>
+    <textarea id="legacySourceTextarea" rows="11" style="font-family:Consolas,'PingFang SC',monospace;font-size:12.5px;min-height:210px;" placeholder="此处显示读取到的历史旧细卷纲或历史问答内容（也可在此直接粘贴或删减无关内容后再点下方整理拆分）..."></textarea>
+    <div class="row" style="flex:0;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;">
+        <label style="font-size:12px;color:var(--text);display:flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" id="chkOverwriteSameChapNum" checked style="width:auto;" />
+          覆盖同章号旧章纲
+        </label>
+        <label style="font-size:12px;color:var(--text);display:flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" id="chkArchiveLegacyVolFile" checked style="width:auto;" />
+          拆分后将旧 <code>_volume_outline.md</code> 归档至 <code>_backups/</code>（防大文件残留）
+        </label>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn" onclick="closeLegacyOutlineImportModal()">取消</button>
+        <button id="btnFastSplitLegacy" class="btn" title="若旧细纲已有清晰的「第001章...」分条格式，免调模型秒级直拆" onclick="runImportLegacyOutlines(false)">⚡ 按章号直接快拆</button>
+        <button id="btnAiImportLegacy" class="btn btn-success" title="使用「🧠 总结提取/规划模型」将旧细纲或问答记录无损整理成标准结构化逐章章纲" onclick="runImportLegacyOutlines(true)">🧠 用提取模型深度整理为章纲（推荐）</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -1041,12 +1119,16 @@ let pendingDiffDocType = "tracker";
 let pendingDiffVolume = "";
 let pendingDiffMeta = {};
 let selectedBookVolume = "";
+let selectedChapOutlineFn = "";
+let editingChapOutlineOrigFn = "";
+let legacyOutlineSourcesCache = [];
 let volOutlinePreviewMode = false;
 const WB_FREE_STORAGE_KEY = "novel_writer_v2_wb_free_chat";
 const DOC_TYPE_LABELS = {
   bible: "00_设定圣经.md",
   outline: "01_全书轻总纲.md",
   vol_outline: "当前卷细纲",
+  chap_outline: "当前章细纲",
   tracker: "02_记忆与状态追踪表.md"
 };
 
@@ -1722,6 +1804,7 @@ function saveWorkspaceDraft() {
       final: lastResult.final,
       lastSavedChapMeta,
       selectedBookVolume,
+      selectedChapOutlineFn,
       activeBookKey: document.getElementById("globalBookSelect").value
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(snap));
@@ -1976,19 +2059,70 @@ function onGlobalBookSelectChange(val) {
   return selectActiveBook(val, false);
 }
 
-function computeSuggestedChapterName(book) {
-  if (!book) return "第001章_";
+function parseChapNumJs(text) {
+  const s = String(text || "");
+  const mArab = s.match(/第\s*0*(\d+)\s*章/);
+  if (mArab) return parseInt(mArab[1], 10) || 0;
+  const mCn = s.match(/第\s*([零〇一二两三四五六七八九十百]+)\s*章/);
+  if (mCn) {
+    const map = { "零":0, "〇":0, "一":1, "二":2, "两":2, "三":3, "四":4, "五":5, "六":6, "七":7, "八":8, "九":9 };
+    let total = 0, cur = 0;
+    for (const ch of mCn[1]) {
+      if (ch in map) cur = map[ch];
+      else if (ch === "十") { total += (cur === 0 ? 10 : cur * 10); cur = 0; }
+      else if (ch === "百") { total += (cur === 0 ? 100 : cur * 100); cur = 0; }
+    }
+    return total + cur;
+  }
+  const mLead = s.match(/^\s*0*([1-9]\d{0,3})(?:[_\-\.\s]|$)/);
+  return mLead ? (parseInt(mLead[1], 10) || 0) : 0;
+}
+
+function cleanChapterSubtitleJs(raw) {
+  if (!raw) return "";
+  let s = String(raw).trim()
+    .replace(/\.md$/i, "")
+    .replace(/[*`#《》【】\[\]「」『』"'（）()]/g, " ")
+    .trim()
+    .replace(/^\s*\d+[\.、\s]+/, "")
+    .trim()
+    .replace(/^\s*(?:本章标题建议|章节标题建议|本章标题|章节标题|标题建议|标题|章名|章纲)\s*[：:·\-—_\s]*/, "")
+    .trim()
+    .replace(/^\s*第\s*[0-9零〇一二两三四五六七八九十百千]+\s*章\s*[：:·\-—_\s]*/, "")
+    .replace(/[\\/:*?"<>|\r\n\t]+/g, " ")
+    .trim()
+    .replace(/\s+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (/^(?:场景导演卡|本章导演卡|导演卡|章节标题建议|标题建议|本章细纲|逐章细纲|开场承接|空间与外部压迫|角色当前状态|待定章名|待定|自动续写)$/i.test(s)) {
+    return "";
+  }
+  if (s.length > 15) s = s.slice(0, 15).replace(/_+$/, "");
+  return s.length >= 2 ? s : "";
+}
+
+function computeNextChapterNumber(book) {
+  if (!book) return 1;
   let maxNum = book.chapter_count || 0;
   (book.volumes || []).forEach(v => {
     (v.chapters || []).forEach(c => {
-      const m = String(c.filename || "").match(/第0*(\d+)章/);
-      if (m) {
-        const n = parseInt(m[1], 10);
-        if (n > maxNum) maxNum = n;
-      }
+      const n = c.chapter_num || parseChapNumJs(c.filename);
+      if (n > maxNum) maxNum = n;
     });
   });
-  return `第${String(maxNum + 1).padStart(3, "0")}章_`;
+  return maxNum + 1;
+}
+
+function computeSuggestedChapterName(book) {
+  const nextNum = computeNextChapterNumber(book);
+  const prefix = `第${String(nextNum).padStart(3, "0")}章_`;
+  if (!book) return prefix;
+  const vol = getActiveVolumeObj() || (book.volumes || [])[book.volumes.length - 1];
+  const matchedCo = (vol?.chapter_outlines || []).find(co => co.chapter_num === nextNum);
+  if (matchedCo && matchedCo.title) {
+    const sub = cleanChapterSubtitleJs(matchedCo.title);
+    if (sub) return prefix + sub;
+  }
+  return prefix;
 }
 
 function isFilenameAlreadyInBook(book, volume, rawFilename) {
@@ -1999,18 +2133,42 @@ function isFilenameAlreadyInBook(book, volume, rawFilename) {
   return (vol.chapters || []).some(c => c.filename === clean);
 }
 
+function onSaveChapFilenameInput() {
+  const val = document.getElementById("saveChapFilename")?.value.trim() || "";
+  const num = parseChapNumJs(val);
+  const vol = getActiveVolumeObj();
+  if (num > 0 && vol && Array.isArray(vol.chapter_outlines)) {
+    const matched = vol.chapter_outlines.find(co => co.chapter_num === num);
+    if (matched && matched.filename !== selectedChapOutlineFn) {
+      selectedChapOutlineFn = matched.filename;
+      syncChapterOutlineSelector(selectedChapOutlineFn);
+      renderPromptPreview();
+    }
+  }
+  saveWorkspaceDraft();
+}
+
 function advanceNextChapterName() {
   if (!ACTIVE_BOOK) return toast("请先选择一本作品");
+  const nextNum = computeNextChapterNumber(ACTIVE_BOOK);
+  const vol = getActiveVolumeObj();
+  const nextCo = (vol?.chapter_outlines || []).find(co => co.chapter_num === nextNum);
+  if (nextCo) {
+    selectedChapOutlineFn = nextCo.filename;
+  }
   const nextFn = computeSuggestedChapterName(ACTIVE_BOOK);
   document.getElementById("saveChapFilename").value = nextFn;
   lastSavedChapMeta = { bookId: "", volume: "", filename: "" };
+  syncChapterOutlineSelector(selectedChapOutlineFn);
+  renderBookVolOutlineEditor();
+  renderPromptPreview();
   const scEl = document.getElementById("sceneCardInput");
   if (scEl && scEl.value.trim()) {
     scEl.value = "";
     scEl.focus();
-    toast(`➡️ 已切换至下一章「${nextFn}」并清空旧场景卡，可直接点「✨ AI按卷纲生成导演卡」开写！`);
+    toast(`➡️ 已切换至下一章「${nextFn}」并自动挂载对应单章细纲！`);
   } else {
-    toast(`➡️ 已切换至下一章序号「${nextFn}」`);
+    toast(`➡️ 已切换至下一章「${nextFn}」`);
   }
   saveWorkspaceDraft();
 }
@@ -2029,31 +2187,140 @@ function getActiveVolumeObj() {
   return ACTIVE_BOOK.volumes.find(v => v.name === vName) || ACTIVE_BOOK.volumes[ACTIVE_BOOK.volumes.length - 1] || null;
 }
 
+function getActiveChapterOutlineObj() {
+  const v = getActiveVolumeObj();
+  if (!v || !Array.isArray(v.chapter_outlines) || !v.chapter_outlines.length) return null;
+  if (selectedChapOutlineFn) {
+    const exact = v.chapter_outlines.find(co => co.filename === selectedChapOutlineFn);
+    if (exact) return exact;
+  }
+  const curChapInput = document.getElementById("saveChapFilename")?.value.trim() || "";
+  const curNum = parseChapNumJs(curChapInput);
+  if (curNum > 0) {
+    const byNum = v.chapter_outlines.find(co => co.chapter_num === curNum);
+    if (byNum) return byNum;
+  }
+  return v.chapter_outlines.find(co => !co.written) || v.chapter_outlines[v.chapter_outlines.length - 1] || null;
+}
+
+function getNextChapterOutlineObj(curCo = null) {
+  const v = getActiveVolumeObj();
+  const target = curCo || getActiveChapterOutlineObj();
+  if (!v || !target || !Array.isArray(v.chapter_outlines) || v.chapter_outlines.length < 2) return null;
+  const idx = v.chapter_outlines.findIndex(co => co.filename === target.filename);
+  return (idx >= 0 && idx < v.chapter_outlines.length - 1) ? v.chapter_outlines[idx + 1] : null;
+}
+
+function syncChapterOutlineSelector(preferredFn = "") {
+  const sel = document.getElementById("studioChapOutlineSelect");
+  const v = getActiveVolumeObj();
+  const list = v?.chapter_outlines || [];
+  if (!sel) return;
+  if (!ACTIVE_BOOK || !v) {
+    selectedChapOutlineFn = "";
+    sel.innerHTML = `<option value="">先选择作品</option>`;
+    updateMountedVolumeOutlineLabel();
+    return;
+  }
+  if (!list.length) {
+    selectedChapOutlineFn = "";
+    sel.innerHTML = v.has_legacy_outline
+      ? `<option value="">⚠️ 检测到旧整卷细纲，点右侧「📥 旧卷纲→章纲」拆分</option>`
+      : `<option value="">尚无章纲（点右侧✏️或📥新建/导入）</option>`;
+    updateMountedVolumeOutlineLabel();
+    return;
+  }
+  let targetFn = preferredFn || selectedChapOutlineFn;
+  if (!targetFn || !list.some(co => co.filename === targetFn)) {
+    const autoCo = getActiveChapterOutlineObj();
+    targetFn = autoCo ? autoCo.filename : list[0].filename;
+  }
+  selectedChapOutlineFn = targetFn;
+  sel.innerHTML = list.map(co => {
+    const mark = co.written ? "✅ " : "✍️ ";
+    const suffix = co.written ? " [已写]" : " [待写]";
+    return `<option value="${escapeHtml(co.filename)}">${mark}${escapeHtml(co.title)}${suffix}</option>`;
+  }).join("");
+  sel.value = targetFn;
+  updateMountedVolumeOutlineLabel();
+}
+
+function onStudioChapOutlineChange(fn) {
+  if (!ACTIVE_BOOK) return;
+  selectedChapOutlineFn = fn || "";
+  const co = getActiveChapterOutlineObj();
+  if (co && !co.written) {
+    const fnInput = document.getElementById("saveChapFilename");
+    if (fnInput) {
+      const sub = cleanChapterSubtitleJs(co.title);
+      const prefix = co.chapter_num > 0 ? `第${String(co.chapter_num).padStart(3, "0")}章_` : "";
+      fnInput.value = (prefix && sub) ? (prefix + sub) : co.title;
+      lastSavedChapMeta = { bookId: "", volume: "", filename: "" };
+    }
+  }
+  updateMountedVolumeOutlineLabel();
+  renderBookVolOutlineEditor();
+  renderPromptPreview();
+  saveWorkspaceDraft();
+}
+
+function jumpToEditCurrentChapOutline() {
+  if (!ACTIVE_BOOK) return toast("请先在顶部选定一本作品");
+  switchView("books");
+  switchBookDocTab("volOutline");
+}
+
+function mountAndGoWriteThisChapterOutline() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
+  const co = getActiveChapterOutlineObj();
+  if (!co) return toast("请先选择或保存一章细纲");
+  selectedChapOutlineFn = co.filename;
+  syncChapterOutlineSelector(co.filename);
+  if (!co.written) {
+    const sub = cleanChapterSubtitleJs(co.title);
+    const prefix = co.chapter_num > 0 ? `第${String(co.chapter_num).padStart(3, "0")}章_` : "";
+    document.getElementById("saveChapFilename").value = (prefix && sub) ? (prefix + sub) : co.title;
+    lastSavedChapMeta = { bookId: "", volume: "", filename: "" };
+  }
+  renderPromptPreview();
+  switchView("studio");
+  toast(`✍️ 已将当前章细纲切换为《${co.title}》（替代整卷细纲挂载）！`);
+}
+
 function updateMountedVolumeOutlineLabel() {
   const tag = document.getElementById("mountedVolOutlineTag");
   const desc = document.getElementById("volOutlineStatusLabel");
   if (!tag || !desc) return;
   const v = getActiveVolumeObj();
   if (!v) {
-    tag.textContent = "未选卷";
-    desc.textContent = "选定作品后仅挂载当前卷细纲（不带其他卷，省上下文）";
+    tag.textContent = "未选章纲";
+    desc.textContent = "替代旧版整卷大细纲：选定作品后挂载当前单章细纲";
     return;
   }
-  tag.textContent = v.name;
-  const len = (v.outline || "").trim().length;
-  desc.textContent = len
-    ? `已写 ${len} 字 · 仅挂载本卷细纲（不加载其他卷，防串卷防剧透）`
-    : "本卷细纲尚为空，可在「📚 书库 → 📋 分卷细纲」一键 AI 生成";
+  const co = getActiveChapterOutlineObj();
+  if (co) {
+    tag.textContent = co.title;
+    const nextCo = getNextChapterOutlineObj(co);
+    desc.textContent = `本章纲 ${co.chars} 字${nextCo ? ` · 防抢跑边界：《${nextCo.title}》` : ""} · 仅挂载本章，极简聚焦`;
+    return;
+  }
+  if (v.has_legacy_outline) {
+    tag.textContent = "旧版整卷纲";
+    desc.textContent = `检测到旧版大细纲 (${(v.outline || "").length} 字)，强烈建议点上方「📥 旧卷纲→章纲」一键拆分为逐章细纲！`;
+    return;
+  }
+  tag.textContent = "暂无章纲";
+  desc.textContent = "本卷尚无逐章细纲，可点上方「📥 旧卷纲→章纲」或去「📚 书库 → 📋 逐章细纲」批量生成";
 }
 
 function syncVolumeSelectors(preferredVol = "") {
-  const sels = ["studioVolSelect", "saveVolSelect", "wbTargetVolSelect"]
+  const sels = ["studioVolSelect", "saveVolSelect", "wbTargetVolSelect", "outlineMgrVolSelect"]
     .map(id => document.getElementById(id))
     .filter(Boolean);
   if (!ACTIVE_BOOK || !ACTIVE_BOOK.volumes || !ACTIVE_BOOK.volumes.length) {
     selectedBookVolume = "";
     sels.forEach(s => { s.innerHTML = `<option value="">先选择作品</option>`; });
-    updateMountedVolumeOutlineLabel();
+    syncChapterOutlineSelector("");
     return;
   }
   const opts = ACTIVE_BOOK.volumes.map(v => `<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)}</option>`).join("");
@@ -2066,11 +2333,12 @@ function syncVolumeSelectors(preferredVol = "") {
     s.innerHTML = opts;
     s.value = targetVol;
   });
-  updateMountedVolumeOutlineLabel();
+  syncChapterOutlineSelector(selectedChapOutlineFn);
 }
 
 function onStudioVolumeChange(volName) {
   if (!volName || !ACTIVE_BOOK) return;
+  selectedChapOutlineFn = "";
   syncVolumeSelectors(volName);
   renderBookVolOutlineEditor();
   renderPromptPreview();
@@ -2084,8 +2352,9 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
   if (!bookId) {
     gs.value = "";
     ACTIVE_BOOK = null;
+    selectedChapOutlineFn = "";
     document.getElementById("mountedBookTag").textContent = "自由模式";
-    document.getElementById("prevChapLabel").textContent = "默认不读前文正文，仅按设定与记忆状态续写";
+    document.getElementById("prevChapLabel").textContent = "默认不读前文正文，靠设定+当前章细纲+记忆状态续写";
     syncVolumeSelectors("");
     document.getElementById("bookEditorHeading").textContent = "请选择或新建一本作品";
     document.getElementById("legacyCharsBanner").style.display = "none";
@@ -2109,7 +2378,7 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
   document.getElementById("mountedBookTag").textContent = (arch ? "[归档] " : "") + ACTIVE_BOOK.meta.title;
   document.getElementById("prevChapLabel").textContent = ACTIVE_BOOK.last_chapter_name
     ? `默认关闭（已有上一章：${ACTIVE_BOOK.last_chapter_name}，如需再勾选）`
-    : "默认关闭（纯按设定圣经+总纲+当前卷细纲+记忆状态续写）";
+    : "默认关闭（纯按设定圣经 + 当前单章细纲 + 记忆追踪表续写）";
   document.getElementById("bookEditorHeading").textContent = `${arch ? "📦 [已归档只读]" : "📖"} ${ACTIVE_BOOK.meta.title}（共 ${ACTIVE_BOOK.chapter_count} 章 · ${(ACTIVE_BOOK.volumes || []).length} 卷）`;
   renderLegacyCharsBanner();
 
@@ -2126,22 +2395,28 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
   document.getElementById("saveChapBtn").disabled = arch;
   document.getElementById("syncTrackerBtn").disabled = arch;
 
-  // Toggle read-only controls for volume outlines & auto-loop
-  ["btnAddVolumeInOutline", "btnAiGenVolOutline", "btnSaveVolOutline", "btnStartAutoLoop", "btnMigrateLegacyChars"].forEach(id => {
+  // Toggle read-only controls for chapter outlines & auto-loop
+  [
+    "btnAddVolumeInOutline", "btnNewChapOutline", "btnImportLegacyOutline",
+    "btnAiGenVolOutline", "btnAiGenSingleChapOutline", "btnMountAndGoWriteChap",
+    "btnDelChapOutline", "btnSaveVolOutline", "btnStartAutoLoop", "btnMigrateLegacyChars"
+  ].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.disabled = arch;
   });
-  ["volOutlineTextarea", "voAiIdea"].forEach(id => {
+  ["volOutlineTextarea", "voAiIdea", "chapOutlineTitleInput"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.readOnly = arch;
   });
 
-  // Populate & sync all volume selectors
+  // Populate & sync all volume & chapter outline selectors
   const prevVol = preserveChapterInputs ? getActiveVolumeName() : "";
+  if (!preserveChapterInputs) selectedChapOutlineFn = "";
   syncVolumeSelectors(prevVol);
 
   if (!preserveChapterInputs) {
     document.getElementById("saveChapFilename").value = computeSuggestedChapterName(ACTIVE_BOOK);
+    syncChapterOutlineSelector("");
     currentReadChapMeta = { volume: "", filename: "" };
     document.getElementById("chapReaderTitle").textContent = "点击左侧章节查看或编辑正文";
     document.getElementById("chapReaderBox").value = "";
@@ -2186,7 +2461,7 @@ function toggleVolOutlinePreview(forceMode = null) {
   const btn = document.getElementById("btnToggleVolOutlinePreview");
   if (!ta || !pv || !btn) return;
   if (volOutlinePreviewMode) {
-    pv.innerHTML = renderMarkdownHtml(ta.value || "（本卷细纲为空）");
+    pv.innerHTML = renderMarkdownHtml(ta.value || "（本章细纲为空）");
     ta.style.display = "none";
     pv.style.display = "block";
     btn.textContent = "✏️ 返回编辑源码";
@@ -2202,88 +2477,339 @@ function renderBookVolOutlineEditor() {
   const ta = document.getElementById("volOutlineTextarea");
   const pv = document.getElementById("volOutlinePreview");
   const hd = document.getElementById("volOutlineEditorHeading");
+  const titleIn = document.getElementById("chapOutlineTitleInput");
+  const countTag = document.getElementById("chapOutlineCountTag");
+  const legacyBanner = document.getElementById("legacyVolOutlineBanner");
+  const batchStartEl = document.getElementById("voBatchStartNum");
   if (!listEl || !ta) return;
 
   if (!ACTIVE_BOOK || !ACTIVE_BOOK.volumes || !ACTIVE_BOOK.volumes.length) {
     listEl.innerHTML = `<div style="font-size:12px;color:var(--muted);padding:6px;">请先选择作品或新建分卷</div>`;
     ta.value = "";
+    if (titleIn) titleIn.value = "";
+    if (countTag) countTag.textContent = "0 章";
+    if (legacyBanner) legacyBanner.style.display = "none";
     if (pv && volOutlinePreviewMode) pv.innerHTML = "";
     return;
   }
 
   const curVol = getActiveVolumeObj();
-  listEl.innerHTML = ACTIVE_BOOK.volumes.map(v => {
-    const oLen = (v.outline || "").trim().length;
-    const isAct = curVol && curVol.name === v.name;
+  const cos = curVol?.chapter_outlines || [];
+  if (countTag) countTag.textContent = `${cos.length} 章`;
+  if (legacyBanner) {
+    legacyBanner.style.display = (!ACTIVE_BOOK.archived && curVol?.has_legacy_outline) ? "block" : "none";
+  }
+  if (hd && curVol) {
+    hd.textContent = `✨ AI 批量规划《${curVol.name}》连续逐章细纲（每章独立文件，写作只挂单章）`;
+  }
+
+  // Compute smart default start chapter number for next batch
+  if (batchStartEl && curVol) {
+    let maxCoNum = 0;
+    cos.forEach(x => { if (x.chapter_num > maxCoNum) maxCoNum = x.chapter_num; });
+    const nextStart = maxCoNum > 0 ? (maxCoNum + 1) : computeNextChapterNumber(ACTIVE_BOOK);
+    batchStartEl.value = nextStart;
+  }
+
+  const curCo = getActiveChapterOutlineObj();
+  if (!cos.length) {
+    listEl.innerHTML = `<div style="font-size:12px;color:var(--muted);padding:10px;border:1px dashed var(--border);border-radius:8px;line-height:1.55;">
+      本卷尚无独立逐章细纲。<br/>
+      • 若已有旧卷细纲或问答记录，点上方 <b>「📥 旧卷纲→章纲」</b> 一键拆分；<br/>
+      • 或点右侧 <b>「✨ AI 批量生成章纲」</b> 自动规划。
+    </div>`;
+    editingChapOutlineOrigFn = "";
+    if (titleIn) titleIn.value = computeSuggestedChapterName(ACTIVE_BOOK) + "新章纲";
+    ta.value = "";
+    if (pv && volOutlinePreviewMode) pv.innerHTML = "";
+    return;
+  }
+
+  const firstUnwritten = cos.find(x => !x.written);
+  listEl.innerHTML = cos.map(co => {
+    const isAct = curCo && curCo.filename === co.filename;
+    const isNextTarget = firstUnwritten && firstUnwritten.filename === co.filename;
+    const badgeHtml = co.written
+      ? `<span class="badge badge-approved">已写正文</span>`
+      : (isNextTarget ? `<span class="badge badge-pending">当前待写</span>` : `<span class="tag">待写</span>`);
     return `
-      <div class="list-item ${isAct ? "active" : ""}" data-vol="${escapeHtml(v.name)}">
+      <div class="list-item ${isAct ? "active" : ""}" data-cofn="${escapeHtml(co.filename)}">
         <div class="list-item-title">
-          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📂 ${escapeHtml(v.name)}</span>
-          <span class="tag">${v.chapters.length} 章</span>
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📄 ${escapeHtml(co.title)}</span>
+          ${badgeHtml}
         </div>
-        <div class="list-item-sub">${oLen ? `细纲已写 ${oLen} 字` : "待规划细纲"}</div>
+        <div class="list-item-sub">${co.chars} 字${co.written_chapter ? ` · 已落盘: ${escapeHtml(co.written_chapter)}` : ""}</div>
       </div>`;
   }).join("");
-  listEl.querySelectorAll(".list-item[data-vol]").forEach(el => {
-    el.onclick = () => selectBookVolumeForOutline(el.dataset.vol);
+  listEl.querySelectorAll(".list-item[data-cofn]").forEach(el => {
+    el.onclick = () => selectChapterOutlineInLibrary(el.dataset.cofn);
   });
 
-  if (curVol) {
-    if (hd) hd.textContent = `✨ AI 生成/更新《${curVol.name}》逐章细纲`;
-    ta.value = curVol.outline || "";
+  if (curCo) {
+    editingChapOutlineOrigFn = curCo.filename;
+    if (titleIn) titleIn.value = curCo.title;
+    ta.value = curCo.content || "";
     if (pv && volOutlinePreviewMode) {
-      pv.innerHTML = renderMarkdownHtml(curVol.outline || "（本卷细纲为空）");
+      pv.innerHTML = renderMarkdownHtml(curCo.content || "（本章细纲为空）");
     }
   }
 }
 
-function selectBookVolumeForOutline(volName) {
-  syncVolumeSelectors(volName);
+function selectChapterOutlineInLibrary(fn) {
+  selectedChapOutlineFn = fn;
+  syncChapterOutlineSelector(fn);
   renderBookVolOutlineEditor();
   renderPromptPreview();
 }
 
-async function saveCurrentVolumeOutline() {
+function createNewChapterOutline() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
+  const curVol = getActiveVolumeObj();
+  if (!curVol) return toast("请先新建分卷目录");
+  let maxNum = ACTIVE_BOOK.chapter_count || 0;
+  (curVol.chapter_outlines || []).forEach(co => { if (co.chapter_num > maxNum) maxNum = co.chapter_num; });
+  const nextNum = maxNum + 1;
+  const numStr = `第${String(nextNum).padStart(3, "0")}章`;
+  editingChapOutlineOrigFn = "";
+  const titleIn = document.getElementById("chapOutlineTitleInput");
+  const ta = document.getElementById("volOutlineTextarea");
+  if (titleIn) {
+    titleIn.value = `${numStr}_新章标题`;
+    titleIn.focus();
+    titleIn.select();
+  }
+  if (ta) {
+    ta.value = `# ${numStr} 新章标题\n\n* **承接起点与时空**：\n* **本章核心冲突与推进阶梯**：\n  1. \n  2. \n* **人物状态/关系变化与伏笔**：\n* **章末定格钩子（防抢跑边界）**：\n`;
+    if (volOutlinePreviewMode) toggleVolOutlinePreview(false);
+  }
+  toast(`📝 已准备好 ${numStr} 章纲模板，修改标题与内容后点击「💾 保存本章细纲」即可！`);
+}
+
+async function saveCurrentChapterOutline() {
   if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
   const curVol = getActiveVolumeObj();
   if (!curVol) return toast("请先选择或新建一个分卷");
+  const rawTitle = document.getElementById("chapOutlineTitleInput")?.value.trim() || "";
+  if (!rawTitle) return toast("请填写当前章纲名称（如：第001章_规则盲区）");
   const content = document.getElementById("volOutlineTextarea").value;
-  await api("/api/projects/save_volume_outline", {
+  const res = await api("/api/projects/save_chapter_outline", {
     book_id: ACTIVE_BOOK.id,
     volume: curVol.name,
+    filename: rawTitle,
+    old_filename: editingChapOutlineOrigFn,
     content
   });
-  curVol.outline = content;
+  selectedChapOutlineFn = res.filename;
+  await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
+  syncChapterOutlineSelector(res.filename);
   renderBookVolOutlineEditor();
-  updateMountedVolumeOutlineLabel();
   renderPromptPreview();
-  toast(`💾 已保存《${curVol.name}》本卷细纲并实时同步到写作台！`);
+  toast(`💾 已保存独立章纲《${res.title}》并同步到写作台！`);
 }
 
-async function aiGenerateVolumeOutline() {
+async function deleteCurrentChapterOutline() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return;
+  const curVol = getActiveVolumeObj();
+  const curCo = getActiveChapterOutlineObj();
+  const targetFn = editingChapOutlineOrigFn || curCo?.filename;
+  if (!curVol || !targetFn) return toast("当前没有已保存的章纲可删除");
+  if (!confirm(`确定删除单章细纲「${curVol.name} / ${targetFn}」吗？（不会删除已写好的小说正文）`)) return;
+  await api("/api/projects/delete_chapter_outline", {
+    book_id: ACTIVE_BOOK.id,
+    volume: curVol.name,
+    filename: targetFn
+  });
+  selectedChapOutlineFn = "";
+  editingChapOutlineOrigFn = "";
+  await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
+  toast("🗑️ 已删除该章细纲");
+}
+
+async function aiGenerateChapterOutlinesBatch() {
   if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
   const curVol = getActiveVolumeObj();
   if (!curVol) return toast("请先新建或选择一个分卷目录");
+  const startChap = Math.max(1, parseInt(document.getElementById("voBatchStartNum")?.value, 10) || 1);
+  const count = Math.max(1, Math.min(15, parseInt(document.getElementById("voBatchCount")?.value, 10) || 6));
   const btn = document.getElementById("btnAiGenVolOutline");
   const oldLabel = btn.textContent;
   btn.disabled = true;
-  btn.textContent = "⏳ AI 规划本卷细纲...";
+  btn.textContent = "⏳ AI 批量拆章中...";
   try {
-    const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
-    const res = await apiTracked("/api/projects/gen_volume_outline", {
+    const extCfg = getExtractModelParams();
+    const res = await apiTracked("/api/projects/gen_chapter_outlines_batch", {
       book_id: ACTIVE_BOOK.id,
       volume: curVol.name,
+      start_chapter: startChap,
+      count,
       idea: document.getElementById("voAiIdea").value.trim(),
-      character_ids: checkedChars,
-      ...getWorldbuildModelParams()
-    }, { label: `📋 AI 规划《${curVol.name}》细纲` });
-    openDocDiffModal("vol_outline", `📋 AI 规划《${res.volume}》本卷逐章细纲（Diff 审核）`, res.old_content, res.proposed_content, res.volume);
+      ...extCfg
+    }, {
+      label: `📋 AI 批量规划《${curVol.name}》第${startChap}~${startChap + count - 1}章独立章纲（${extCfg.model}）`
+    });
+    const firstNewFn = Array.isArray(res.files) && res.files.length ? res.files[0] : "";
+    await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
+    if (firstNewFn) {
+      selectedChapOutlineFn = firstNewFn;
+      syncChapterOutlineSelector(firstNewFn);
+      renderBookVolOutlineEditor();
+      renderPromptPreview();
+    }
+    toast(`✅ 已批量生成并落地 ${res.count} 章独立章纲文件！`);
   } catch (e) {
-    if (e.name === "AbortError") toast("⏹️ 已取消本卷细纲生成");
-    else toast("❌ 生成本卷细纲失败：" + e.message);
+    if (e.name === "AbortError") toast("⏹️ 已取消批量章纲生成");
+    else toast("❌ 批量生成章纲失败：" + e.message);
   } finally {
     btn.disabled = false;
     btn.textContent = oldLabel;
+  }
+}
+
+async function aiGenerateSingleChapterOutline() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
+  const curVol = getActiveVolumeObj();
+  if (!curVol) return toast("请先选择分卷");
+  const rawTitle = document.getElementById("chapOutlineTitleInput")?.value.trim() || "";
+  const chapNum = parseChapNumJs(rawTitle) || computeNextChapterNumber(ACTIVE_BOOK);
+  const idea = prompt(`输入对 第${String(chapNum).padStart(3, "0")}章 章纲的核心想法或调整要求（可留空让 AI 自动顺延规划）：`, document.getElementById("voAiIdea")?.value.trim() || "");
+  if (idea === null) return;
+  const btn = document.getElementById("btnAiGenSingleChapOutline");
+  if (btn) btn.disabled = true;
+  try {
+    const extCfg = getExtractModelParams();
+    const res = await apiTracked("/api/projects/gen_single_chapter_outline", {
+      book_id: ACTIVE_BOOK.id,
+      volume: curVol.name,
+      chapter_num: chapNum,
+      filename: editingChapOutlineOrigFn,
+      idea: idea.trim(),
+      auto_save: false,
+      ...extCfg
+    }, {
+      label: `📄 AI 规划单章细纲（第${String(chapNum).padStart(3, "0")}章 · ${extCfg.model}）`
+    });
+    openDocDiffModal(
+      "chap_outline",
+      `📄 AI 生成/精修单章细纲《${res.suggested_title}》（Diff 审核）`,
+      res.old_content,
+      res.proposed_content,
+      res.volume,
+      {
+        filename: res.suggested_filename,
+        oldFilename: res.old_filename || editingChapOutlineOrigFn,
+        chapterNum: res.chapter_num
+      }
+    );
+  } catch (e) {
+    if (e.name === "AbortError") toast("⏹️ 已取消单章细纲生成");
+    else toast("❌ 单章细纲生成失败：" + e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function closeLegacyOutlineImportModal() {
+  const m = document.getElementById("legacyOutlineModal");
+  if (m) m.style.display = "none";
+}
+
+async function openLegacyOutlineImportModal() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先在顶部选定一本连载中的作品！");
+  const modal = document.getElementById("legacyOutlineModal");
+  const sel = document.getElementById("legacySourceSelect");
+  const ta = document.getElementById("legacySourceTextarea");
+  if (!modal || !sel || !ta) return;
+  modal.style.display = "flex";
+  sel.innerHTML = `<option value="">⏳ 正在扫描本书历史旧卷细纲与问答记录...</option>`;
+  ta.value = "";
+  try {
+    const curVolName = getActiveVolumeName();
+    const res = await api(`/api/projects/legacy_outline_sources?book_id=${encodeURIComponent(ACTIVE_BOOK.id)}&volume=${encodeURIComponent(curVolName)}`);
+    legacyOutlineSourcesCache = Array.isArray(res.sources) ? res.sources : [];
+    let optsHtml = legacyOutlineSourcesCache.map((s, i) => `<option value="${i}">${escapeHtml(s.label)} (${s.chars}字)</option>`).join("");
+    optsHtml += `<option value="manual">✏️ 手动粘贴任意历史旧细纲文本</option>`;
+    sel.innerHTML = optsHtml;
+    sel.value = legacyOutlineSourcesCache.length ? "0" : "manual";
+    onLegacySourceSelectChange();
+  } catch (e) {
+    sel.innerHTML = `<option value="manual">✏️ 手动粘贴任意历史旧细纲文本</option>`;
+    toast("⚠️ 读取历史来源列表失败：" + e.message);
+  }
+}
+
+function onLegacySourceSelectChange() {
+  const sel = document.getElementById("legacySourceSelect");
+  const ta = document.getElementById("legacySourceTextarea");
+  if (!sel || !ta) return;
+  if (sel.value === "manual") {
+    ta.value = "";
+    ta.focus();
+    return;
+  }
+  const idx = parseInt(sel.value, 10);
+  const item = legacyOutlineSourcesCache[idx];
+  if (item) {
+    ta.value = item.content || "";
+    const firstNum = parseChapNumJs(item.content);
+    if (firstNum > 0) {
+      const startEl = document.getElementById("legacyStartChapNum");
+      if (startEl) startEl.value = firstNum;
+    }
+  }
+}
+
+async function runImportLegacyOutlines(useAi = true) {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return;
+  const curVolName = getActiveVolumeName();
+  if (!curVolName) return toast("请先新建或选择一个分卷");
+  const rawText = document.getElementById("legacySourceTextarea")?.value.trim() || "";
+  if (!rawText) return toast("历史旧细纲文本框为空，请先选择历史来源或粘贴旧卷细纲！");
+  const startChap = Math.max(1, parseInt(document.getElementById("legacyStartChapNum")?.value, 10) || 1);
+  const overwriteSame = document.getElementById("chkOverwriteSameChapNum")?.checked !== false;
+  const archiveLegacy = document.getElementById("chkArchiveLegacyVolFile")?.checked !== false;
+
+  const btnAi = document.getElementById("btnAiImportLegacy");
+  const btnFast = document.getElementById("btnFastSplitLegacy");
+  if (btnAi) btnAi.disabled = true;
+  if (btnFast) btnFast.disabled = true;
+  try {
+    const extCfg = getExtractModelParams();
+    const payload = {
+      book_id: ACTIVE_BOOK.id,
+      volume: curVolName,
+      raw_text: rawText,
+      start_chapter: startChap,
+      use_ai: !!useAi,
+      overwrite_same_num: overwriteSame,
+      archive_legacy_file: archiveLegacy,
+      ...extCfg
+    };
+    const res = useAi
+      ? await apiTracked("/api/projects/import_legacy_outlines", payload, {
+          label: `📥 用提取模型(${extCfg.model})将历史旧卷纲整理拆分为独立逐章章纲`
+        })
+      : await api("/api/projects/import_legacy_outlines", payload);
+
+    closeLegacyOutlineImportModal();
+    await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
+    // Auto-select the next unwritten chapter outline and pre-fill chapter title in Studio!
+    const nextCo = getActiveChapterOutlineObj();
+    if (nextCo) {
+      selectedChapOutlineFn = nextCo.filename;
+      syncChapterOutlineSelector(nextCo.filename);
+      if (!nextCo.written) {
+        document.getElementById("saveChapFilename").value = computeSuggestedChapterName(ACTIVE_BOOK);
+      }
+    }
+    renderBookVolOutlineEditor();
+    renderPromptPreview();
+    toast(`🎉 已从历史旧纲成功整理出 ${res.count} 章独立章纲！${res.archived_legacy_as ? "（旧大细纲已自动归档至 _backups/）" : ""}`);
+  } catch (e) {
+    if (e.name === "AbortError") toast("⏹️ 已取消旧细纲整理拆分");
+    else toast("❌ 整理拆分失败：" + e.message);
+  } finally {
+    if (btnAi) btnAi.disabled = false;
+    if (btnFast) btnFast.disabled = false;
   }
 }
 
@@ -2561,17 +3087,26 @@ function clearSceneCard() {
 }
 
 async function aiGenerateSceneCard() {
-  if (!ACTIVE_BOOK) return toast("请先在顶部选定一本书，AI 才能读取圣经/卷纲/追踪表！");
-  const idea = document.getElementById("sceneCardInput").value.trim() || prompt("用一两句话说说本章想写什么情节：", "按总纲推进下一章核心冲突");
+  if (!ACTIVE_BOOK) return toast("请先在顶部选定一本书，AI 才能读取圣经/当前章纲/追踪表！");
+  const activeCo = getActiveChapterOutlineObj();
+  const rawInput = document.getElementById("sceneCardInput").value.trim();
+  const idea = rawInput || (activeCo
+    ? `严格按当前挂载的本章独立细纲《${activeCo.title}》与最新记忆状态扩写为高张力场景导演卡`
+    : prompt("用一两句话说说本章想写什么情节：", "按总纲与记忆状态推进下一章核心冲突"));
   if (!idea) return;
 
   // If the current filename box still points to an already-saved chapter, advance to next chapter automatically
   const curVol = document.getElementById("saveVolSelect").value;
-  const curFn = document.getElementById("saveChapFilename").value.trim();
+  let curFn = document.getElementById("saveChapFilename").value.trim();
   if (isFilenameAlreadyInBook(ACTIVE_BOOK, curVol, curFn)) {
-    document.getElementById("saveChapFilename").value = computeSuggestedChapterName(ACTIVE_BOOK);
+    curFn = computeSuggestedChapterName(ACTIVE_BOOK);
+    document.getElementById("saveChapFilename").value = curFn;
     lastSavedChapMeta = { bookId: "", volume: "", filename: "" };
   }
+
+  const chapNum = (activeCo && activeCo.chapter_num > 0)
+    ? activeCo.chapter_num
+    : (parseChapNumJs(curFn) || computeNextChapterNumber(ACTIVE_BOOK));
 
   const btn = document.getElementById("aiCardBtn");
   btn.disabled = true;
@@ -2581,6 +3116,9 @@ async function aiGenerateSceneCard() {
     const res = await apiTracked("/api/projects/gen_scene_card", {
       book_id: ACTIVE_BOOK.id,
       volume: getActiveVolumeName(),
+      chapter_outline_filename: activeCo ? activeCo.filename : "",
+      chapter_num: chapNum,
+      chapter_hint: curFn,
       idea,
       mount_bible: document.getElementById("chkMountBible").checked,
       mount_outline: document.getElementById("chkMountOutline").checked,
@@ -2589,20 +3127,34 @@ async function aiGenerateSceneCard() {
       mount_prev: document.getElementById("chkMountPrev").checked,
       ...extCfg
     }, {
-      label: `🎬 AI 按卷纲生成场景导演卡（${extCfg.model}）`,
+      label: `🎬 AI 按当前章纲生成场景导演卡（${extCfg.model}）`,
       onProgress: (p) => {
         btn.textContent = `⏳ ${p.think_chars > 0 && !p.chars ? `思考${p.think_chars}字` : `已生成${p.chars || 0}字`} (${p.elapsedSec}s)`;
       }
     });
     document.getElementById("sceneCardInput").value = res.scene_card;
+
+    // Auto-populate chapter title suffix in #saveChapFilename if not manually customized yet
+    const nowFn = document.getElementById("saveChapFilename").value.trim();
+    if (!nowFn || /^第\d+章_?(?:自动续写|待定章名|待拟标题)?$/.test(nowFn) || (activeCo && nowFn === activeCo.title)) {
+      const sugTitle = cleanChapterSubtitleJs(res.suggested_title || "")
+        || extractChapterSuffixFromCard(res.scene_card, activeCo ? activeCo.title : "");
+      if (sugTitle) {
+        const candidateFn = `第${String(chapNum).padStart(3, "0")}章_${sugTitle}`;
+        if (!isFilenameAlreadyInBook(ACTIVE_BOOK, curVol, candidateFn)) {
+          document.getElementById("saveChapFilename").value = candidateFn;
+        }
+      }
+    }
+
     saveWorkspaceDraft();
-    toast("✨ 已按当前挂载的设定与记忆状态生成本章场景导演卡！");
+    toast("✨ 已按当前章纲与记忆状态生成本章场景导演卡（已自动拟定章节标题）！");
   } catch (e) {
     if (e.name === "AbortError") toast("⏹️ 已取消导演卡生成");
     else toast("❌ 生成失败：" + e.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = "✨ AI按卷纲生成导演卡";
+    btn.textContent = "✨ AI按当前章纲生成导演卡";
   }
 }
 
@@ -2649,9 +3201,11 @@ async function proposeTrackerSync() {
   btn.textContent = "⏳ 分析新章中...";
   try {
     const extCfg = getExtractModelParams();
+    const activeCo = getActiveChapterOutlineObj();
     const res = await apiTracked("/api/projects/propose_tracker_sync", {
       book_id: ACTIVE_BOOK.id,
       volume: getActiveVolumeName(),
+      chapter_outline_filename: activeCo ? activeCo.filename : "",
       chapter_title: chapterTitle,
       chapter_content: content,
       ...extCfg
@@ -2691,7 +3245,9 @@ function openDocDiffModal(docType, heading, oldText, proposedText, volumeName = 
     if (onlyChapBtn) onlyChapBtn.style.display = "none";
     const label = pendingDiffDocType === "vol_outline"
       ? `当前卷《${pendingDiffVolume}》细纲`
-      : (DOC_TYPE_LABELS[pendingDiffDocType] || pendingDiffDocType);
+      : (pendingDiffDocType === "chap_outline"
+        ? `本章细纲《${(pendingDiffMeta.filename || "当前章").replace(/\.md$/i, "")}》`
+        : (DOC_TYPE_LABELS[pendingDiffDocType] || pendingDiffDocType));
     document.getElementById("trackerModalHeading").textContent = heading || `🧠 审核写入《${label}》`;
     confirmBtn.textContent = `✅ 确认写入《${label}》`;
   }
@@ -2804,6 +3360,28 @@ async function confirmWriteTracker(syncMemoryAfter = true) {
     } else {
       toast(`💾 已保存修正后的章节正文「${vol}/${savedFn}」！`);
     }
+    return;
+  }
+
+  if (docType === "chap_outline") {
+    const volName = pendingDiffVolume || getActiveVolumeName();
+    if (!volName) return toast("未找到目标分卷");
+    const targetFn = pendingDiffMeta.filename || selectedChapOutlineFn || `第${String(computeNextChapterNumber(ACTIVE_BOOK)).padStart(3, "0")}章_新章节.md`;
+    const saved = await api("/api/projects/save_chapter_outline", {
+      book_id: ACTIVE_BOOK.id,
+      volume: volName,
+      filename: targetFn,
+      old_filename: pendingDiffMeta.oldFilename || "",
+      content: newMd
+    });
+    selectedChapOutlineFn = saved.filename;
+    editingChapOutlineOrigFn = saved.filename;
+    await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
+    syncChapterOutlineSelector(saved.filename);
+    renderBookVolOutlineEditor();
+    renderPromptPreview();
+    closeTrackerModal();
+    toast(`✅ 已更新本章独立细纲《${saved.filename.replace(/\.md$/i, "")}》并同步到写作台！`);
     return;
   }
 
@@ -2995,7 +3573,9 @@ function toggleAllRules() {
 }
 
 function buildSystemPrompt() {
-  const parts = ["你是一位擅长高张力情感描写与电影级叙事的顶尖中文小说作家。请严格遵循以下文风、铁律与本书设定进行连载创作。\n"];
+  const parts = [
+    "你是一位擅长高张力情感描写与电影级叙事的顶尖中文小说作家。请严格遵循以下文风、铁律与本书设定进行连载创作。\n【章节标题输出规范】：输出小说正文时，首行请以 Markdown 一级标题『# 第XXX章 章节名』输出本章标题（二轮润色时同样保留首行章节标题），空一行后直接进入正文叙事，切勿输出任何题外话或总结说明。\n"
+  ];
   const styleId = document.getElementById("styleSelect").value;
   const st = allStyles().find(s => s.id === styleId);
   const badge = document.getElementById("styleStatusBadge");
@@ -3030,8 +3610,18 @@ function buildSystemPrompt() {
       parts.push("\n=== 本书《01_全书轻总纲》 ===\n" + ACTIVE_BOOK.outline);
     }
     const activeVol = getActiveVolumeObj();
-    if (document.getElementById("chkMountVolOutline")?.checked && activeVol && activeVol.outline) {
-      parts.push(`\n=== 当前卷《${activeVol.name}》细纲（仅挂载本卷，防串卷） ===\n` + activeVol.outline);
+    if (document.getElementById("chkMountVolOutline")?.checked) {
+      const activeCo = getActiveChapterOutlineObj();
+      if (activeCo && activeCo.content) {
+        let coBlock = `\n=== 本章独立细纲《${activeCo.title}》（本章唯一剧情蓝图，仅挂载当前单章，严禁越界） ===\n` + activeCo.content;
+        const nextCo = getNextChapterOutlineObj(activeCo);
+        if (nextCo) {
+          coBlock += `\n\n【下一章防抢跑边界（严禁在本章提前写）】：下一章为《${nextCo.title}》，本章只需把上方本章细纲写透并在章末钩子处定格，绝对禁止抢跑下一章事件！`;
+        }
+        parts.push(coBlock);
+      } else if (activeVol && activeVol.outline) {
+        parts.push(`\n=== 当前卷《${activeVol.name}》旧版合集卷纲（建议点「📥 旧卷纲→章纲」拆为单章细纲） ===\n` + activeVol.outline);
+      }
     }
     if (document.getElementById("chkMountTracker").checked && ACTIVE_BOOK.tracker) {
       parts.push("\n=== 本书当前《02_记忆与状态追踪表》（严格承接） ===\n" + ACTIVE_BOOK.tracker);
@@ -3049,7 +3639,11 @@ function renderPromptPreview() {
   const estTok = estimateTokens(txt);
   const pct = ((estTok / 128000) * 100).toFixed(1);
   const cls = estTok > 90000 ? "ctx-danger" : (estTok > 40000 ? "ctx-warn" : "ctx-ok");
-  const modeTag = document.getElementById("chkMountPrev").checked ? "含上章结尾" : "纯设定+记忆状态";
+  const activeCo = getActiveChapterOutlineObj();
+  const baseMode = (ACTIVE_BOOK && activeCo && document.getElementById("chkMountVolOutline")?.checked)
+    ? `设定+当前章纲(${activeCo.title.slice(0, 12)})+记忆`
+    : "纯设定+记忆状态";
+  const modeTag = document.getElementById("chkMountPrev").checked ? `${baseMode}+上章尾` : baseMode;
   const el = document.getElementById("promptCharCount");
   el.innerHTML = `${txt.length} 字 · <span class="${cls}">约 ${(estTok / 1000).toFixed(1)}k / 128k tokens (${pct}%)</span> · ${modeTag}`;
 }
@@ -3100,10 +3694,16 @@ function stopStream() {
 
 async function runStream(polishOnly, opts = {}) {
   const { silent = false, skipAutoAdvance = false } = opts;
-  const sceneCard = document.getElementById("sceneCardInput").value.trim();
+  let sceneCard = document.getElementById("sceneCardInput").value.trim();
+  const mountedCo = (!polishOnly && ACTIVE_BOOK && document.getElementById("chkMountVolOutline")?.checked)
+    ? getActiveChapterOutlineObj()
+    : null;
+  if (!polishOnly && !sceneCard && mountedCo && mountedCo.content) {
+    sceneCard = `请严格按照 System Prompt 中挂载的本章独立细纲《${mountedCo.title}》与《02_记忆与状态追踪表》，直接展开创作本章完整小说正文（首行输出「# ${mountedCo.title.replace(/_/g, " ")}」，目标字数 1800~2600 字，切勿抢跑下一章）。`;
+  }
   if (!polishOnly && !sceneCard) {
-    if (!silent) toast("请先填写场景导演卡！");
-    return { ok: false, aborted: false, error: "场景导演卡为空", text: "" };
+    if (!silent) toast("请先填写场景导演卡，或在上方挂载「当前章纲」！");
+    return { ok: false, aborted: false, error: "场景导演卡与当前章纲均为空", text: "" };
   }
   if (polishOnly && !lastResult.draft) {
     if (!silent) toast("还没有初稿，请先生成或从书库载入一章！");
@@ -3222,6 +3822,17 @@ async function runStream(polishOnly, opts = {}) {
       } else if (state.curEvent === "done") {
         lastResult.draft = normalizeHardcodedEntitiesOnly(data.draft || "");
         lastResult.final = normalizeHardcodedEntitiesOnly(data.final || "");
+        // Auto-fill chapter title in #saveChapFilename if still blank suffix (e.g. 第001章_)
+        const curSaveFn = document.getElementById("saveChapFilename")?.value.trim() || "";
+        if (!polishOnly && ACTIVE_BOOK && /^第\d+章_?$/.test(curSaveFn)) {
+          const proseTxt = lastResult.final || lastResult.draft;
+          const autoSub = extractHeadingTitleFromProse(proseTxt)
+            || extractChapterSuffixFromCard(document.getElementById("sceneCardInput").value, mountedCo ? mountedCo.title : "", proseTxt);
+          if (autoSub) {
+            const numPart = curSaveFn.endsWith("_") ? curSaveFn : (curSaveFn + "_");
+            document.getElementById("saveChapFilename").value = numPart + autoSub;
+          }
+        }
         statusText.textContent = pol
           ? "✅ 生成完毕！可切回「✨ 润色定稿」微调修字或「👁️ 排版预览」，再点「💾 落盘入卷」"
           : "✅ 初稿生成完毕（可直接在下方文本框修字或切「👁️ 排版预览」）";
@@ -3341,27 +3952,131 @@ function setAutoLoopStatus(tagText, progressText) {
   if (prog && progressText !== undefined) prog.textContent = progressText;
 }
 
-function extractChapterSuffixFromCard(cardText) {
-  const txt = String(cardText || "");
-  const patterns = [
-    /(?:本章标题|章节标题|标题|章名)[：:]\s*([^\r\n]+)/,
-    /^#+\s*(?:第[0-9一二三四五六七八九十百千]+章\s*[：:·\-—\s]*)?([^\r\n]+)/m,
-    /(?:核心事件|本场核心|冲突核心)[：:]\s*([^\r\n]+)/
-  ];
-  for (const re of patterns) {
-    const m = txt.match(re);
-    if (m && m[1]) {
-      let cleaned = m[1]
-        .replace(/[*`#《》【】\[\]（）()]/g, "")
-        .replace(/^第[0-9一二三四五六七八九十百千]+章[\s：:·\-—]*/, "")
-        .replace(/[\\/:*?"<>|\s]+/g, "")
-        .trim();
-      if (cleaned.length >= 2) {
-        return cleaned.slice(0, 12);
-      }
+function extractHeadingTitleFromProse(proseText) {
+  const lines = String(proseText || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(0, 6);
+  for (const line of lines) {
+    const m1 = line.match(/^#{1,4}\s*第\s*[0-9零〇一二两三四五六七八九十百千]+\s*章[\s：:·\-—_]*(.+)$/);
+    if (m1 && m1[1]) {
+      const sub = cleanChapterSubtitleJs(m1[1]);
+      if (sub.length >= 2) return sub;
+    }
+    const m2 = line.match(/^第\s*[0-9零〇一二两三四五六七八九十百千]+\s*章[\s：:·\-—_]+([^\r\n]{2,20})$/);
+    if (m2 && m2[1]) {
+      const sub = cleanChapterSubtitleJs(m2[1]);
+      if (sub.length >= 2) return sub;
+    }
+    const m3 = line.match(/^#\s+([^\r\n]{2,18})$/);
+    if (m3 && m3[1] && !/^第\s*[0-9零〇一二两三四五六七八九十百千]+\s*章\s*$/.test(m3[1])) {
+      const sub = cleanChapterSubtitleJs(m3[1]);
+      if (sub.length >= 2) return sub;
     }
   }
-  return "自动续写";
+  return "";
+}
+
+function extractChapterSuffixFromCard(cardText, fallbackOutlineTitle = "", proseText = "") {
+  const txt = String(cardText || "");
+  const candidates = [];
+
+  // 1. Explicit single-line title fields (supports 【本章标题】：xxx, 1. **章节标题建议**：《xxx》, etc.)
+  const singleLinePatterns = [
+    /【\s*(?:本章标题|章节标题|标题建议|拟定标题|章名)\s*】\*{0,2}\s*[：:]?\s*([^\r\n]+)/,
+    /(?:本章标题建议|章节标题建议|本章标题|章节标题|标题建议|拟定标题|章名)\*{0,2}\s*[：:]\s*([^\r\n]+)/
+  ];
+  for (const re of singleLinePatterns) {
+    const m = txt.match(re);
+    if (m && m[1]) candidates.push(m[1]);
+  }
+
+  // 2. Multi-line heading/numbered list title section (e.g. "### 1. 章节标题建议\n- 《红月盲区》")
+  const multiLineMatch = txt.match(/(?:本章标题建议|章节标题建议|本章标题|章节标题|标题建议)[^\r\n]*[\r\n]+\s*(?:[-*•>]|\d+[\.、])?\s*([^\r\n]+)/);
+  if (multiLineMatch && multiLineMatch[1]) {
+    candidates.push(multiLineMatch[1]);
+  }
+
+  // 3. Explicit Markdown heading "# 第X章 标题" inside card
+  const chapHeadMatch = txt.match(/^#{1,4}\s*第\s*[0-9零〇一二两三四五六七八九十百千]+\s*章[\s：:·\-—_]+([^\r\n]+)/m);
+  if (chapHeadMatch && chapHeadMatch[1]) {
+    candidates.push(chapHeadMatch[1]);
+  }
+
+  for (const rawCand of candidates) {
+    // If LLM gave multiple options like "《红月盲区》 / 《夜半钟声》", take the first one
+    const firstOpt = String(rawCand).split(/\s*(?:\/|｜|\||或|、)\s*/)[0];
+    const cleaned = cleanChapterSubtitleJs(firstOpt);
+    if (cleaned.length >= 2) return cleaned.slice(0, 14);
+  }
+
+  // 4. Fallback to active single-chapter outline's title (e.g. "第002章_大厅试探" -> "大厅试探")
+  if (fallbackOutlineTitle) {
+    const fromOutline = cleanChapterSubtitleJs(fallbackOutlineTitle);
+    if (fromOutline.length >= 2) return fromOutline.slice(0, 14);
+  }
+
+  // 5. Fallback to heading line inside generated chapter prose
+  if (proseText) {
+    const fromProseHeading = extractHeadingTitleFromProse(proseText);
+    if (fromProseHeading.length >= 2) return fromProseHeading.slice(0, 14);
+  }
+
+  // 6. Fallback to core conflict / event phrase in card
+  const coreMatch = txt.match(/(?:核心事件|本场核心|冲突核心|核心冲突|核心悬念|章末悬念|开场画面)\*{0,2}\s*[：:]\s*([^\r\n]+)/);
+  if (coreMatch && coreMatch[1]) {
+    const firstClause = coreMatch[1].split(/[，。；！？、,.!?;]/)[0];
+    const cleaned = cleanChapterSubtitleJs(firstClause);
+    if (cleaned.length >= 2) return cleaned.slice(0, 10);
+  }
+
+  // 7. Last resort when prose exists (e.g. 1-line raw prompt without outline): derive short clean phrase from opening narrative line
+  if (proseText) {
+    const firstNarrative = String(proseText)
+      .split(/\r?\n/)
+      .map(l => l.trim())
+      .find(l => l && !/^#{1,6}\s/.test(l) && !/^第\s*[0-9零〇一二两三四五六七八九十百千]+\s*章/.test(l));
+    if (firstNarrative) {
+      const clause = firstNarrative.replace(/^[“"「『（(\s]+/, "").split(/[，。；！？、：:”"」』,.!?;]/)[0];
+      const cleaned = cleanChapterSubtitleJs(clause);
+      if (cleaned.length >= 2) return cleaned.slice(0, 8);
+    }
+  }
+
+  return "";
+}
+
+function ensureProseHasChapterHeading(proseText, chapNum, titleSuffix) {
+  const body = String(proseText || "").trim();
+  if (!body) return body;
+  const numStr = String(chapNum || 1).padStart(3, "0");
+  const cleanTitle = cleanChapterSubtitleJs(titleSuffix || "");
+  const fullHeading = cleanTitle ? `# 第${numStr}章 ${cleanTitle}` : `# 第${numStr}章`;
+
+  const lines = body.split(/\r?\n/);
+  const firstIdx = lines.findIndex(l => l.trim().length > 0);
+  if (firstIdx < 0) return body;
+  const firstLine = lines[firstIdx].trim();
+
+  // Case A: First line already starts with "# 第...章..." or "第...章..."
+  const mExisting = firstLine.match(/^(?:#{1,4}\s*)?第\s*[0-9零〇一二两三四五六七八九十百千]+\s*章(?:[\s：:·\-—_]*(.*))?$/);
+  if (mExisting) {
+    const existingSub = cleanChapterSubtitleJs(mExisting[1] || "");
+    // Only treat as a heading line if the rest of the line is short (not a full paragraph starting with "第一章的时候...")
+    if ((mExisting[1] || "").trim().length <= 24) {
+      const finalSub = existingSub || cleanTitle;
+      lines[firstIdx] = finalSub ? `# 第${numStr}章 ${finalSub}` : `# 第${numStr}章`;
+      return lines.slice(firstIdx).join("\n").trim();
+    }
+  }
+
+  // Case B: First line is "# 标题" without "第X章"
+  const mBareH1 = firstLine.match(/^#{1,3}\s+([^\r\n]{2,20})$/);
+  if (mBareH1) {
+    const sub = cleanChapterSubtitleJs(mBareH1[1]) || cleanTitle;
+    lines[firstIdx] = sub ? `# 第${numStr}章 ${sub}` : fullHeading;
+    return lines.slice(firstIdx).join("\n").trim();
+  }
+
+  // Case C: Prose starts directly with narrative -> prepend "# 第XXX章 标题"
+  return `${fullHeading}\n\n${body}`;
 }
 
 function detectSevereBibleConflict(reportText) {
@@ -3489,7 +4204,7 @@ function getActiveStylePromptForFix() {
   return st.prompt + (st.sample_anchor ? "\n【范文风格锚点】\n" + st.sample_anchor : "");
 }
 
-async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, chapterContent, signal, chapterTag = "") {
+async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, chapterContent, signal, chapterTag = "", chapterOutlineFilename = "") {
   const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
   const payload = {
     book_id: bookId,
@@ -3497,6 +4212,7 @@ async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, 
     check_type: "chapter_against_bible",
     volume,
     filename,
+    chapter_outline_filename: chapterOutlineFilename || "",
     chapter_title: chapterTitle,
     chapter_content: chapterContent,
     character_ids: checkedChars,
@@ -3672,30 +4388,77 @@ async function startAutoLoop() {
       const curVol = getActiveVolumeName() || activeVol;
       const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
       const chTag = `第 ${idx}/${totalChaps} 章`;
-      const pendingPrefix = computeSuggestedChapterName(ACTIVE_BOOK).replace(/_$/, "");
-      updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${pendingPrefix}...`, `步骤 1/5：准备场景导演卡...`);
+      const nextChapNum = computeNextChapterNumber(ACTIVE_BOOK);
+      const numPrefix = `第${String(nextChapNum).padStart(3, "0")}章_`;
+      const mountChapOutline = !!document.getElementById("chkMountVolOutline")?.checked;
+
+      // Resolve or auto-plan the single-chapter outline for nextChapNum so Writing Model always reads ONLY Current Chapter Outline + Memory!
+      let volObj = getActiveVolumeObj();
+      let activeCo = (volObj?.chapter_outlines || []).find(co => co.chapter_num === nextChapNum) || null;
+      const usingUnsplitLegacyOnly = !!(volObj && volObj.has_legacy_outline && (!volObj.chapter_outlines || !volObj.chapter_outlines.length));
+
+      if (mountChapOutline && !activeCo && !usingUnsplitLegacyOnly) {
+        const planCfg = getExtractModelParams();
+        updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${numPrefix.replace(/_$/, "")}（自动规划章纲）`, `步骤 1/5：📋 提取模型(${planCfg.model})正在自动规划第 ${nextChapNum} 章独立章纲与标题...`);
+        setAutoLoopStatus(chTag, `📋 ${chTag}：预设章纲已写完，AI(${planCfg.model})自动规划第 ${nextChapNum} 章独立章纲...`);
+        appendAutoLoopLog(`[${chTag}] 📋 未找到第 ${nextChapNum} 章预设章纲，正在按《记忆追踪表》自动规划并保存单章细纲...`);
+        const coRes = await apiTracked("/api/projects/gen_single_chapter_outline", {
+          book_id: ACTIVE_BOOK.id,
+          volume: curVol,
+          chapter_num: nextChapNum,
+          idea: loopIdea || `紧接最新记忆追踪表无缝推进第 ${nextChapNum} 章`,
+          auto_save: true,
+          ...planCfg
+        }, {
+          label: `🤖 自动连载 [${chTag}] 📋 自动规划第 ${nextChapNum} 章细纲`,
+          signal: autoLoopAbortCtrl.signal
+        });
+        await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
+        lockIds.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
+        volObj = getActiveVolumeObj();
+        activeCo = (volObj?.chapter_outlines || []).find(co => co.filename === coRes.filename || co.chapter_num === nextChapNum) || null;
+        if (activeCo) {
+          appendAutoLoopLog(`[${chTag}] 📋 已自动生成并落盘章纲：《${activeCo.title}》`);
+        }
+      }
+
+      if (activeCo) {
+        selectedChapOutlineFn = activeCo.filename;
+        syncChapterOutlineSelector(activeCo.filename);
+        renderPromptPreview();
+      }
+
+      const pendingPrefix = activeCo ? activeCo.title : numPrefix.replace(/_$/, "");
+      updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${pendingPrefix}`, `步骤 1/5：准备场景导演卡...`);
       updateAutoLoopOverallProgress(idx, totalChaps, 0.05);
 
-      // Step 1: Scene Director Card (routed to Extraction/Planning Model)
+      // Step 1: Scene Director Card (routed to Extraction/Planning Model, reading ONLY activeCo + Memory)
       setAutoLoopStepState(1, "active");
+      let cardSuggestedTitle = "";
       const existingCard = document.getElementById("sceneCardInput").value.trim();
       if (idx === 1 && useCurrentFirst && existingCard.length >= 20) {
         setAutoLoopStatus(chTag, `🎬 ${chTag}：沿用当前已有场景导演卡`);
         updateAutoLoopBannerDetail(`步骤 1/5：沿用已有场景导演卡 (${existingCard.length} 字)`);
         mirrorAutoLoopToRightPanel(`🤖 自动循环 [${chTag}] ① 沿用已有导演卡，准备流式写章...`, `${existingCard.length} 字`);
-        appendAutoLoopLog(`[${chTag}] 1/5 沿用当前已有场景导演卡 (${existingCard.length} 字)`);
+        appendAutoLoopLog(`[${chTag}] 1/5 沿用当前已有场景导演卡 (${existingCard.length} 字)${activeCo ? ` · 挂载章纲《${activeCo.title}》` : ""}`);
       } else {
         const step1Cfg = getExtractModelParams();
-        setAutoLoopStatus(chTag, `🎬 ${chTag}：AI(${step1Cfg.model})按当前卷细纲与最新记忆表生成导演卡...`);
-        updateAutoLoopBannerDetail(`步骤 1/5：🎬 提取/规划模型(${step1Cfg.model})生成场景导演卡...`);
+        const coLabel = activeCo ? `章纲《${activeCo.title}》` : "当前卷设定";
+        setAutoLoopStatus(chTag, `🎬 ${chTag}：AI(${step1Cfg.model})按${coLabel}与最新记忆表生成导演卡...`);
+        updateAutoLoopBannerDetail(`步骤 1/5：🎬 提取/规划模型(${step1Cfg.model})按${coLabel}生成场景导演卡...`);
         mirrorAutoLoopToRightPanel(`🤖 自动循环 [${chTag}] ① 正在生成场景导演卡（实时进度见顶部栏）...`, "0 字");
-        appendAutoLoopLog(`[${chTag}] 1/5 AI(${step1Cfg.model}) 生成场景导演卡...`);
+        appendAutoLoopLog(`[${chTag}] 1/5 AI(${step1Cfg.model}) 按${coLabel}+记忆表生成场景导演卡...`);
         const cardRes = await apiTracked("/api/projects/gen_scene_card", {
           book_id: ACTIVE_BOOK.id,
           volume: curVol,
-          idea: loopIdea || `按当前卷细纲与最新记忆追踪表无缝推进下一章（自动连载第 ${idx}/${totalChaps} 轮）`,
+          chapter_outline_filename: activeCo ? activeCo.filename : "",
+          chapter_num: nextChapNum,
+          idea: loopIdea || `严格按当前挂载的本章独立细纲与最新记忆追踪表推进第 ${nextChapNum} 章（自动连载第 ${idx}/${totalChaps} 轮）`,
           character_ids: checkedChars,
-          mount_vol_outline: document.getElementById("chkMountVolOutline").checked,
+          mount_bible: document.getElementById("chkMountBible").checked,
+          mount_outline: document.getElementById("chkMountOutline").checked,
+          mount_vol_outline: mountChapOutline,
+          mount_tracker: document.getElementById("chkMountTracker").checked,
           mount_prev: document.getElementById("chkMountPrev").checked,
           ...step1Cfg
         }, {
@@ -3710,21 +4473,22 @@ async function startAutoLoop() {
             }
           }
         });
+        cardSuggestedTitle = cleanChapterSubtitleJs(cardRes.suggested_title || "");
         document.getElementById("sceneCardInput").value = cardRes.scene_card || "";
         renderPromptPreview();
         saveWorkspaceDraft();
-        appendAutoLoopLog(`[${chTag}] 1/5 导演卡就绪 (${(cardRes.scene_card || "").length} 字)`);
+        appendAutoLoopLog(`[${chTag}] 1/5 导演卡就绪 (${(cardRes.scene_card || "").length} 字${cardSuggestedTitle ? ` · 拟题《${cardSuggestedTitle}》` : ""})`);
       }
       setAutoLoopStepState(1, "done");
       updateAutoLoopOverallProgress(idx, totalChaps, 0.2);
       if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
 
-      // Compute unique next chapter filename
-      const basePrefix = computeSuggestedChapterName(ACTIVE_BOOK);
-      const titleSuffix = extractChapterSuffixFromCard(document.getElementById("sceneCardInput").value);
-      let targetFilename = basePrefix + titleSuffix;
-      if (isFilenameAlreadyInBook(ACTIVE_BOOK, curVol, targetFilename)) {
-        targetFilename = `${basePrefix}${titleSuffix}_${Date.now().toString().slice(-4)}`;
+      // Compute unique next chapter filename (prefer cardSuggestedTitle -> extracted card title -> active chapter outline title)
+      let titleSuffix = cardSuggestedTitle
+        || extractChapterSuffixFromCard(document.getElementById("sceneCardInput").value, activeCo ? activeCo.title : "", "");
+      let targetFilename = numPrefix + (titleSuffix || "拟题中");
+      if (titleSuffix && isFilenameAlreadyInBook(ACTIVE_BOOK, curVol, targetFilename)) {
+        targetFilename = `${numPrefix}${titleSuffix}_${Date.now().toString().slice(-4)}`;
       }
       document.getElementById("saveChapFilename").value = targetFilename;
       lastSavedChapMeta = { bookId: "", volume: "", filename: "" };
@@ -3733,7 +4497,7 @@ async function startAutoLoop() {
       setAutoLoopStepState(2, "active");
       updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${targetFilename}`, `步骤 2/5：✍️ 流式生成正文中...`);
       setAutoLoopStatus(chTag, `✍️ ${chTag}：流式生成「${targetFilename}」中...`);
-      appendAutoLoopLog(`[${chTag}] 2/5 流式生成正文「${targetFilename}」...`);
+      appendAutoLoopLog(`[${chTag}] 2/5 流式生成正文「${targetFilename}」（挂载设定+当前章纲+记忆表）...`);
       const genRes = await runStream(false, {
         silent: true,
         skipAutoAdvance: true,
@@ -3749,9 +4513,30 @@ async function startAutoLoop() {
         appendAutoLoopLog(`❌ ${haltedReason}`);
         break;
       }
+
+      // Finalize chapter title (if Step 1 reused a bare idea without title, extract from generated prose heading/opening!) & enforce "# 第XXX章 标题" at line 1 of prose
+      if (!titleSuffix) {
+        titleSuffix = extractHeadingTitleFromProse(chapText)
+          || extractChapterSuffixFromCard(document.getElementById("sceneCardInput").value, activeCo ? activeCo.title : "", chapText)
+          || `第${nextChapNum}幕`;
+      }
+      targetFilename = numPrefix + titleSuffix;
+      if (isFilenameAlreadyInBook(ACTIVE_BOOK, curVol, targetFilename)) {
+        targetFilename = `${numPrefix}${titleSuffix}_${Date.now().toString().slice(-4)}`;
+      }
+      document.getElementById("saveChapFilename").value = targetFilename;
+      chapText = ensureProseHasChapterHeading(chapText, nextChapNum, titleSuffix);
+      lastResult.final = chapText;
+      if (!lastResult.draft || outTab === "draft") lastResult.draft = chapText;
+      if (outTab === "final" || outTab === "draft") {
+        document.getElementById("outputEditor").value = chapText;
+      } else if (outTab === "preview") {
+        document.getElementById("outputDisplay").innerHTML = renderMarkdownHtml(chapText);
+      }
+
       setAutoLoopStepState(2, "done");
       updateAutoLoopOverallProgress(idx, totalChaps, 0.5);
-      appendAutoLoopLog(`[${chTag}] 2/5 正文生成完成 (${chapText.length} 字)`);
+      appendAutoLoopLog(`[${chTag}] 2/5 正文生成完成 → 标题「${targetFilename}」 (${chapText.length} 字)`);
 
       // Step 3: Anti-Retcon Bible Check (+ Auto-Fix Chapter Prose BEFORE Saving Chapter or Syncing Memory!)
       const didCheckThisChap = (checkEvery > 0 && (idx % checkEvery === 0));
@@ -3759,7 +4544,7 @@ async function startAutoLoop() {
         setAutoLoopStepState(3, "active");
         updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}（落盘前抽检）`, "running", `📂 ${curVol} / 📄 ${targetFilename}`, `步骤 3/5：🛡️ 落记忆前防吃书抽检中...`);
         setAutoLoopStatus(`${chTag} · 抽检中`, `🛡️ ${chTag}：在落盘与同步记忆前抽检防吃书...`);
-        mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ③ 正在对照圣经与落盘前干净记忆表核查防吃书...`, "0 字");
+        mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ③ 正在对照圣经、当前章纲与落盘前干净记忆表核查防吃书...`, "0 字");
         appendAutoLoopLog(`[${chTag}] 3/5 触发防吃书抽检（此时《记忆追踪表》仍为上一章干净状态，尚未落入本章记忆）...`);
 
         let report = await runBibleCheckForAutoLoop(
@@ -3769,7 +4554,8 @@ async function startAutoLoop() {
           targetFilename,
           chapText,
           autoLoopAbortCtrl.signal,
-          chTag
+          chTag,
+          activeCo ? activeCo.filename : ""
         );
         lastAutoLoopReport = report;
         document.getElementById("btnViewAutoLoopReport").style.display = "inline-block";
@@ -3786,6 +4572,7 @@ async function startAutoLoop() {
             const fixRes = await apiTracked("/api/chapter/propose_fix", {
               book_id: ACTIVE_BOOK.id,
               volume: curVol,
+              chapter_outline_filename: activeCo ? activeCo.filename : "",
               chapter_title: targetFilename,
               chapter_content: chapText,
               audit_report: report,
@@ -3799,8 +4586,9 @@ async function startAutoLoop() {
                 mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ③ 自动修正正文 (${p.elapsedSec}s)`, p.metricsText);
               }
             });
-            const fixedProse = normalizeHardcodedEntitiesOnly(String(fixRes.proposed_content || "").trim());
+            let fixedProse = normalizeHardcodedEntitiesOnly(String(fixRes.proposed_content || "").trim());
             if (fixedProse.length >= Math.max(80, Math.floor(chapText.length * 0.55))) {
+              fixedProse = ensureProseHasChapterHeading(fixedProse, nextChapNum, titleSuffix);
               chapText = fixedProse;
               lastResult.final = fixedProse;
               if (!lastResult.draft) lastResult.draft = fixedProse;
@@ -3814,7 +4602,8 @@ async function startAutoLoop() {
                 targetFilename,
                 chapText,
                 autoLoopAbortCtrl.signal,
-                `${chTag}·复检`
+                `${chTag}·复检`,
+                activeCo ? activeCo.filename : ""
               );
               lastAutoLoopReport = report;
               verdict = detectSevereBibleConflict(report);
@@ -3893,7 +4682,7 @@ async function startAutoLoop() {
       appendAutoLoopLog(`[${chTag}] 4/5 已落盘 → ${saveRes.rel_path || (curVol + "/" + savedFileName)}`);
       if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
 
-      // Step 5: Auto AI Sync Memory Tracker (routed to Extraction Model + tagged pre-chapter backup + anti-truncation guard)
+      // Step 5: Auto AI Sync Memory Tracker (routed to Extraction Model + mounts ONLY current & next chapter outline + tagged pre-chapter backup)
       setAutoLoopStepState(5, "active");
       const step5Cfg = getExtractModelParams();
       updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${savedBaseName}`, `步骤 5/5：🔄 提取模型(${step5Cfg.model})正在同步记忆追踪表...`);
@@ -3903,6 +4692,7 @@ async function startAutoLoop() {
       const syncRes = await apiTracked("/api/projects/propose_tracker_sync", {
         book_id: ACTIVE_BOOK.id,
         volume: curVol,
+        chapter_outline_filename: activeCo ? activeCo.filename : "",
         chapter_title: savedBaseName,
         chapter_content: chapText,
         ...step5Cfg
@@ -4900,7 +5690,15 @@ async function synthesizeWorldbuild(docType) {
       messages: wbMessages,
       character_ids: checkedChars,
       ...getWorldbuildModelParams()
-    }, { label: `🧭 提炼《${docType === "vol_outline" ? volName + "细纲" : (DOC_TYPE_LABELS[docType] || docType)}》` });
+    }, { label: `🧭 提炼《${docType === "vol_outline" ? volName + "逐章章纲" : (DOC_TYPE_LABELS[docType] || docType)}》` });
+    if (docType === "vol_outline" && res.saved_batch) {
+      await loadState();
+      await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
+      switchView("books");
+      switchBookDocTab("volOutline");
+      toast(`🎉 已从世界观问答直接拆解并落地 ${res.count || 0} 章独立章纲至《${res.volume || volName}》！`);
+      return;
+    }
     const label = docType === "vol_outline" ? `当前卷《${res.volume || volName}》细纲` : (DOC_TYPE_LABELS[docType] || docType);
     openDocDiffModal(docType, `🧭 从世界观问答沉淀《${label}》（Diff 审核）`, res.old_content, res.proposed_content, res.volume || volName);
   } catch (e) {
@@ -5014,10 +5812,12 @@ async function proposeChapterFixFromAudit() {
   if (btn) btn.disabled = true;
   toast(`⏳ 正在用「✍️ 正文写作模型(${wCfg.model})」按抽检报告精修本章正文...`);
   try {
+    const activeCo = !isSaved ? getActiveChapterOutlineObj() : null;
     const res = await apiTracked("/api/chapter/propose_fix", {
       book_id: ACTIVE_BOOK.id,
       volume: ctx.volume || getActiveVolumeName(),
       filename: isSaved ? ctx.filename : "",
+      chapter_outline_filename: activeCo ? activeCo.filename : "",
       chapter_title: chapTitle,
       chapter_content: isSaved ? "" : chapContent,
       audit_report: report,
@@ -5066,7 +5866,9 @@ async function runBibleCheck(mode, overrideMeta = null) {
   } else if (mode === "chapter_studio") {
     const content = (outTab === "draft" ? lastResult.draft : (lastResult.final || lastResult.draft)).trim();
     if (!content) return toast("写作台当前还没有正文，请先生成或载入一章再检查防吃书！");
+    const activeCo = getActiveChapterOutlineObj();
     payload.check_type = "chapter_against_bible";
+    payload.chapter_outline_filename = activeCo ? activeCo.filename : "";
     payload.chapter_title = document.getElementById("saveChapFilename").value.trim() || "写作台当前正文";
     payload.chapter_content = content;
     lastBibleAuditContext = { mode: "chapter_studio", volume: payload.volume, filename: "", chapterTitle: payload.chapter_title };
@@ -5301,6 +6103,15 @@ loadState().then(async () => {
       syncVolumeSelectors(saved.selectedBookVolume);
       renderBookVolOutlineEditor();
       renderPromptPreview();
+    }
+    if (saved.selectedChapOutlineFn && ACTIVE_BOOK) {
+      const curVol = getActiveVolumeObj();
+      if (curVol && (curVol.chapter_outlines || []).some(co => co.filename === saved.selectedChapOutlineFn)) {
+        selectedChapOutlineFn = saved.selectedChapOutlineFn;
+        syncChapterOutlineSelector(saved.selectedChapOutlineFn);
+        renderBookVolOutlineEditor();
+        renderPromptPreview();
+      }
     }
     if (saved.lastSavedChapMeta) lastSavedChapMeta = saved.lastSavedChapMeta;
     if (saved.draft || saved.final) {
