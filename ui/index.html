@@ -170,10 +170,17 @@
     flex: 1; overflow-y: auto; background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
     padding: 14px; display: flex; flex-direction: column; gap: 12px;
   }
-  .chat-msg { padding: 10px 13px; border-radius: 9px; line-height: 1.75; font-size: 13.5px; word-break: break-word; }
+  .chat-msg { padding: 10px 13px; border-radius: 9px; line-height: 1.75; font-size: 13.5px; word-break: break-word; transition: border-color .15s, box-shadow .15s; }
   .chat-msg.user { align-self: flex-end; max-width: 86%; background: rgba(108,140,255,0.16); border: 1px solid rgba(108,140,255,0.42); color: #eef3fb; }
   .chat-msg.assistant { align-self: flex-start; max-width: 94%; background: var(--panel-2); border: 1px solid var(--border); color: #e6edf7; }
-  .chat-role { font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 4px; display: flex; justify-content: space-between; }
+  .chat-msg.extract-picked { border-color: var(--amber); box-shadow: 0 0 0 1px rgba(245,185,66,0.35); background: rgba(245,185,66,0.08); }
+  .chat-role { font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .chat-msg-tools { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
+  .chat-pick-label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; font-size: 11px; color: var(--muted); padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); user-select: none; }
+  .chat-pick-label.on { border-color: rgba(245,185,66,0.65); color: #ffe08a; background: rgba(245,185,66,0.16); font-weight: 700; }
+  .chat-pick-label input { width: auto; margin: 0; accent-color: var(--amber); }
+  .chat-snip-btn { background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: 999px; padding: 1px 7px; font-size: 10.5px; cursor: pointer; }
+  .chat-snip-btn:hover { border-color: var(--accent); color: #dbe6ff; }
 
   /* Rich Markdown Renderer */
   .md-render { white-space: normal; word-break: break-word; line-height: 1.82; }
@@ -668,23 +675,56 @@
     </div>
 
     <div class="wb-tools-col">
-      <!-- Card 1: Synthesize Q&A into Book Trio -->
+      <!-- Card 1: Synthesize Q&A into Book Trio (Focused Excerpt + Target Chapter Range) -->
       <div class="card" style="border-color: rgba(108,140,255,0.4);">
         <div class="card-title">
-          <span>📥 从问答一键沉淀文档（Diff 审核写入）</span>
+          <span>📥 精准提取沉淀文档（支持选段 & 定向改章纲）</span>
+          <span id="wbExtractScopeTag" class="tag">🌐 全对话</span>
         </div>
-        <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;line-height:1.5;">
-          聊完一轮即可将对话沉淀进当前作品的三件套（经红绿 Diff 预览与手动微调后写入），或直接基于本对话一键建新书。
+
+        <!-- Focused Extraction Source Controls -->
+        <div style="padding:7px 9px;border-radius:8px;background:rgba(245,185,66,0.06);border:1px solid rgba(245,185,66,0.28);margin-bottom:8px;display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;">
+            <span style="font-size:11.5px;font-weight:700;color:#ffe08a;">🎯 提取素材范围（防整段大对话稀释细节）</span>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button class="btn btn-sm" style="padding:2px 7px;font-size:11px;" title="只选最后 2 条消息给提取模型" onclick="pickLastNWbMessages(2)">最后2条</button>
+              <button class="btn btn-sm" style="padding:2px 7px;font-size:11px;" title="只选最后 4 条消息给提取模型" onclick="pickLastNWbMessages(4)">最后4条</button>
+              <button class="btn btn-sm btn-warn" style="padding:2px 7px;font-size:11px;" title="先在左侧对话中用鼠标划选特定几段话，再点此加入精准提取区" onclick="grabWbSelectionToExcerpt()">✂️ 抓取划选段落</button>
+              <button class="btn btn-sm" style="padding:2px 7px;font-size:11px;" onclick="clearWbExtractPick()">清空</button>
+            </div>
+          </div>
+          <div id="wbExtractScopeHint" style="font-size:11px;color:var(--muted);line-height:1.45;">
+            当前未勾选特定消息或段落（将读取整段对话）。建议在左侧勾选具体几条消息，或用鼠标划选关键段落点「✂️ 抓取划选段落」。
+          </div>
+          <details id="wbExcerptDetails">
+            <summary style="cursor:pointer;font-size:11.5px;color:#9cb2ff;user-select:none;">✂️ 查看 / 编辑精准摘录段落（有内容时提取模型仅读此处，不读大对话）</summary>
+            <textarea id="wbExtractExcerptInput" rows="4" style="margin-top:6px;font-size:12px;line-height:1.5;" oninput="updateWbExtractScopeUI()" placeholder="点击「✂️ 抓取划选段落」或直接粘贴你只想让提取模型读取的那几段关键讨论..."></textarea>
+          </details>
         </div>
-        <div class="row" style="margin-bottom:8px;">
-          <span style="font-size:11.5px;color:var(--muted);flex:0 0 62px;">目标分卷:</span>
-          <select id="wbTargetVolSelect" style="flex:1;padding:4px 8px;font-size:12px;" onchange="onStudioVolumeChange(this.value)"></select>
-          <button id="btnSynVolOutline" class="btn btn-warn btn-sm" style="flex:0 0 162px;padding:6px 8px;" onclick="synthesizeWorldbuild('vol_outline')">📋 拆解沉淀《逐章章纲》</button>
+
+        <!-- Target Volume + Target Chapter Range for Chapter Outlines -->
+        <div style="padding:7px 9px;border-radius:8px;background:rgba(108,140,255,0.07);border:1px solid rgba(108,140,255,0.28);margin-bottom:8px;display:flex;flex-direction:column;gap:6px;">
+          <div class="row" style="gap:6px;">
+            <span style="font-size:11.5px;color:var(--muted);flex:0 0 58px;">目标分卷:</span>
+            <select id="wbTargetVolSelect" style="flex:1;padding:4px 8px;font-size:12px;" onchange="onStudioVolumeChange(this.value)"></select>
+          </div>
+          <div class="row" style="gap:5px;flex-wrap:wrap;align-items:center;">
+            <span style="font-size:11.5px;color:var(--muted);flex:0 0 auto;">更新章纲范围: 第</span>
+            <input type="number" id="wbSynStartChap" min="1" max="999" placeholder="自动" style="width:58px;padding:4px 6px;font-size:12px;" />
+            <span style="font-size:11.5px;color:var(--muted);flex:0 0 auto;">～ 第</span>
+            <input type="number" id="wbSynEndChap" min="1" max="999" placeholder="自动" style="width:58px;padding:4px 6px;font-size:12px;" />
+            <span style="font-size:11.5px;color:var(--muted);flex:0 0 auto;">章</span>
+            <button id="btnSynVolOutline" class="btn btn-warn btn-sm" style="flex:1;min-width:136px;padding:6px 8px;" onclick="synthesizeWorldbuild('vol_outline')">📋 定向更新目标章纲</button>
+          </div>
+          <div style="font-size:11px;color:var(--muted);line-height:1.45;">
+            🛡️ 仅读取并定向更改/补充所填范围的章纲（范围外原有精细章纲 100% 锁定不动）；若只更新单章会先弹 Diff 预览确认。
+          </div>
         </div>
+
         <div class="grid-2">
-          <button id="btnSynBible" class="btn btn-primary" onclick="synthesizeWorldbuild('bible')">📜 生成/更新《设定圣经》</button>
-          <button id="btnSynOutline" class="btn" onclick="synthesizeWorldbuild('outline')">🗺️ 生成/更新《全书轻总纲》</button>
-          <button id="btnSynTracker" class="btn" onclick="synthesizeWorldbuild('tracker')">🧠 生成/更新《记忆追踪表》</button>
+          <button id="btnSynBible" class="btn btn-primary" onclick="synthesizeWorldbuild('bible')">📜 更新《设定圣经》</button>
+          <button id="btnSynOutline" class="btn" onclick="synthesizeWorldbuild('outline')">🗺️ 更新《全书轻总纲》</button>
+          <button id="btnSynTracker" class="btn" onclick="synthesizeWorldbuild('tracker')">🧠 更新《记忆追踪表》</button>
           <button id="btnSynNewBook" class="btn btn-success" onclick="createBookFromWorldbuild()">📚 基于对话一键建新书</button>
         </div>
       </div>
@@ -1024,10 +1064,13 @@
     </div>
     <div class="row" style="flex:0;gap:8px;flex-wrap:wrap;">
       <span style="font-size:12px;color:var(--muted);flex:0 0 auto;">历史来源:</span>
-      <select id="legacySourceSelect" style="flex:1;min-width:260px;" onchange="onLegacySourceSelectChange()"></select>
+      <select id="legacySourceSelect" style="flex:1;min-width:220px;" onchange="onLegacySourceSelectChange()"></select>
       <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;flex:0 0 auto;">
-        起始章号:
-        <input type="number" id="legacyStartChapNum" min="1" max="999" value="1" style="width:62px;padding:4px 6px;" />
+        目标范围: 第
+        <input type="number" id="legacyStartChapNum" min="1" max="999" value="1" style="width:58px;padding:4px 6px;" />
+        ～ 第
+        <input type="number" id="legacyEndChapNum" min="1" max="999" placeholder="末尾" style="width:58px;padding:4px 6px;" oninput="onLegacyRangeInput()" />
+        章
       </label>
     </div>
     <textarea id="legacySourceTextarea" rows="11" style="font-family:Consolas,'PingFang SC',monospace;font-size:12.5px;min-height:210px;" placeholder="此处显示读取到的历史旧细卷纲或历史问答内容（也可在此直接粘贴或删减无关内容后再点下方整理拆分）..."></textarea>
@@ -2758,6 +2801,14 @@ function onLegacySourceSelectChange() {
   }
 }
 
+function onLegacyRangeInput() {
+  const endVal = parseInt(document.getElementById("legacyEndChapNum")?.value, 10) || 0;
+  const archChk = document.getElementById("chkArchiveLegacyVolFile");
+  if (archChk && endVal > 0) {
+    archChk.checked = false;
+  }
+}
+
 async function runImportLegacyOutlines(useAi = true) {
   if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return;
   const curVolName = getActiveVolumeName();
@@ -2765,6 +2816,7 @@ async function runImportLegacyOutlines(useAi = true) {
   const rawText = document.getElementById("legacySourceTextarea")?.value.trim() || "";
   if (!rawText) return toast("历史旧细纲文本框为空，请先选择历史来源或粘贴旧卷细纲！");
   const startChap = Math.max(1, parseInt(document.getElementById("legacyStartChapNum")?.value, 10) || 1);
+  const endChap = Math.max(0, parseInt(document.getElementById("legacyEndChapNum")?.value, 10) || 0);
   const overwriteSame = document.getElementById("chkOverwriteSameChapNum")?.checked !== false;
   const archiveLegacy = document.getElementById("chkArchiveLegacyVolFile")?.checked !== false;
 
@@ -2774,11 +2826,13 @@ async function runImportLegacyOutlines(useAi = true) {
   if (btnFast) btnFast.disabled = true;
   try {
     const extCfg = getExtractModelParams();
+    const rangeTag = endChap > 0 ? `第${startChap}~${endChap}章` : `第${startChap}章起`;
     const payload = {
       book_id: ACTIVE_BOOK.id,
       volume: curVolName,
       raw_text: rawText,
       start_chapter: startChap,
+      end_chapter: endChap,
       use_ai: !!useAi,
       overwrite_same_num: overwriteSame,
       archive_legacy_file: archiveLegacy,
@@ -2786,14 +2840,17 @@ async function runImportLegacyOutlines(useAi = true) {
     };
     const res = useAi
       ? await apiTracked("/api/projects/import_legacy_outlines", payload, {
-          label: `📥 用提取模型(${extCfg.model})将历史旧卷纲整理拆分为独立逐章章纲`
+          label: `📥 用提取模型(${extCfg.model})整理更新 ${rangeTag} 独立章纲`
         })
       : await api("/api/projects/import_legacy_outlines", payload);
 
     closeLegacyOutlineImportModal();
     await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
-    // Auto-select the next unwritten chapter outline and pre-fill chapter title in Studio!
-    const nextCo = getActiveChapterOutlineObj();
+    // Auto-select the first updated chapter outline (or next unwritten) and pre-fill chapter title in Studio!
+    const firstUpdated = Array.isArray(res.files) && res.files.length ? res.files[0] : "";
+    const nextCo = firstUpdated
+      ? ((getActiveVolumeObj()?.chapter_outlines || []).find(co => co.filename === firstUpdated) || getActiveChapterOutlineObj())
+      : getActiveChapterOutlineObj();
     if (nextCo) {
       selectedChapOutlineFn = nextCo.filename;
       syncChapterOutlineSelector(nextCo.filename);
@@ -5135,6 +5192,7 @@ let wbHistoryLoadError = "";
 let wbHistoryLoadedBookId = "";
 let wbSessions = [];
 let wbActiveSessionId = "";
+let wbPickedMsgIndices = new Set();
 const WB_FOCUS_ICONS = {
   worldbuild: "🧭",
   bible: "📖",
@@ -5246,12 +5304,16 @@ async function selectWorldbuildSession(sid) {
   if (!target) return;
   wbActiveSessionId = target.id;
   wbMessages = Array.isArray(target.messages) ? target.messages : [];
+  wbPickedMsgIndices = new Set();
+  const exBox = document.getElementById("wbExtractExcerptInput");
+  if (exBox) exBox.value = "";
   const focusEl = document.getElementById("wbFocusSelect");
   if (focusEl && target.focus && [...focusEl.options].some(o => o.value === target.focus)) {
     focusEl.value = target.focus;
   }
   renderWorldbuildSessionList();
   renderWorldbuildChat();
+  updateWbExtractScopeUI();
   syncWorldbuildHeader();
   if (!ACTIVE_BOOK || !ACTIVE_BOOK.archived) {
     await persistWorldbuildHistory();
@@ -5280,8 +5342,12 @@ async function createNewWorldbuildSession() {
   wbSessions.unshift(newSess);
   wbActiveSessionId = newSess.id;
   wbMessages = newSess.messages;
+  wbPickedMsgIndices = new Set();
+  const exBox = document.getElementById("wbExtractExcerptInput");
+  if (exBox) exBox.value = "";
   renderWorldbuildSessionList();
   renderWorldbuildChat();
+  updateWbExtractScopeUI();
   syncWorldbuildHeader();
   await persistWorldbuildHistory();
   document.getElementById("wbInput")?.focus();
@@ -5318,6 +5384,156 @@ async function deleteWorldbuildSession(sid) {
   toast("🗑️ 已删除该问答会话");
 }
 
+function updateWbExtractScopeUI() {
+  const tag = document.getElementById("wbExtractScopeTag");
+  const hint = document.getElementById("wbExtractScopeHint");
+  const exInput = document.getElementById("wbExtractExcerptInput");
+  const excerpt = exInput ? exInput.value.trim() : "";
+  // Prune any out-of-range indices
+  const validPicked = [...wbPickedMsgIndices].filter(i => i >= 0 && i < wbMessages.length).sort((a, b) => a - b);
+  wbPickedMsgIndices = new Set(validPicked);
+
+  if (excerpt) {
+    if (tag) {
+      tag.textContent = `✂️ 精选段落 (${excerpt.length}字)`;
+      tag.style.background = "rgba(245,185,66,0.2)";
+      tag.style.color = "#ffe08a";
+    }
+    if (hint) {
+      hint.innerHTML = `<span style="color:#ffe08a;font-weight:700;">✅ 精准段落模式生效：</span>提取模型<b>仅读取下方摘录框中的 ${excerpt.length} 字</b>，完全忽略大对话中的其他无关上下文！`;
+    }
+    return;
+  }
+
+  if (validPicked.length > 0) {
+    const pickedChars = validPicked.reduce((acc, idx) => acc + String(wbMessages[idx]?.content || "").length, 0);
+    const nums = validPicked.map(i => `#${i + 1}`).join("、");
+    if (tag) {
+      tag.textContent = `🎯 已勾 ${validPicked.length} 条 (${pickedChars}字)`;
+      tag.style.background = "rgba(56,211,159,0.18)";
+      tag.style.color = "var(--green)";
+    }
+    if (hint) {
+      hint.innerHTML = `<span style="color:var(--green);font-weight:700;">✅ 精准消息模式生效：</span>提取模型<b>仅读取已勾选的 ${validPicked.length} 条消息（${nums}，共 ${pickedChars} 字）</b>，不会对整段大对话做压缩总结！`;
+    }
+    return;
+  }
+
+  if (tag) {
+    tag.textContent = `🌐 全对话 (${wbMessages.length}条)`;
+    tag.style.background = "";
+    tag.style.color = "";
+  }
+  if (hint) {
+    hint.textContent = "当前未勾选特定消息或段落（将读取整段对话）。建议在左侧勾选具体几条消息，或用鼠标划选关键段落点「✂️ 抓取划选段落」。";
+  }
+}
+
+function toggleWbMsgPick(idx) {
+  if (idx < 0 || idx >= wbMessages.length) return;
+  if (wbPickedMsgIndices.has(idx)) wbPickedMsgIndices.delete(idx);
+  else wbPickedMsgIndices.add(idx);
+  const el = document.querySelector(`.chat-msg[data-msg-idx="${idx}"]`);
+  if (el) {
+    const picked = wbPickedMsgIndices.has(idx);
+    el.classList.toggle("extract-picked", picked);
+    const lbl = el.querySelector(".chat-pick-label");
+    const chk = el.querySelector(".chat-pick-chk");
+    if (lbl) lbl.classList.toggle("on", picked);
+    if (chk) chk.checked = picked;
+  }
+  updateWbExtractScopeUI();
+}
+
+function pickLastNWbMessages(n = 2) {
+  if (!wbMessages.length) return toast("当前对话为空");
+  wbPickedMsgIndices = new Set();
+  const start = Math.max(0, wbMessages.length - n);
+  for (let i = start; i < wbMessages.length; i++) {
+    wbPickedMsgIndices.add(i);
+  }
+  const exBox = document.getElementById("wbExtractExcerptInput");
+  if (exBox) exBox.value = "";
+  renderWorldbuildChat();
+  updateWbExtractScopeUI();
+  toast(`🎯 已选中最后 ${wbPickedMsgIndices.size} 条消息作为精准提取素材！`);
+}
+
+function appendTextToWbExcerpt(text, label = "") {
+  const clean = String(text || "").trim();
+  if (!clean) return false;
+  const exBox = document.getElementById("wbExtractExcerptInput");
+  const det = document.getElementById("wbExcerptDetails");
+  if (!exBox) return false;
+  const block = label ? `【${label}】\n${clean}` : clean;
+  exBox.value = exBox.value.trim() ? `${exBox.value.trim()}\n\n---\n${block}` : block;
+  if (det) det.open = true;
+  updateWbExtractScopeUI();
+  return true;
+}
+
+function grabWbSelectionToExcerpt() {
+  const sel = window.getSelection ? window.getSelection() : null;
+  const selText = sel ? sel.toString().trim() : "";
+  if (!selText) {
+    return toast("请先在左侧问答区域用鼠标拖选你要提取的那几段文字，再点此按钮！");
+  }
+  appendTextToWbExcerpt(selText, "划选片段");
+  toast(`✂️ 已抓取 ${selText.length} 字划选段落进入精准提取区（提取模型将仅读此处）！`);
+}
+
+function addWbMessageOrSelectionToExcerpt(idx) {
+  const sel = window.getSelection ? window.getSelection() : null;
+  const selText = sel ? sel.toString().trim() : "";
+  const m = wbMessages[idx];
+  if (!m) return;
+  const roleName = m.role === "user" ? `作者 #${idx + 1}` : `架构师 #${idx + 1}`;
+  if (selText && selText.length >= 6) {
+    appendTextToWbExcerpt(selText, `${roleName} 划选段落`);
+    toast(`✂️ 已将你划选的 ${selText.length} 字段落加入精准提取区！`);
+  } else {
+    appendTextToWbExcerpt(m.content || "", roleName);
+    toast(`✂️ 已将第 #${idx + 1} 条消息摘录进精准提取区（可点开编辑删去不需要的段落）！`);
+  }
+}
+
+function clearWbExtractPick() {
+  wbPickedMsgIndices = new Set();
+  const exBox = document.getElementById("wbExtractExcerptInput");
+  if (exBox) exBox.value = "";
+  renderWorldbuildChat();
+  updateWbExtractScopeUI();
+  toast("已清空精准选区（恢复默认全对话模式）");
+}
+
+function buildWbExtractPayload() {
+  const exBox = document.getElementById("wbExtractExcerptInput");
+  const excerpt = exBox ? exBox.value.trim() : "";
+  if (excerpt) {
+    return {
+      selected_excerpt: excerpt,
+      messages: wbMessages,
+      is_focused_selection: true,
+      desc: `精选段落(${excerpt.length}字)`
+    };
+  }
+  const validPicked = [...wbPickedMsgIndices].filter(i => i >= 0 && i < wbMessages.length).sort((a, b) => a - b);
+  if (validPicked.length > 0) {
+    return {
+      selected_excerpt: "",
+      messages: validPicked.map(i => wbMessages[i]),
+      is_focused_selection: true,
+      desc: `已选 ${validPicked.length} 条消息`
+    };
+  }
+  return {
+    selected_excerpt: "",
+    messages: wbMessages,
+    is_focused_selection: false,
+    desc: `全对话(${wbMessages.length}条)`
+  };
+}
+
 function renderWorldbuildChat() {
   const box = document.getElementById("wbChatMessages");
   if (!box) return;
@@ -5335,19 +5551,30 @@ function renderWorldbuildChat() {
         <div style="font-weight:700;color:#c9d6ec;margin-bottom:6px;">👋 欢迎来到世界观问答构思工坊</div>
         <div>1. 直接输入一句灵感（或点击上方快捷起手词），已配置的模型将化身总策划，以<strong>多轮选择题 + 追问</strong>带你一步步搭出严密的世界观与《设定圣经》。</div>
         <div>2. 左侧支持随时<strong>「+ 新建对话」</strong>和<strong>回看/切换历史会话</strong>，不同专题（圣经、总纲、某卷细纲）可分会话讨论互不干扰。</div>
-        <div>3. 问答告一段落后，点击右侧<strong>「生成/更新《设定圣经》/《全书总纲》/《当前卷细纲》/《记忆追踪表》」</strong>（带红绿 Diff 预览确认）或<strong>「基于对话一键建新书」</strong>。</div>
+        <div>3. 问答告一段落后，可<strong>勾选特定几条消息</strong>或<strong>鼠标划选关键段落</strong>，并在右侧指定章号范围（如第 4~6 章），精准更改/补充目标章纲或三件套，绝不稀释范围外已有精细章纲。</div>
       </div>`;
+    updateWbExtractScopeUI();
     return;
   }
-  box.innerHTML = errBanner + wbMessages.map((m, idx) => `
-    <div class="chat-msg ${m.role === "user" ? "user" : "assistant"}" data-msg-idx="${idx}">
+  box.innerHTML = errBanner + wbMessages.map((m, idx) => {
+    const isPicked = wbPickedMsgIndices.has(idx);
+    return `
+    <div class="chat-msg ${m.role === "user" ? "user" : "assistant"} ${isPicked ? "extract-picked" : ""}" data-msg-idx="${idx}">
       <div class="chat-role">
-        <span>${m.role === "user" ? "🧑‍💻 作者" : "🧭 世界观架构师"}</span>
+        <span>#${idx + 1} · ${m.role === "user" ? "🧑‍💻 作者" : "🧭 世界观架构师"}</span>
+        <span class="chat-msg-tools">
+          <label class="chat-pick-label ${isPicked ? "on" : ""}" title="勾选此条作为提取模型的精准输入（勾选后将忽略未勾选的无关对话）">
+            <input type="checkbox" class="chat-pick-chk" ${isPicked ? "checked" : ""} onchange="toggleWbMsgPick(${idx})" />
+            提取源
+          </label>
+          <button type="button" class="chat-snip-btn" title="如已用鼠标划选文字则仅摘录划选段落；否则摘录本条到右侧精准片段框" onclick="addWbMessageOrSelectionToExcerpt(${idx})">✂️ 摘录段落</button>
+        </span>
       </div>
       <div class="chat-body md-render">${renderMarkdownHtml(m.content || "")}</div>
-    </div>
-  `).join("");
+    </div>`;
+  }).join("");
   box.scrollTop = box.scrollHeight;
+  updateWbExtractScopeUI();
 }
 
 async function loadWorldbuildHistory() {
@@ -5431,6 +5658,9 @@ async function loadWorldbuildHistory() {
       toast("⚠️ 读取本地自由构思缓存失败：" + (err?.message || "格式损坏"));
     }
   }
+  wbPickedMsgIndices = new Set();
+  const exBoxReset = document.getElementById("wbExtractExcerptInput");
+  if (exBoxReset) exBoxReset.value = "";
   renderWorldbuildSessionList();
   renderWorldbuildChat();
   syncWorldbuildHeader();
@@ -5497,6 +5727,9 @@ async function clearWorldbuildChat() {
   const cur = ensureActiveWbSession();
   cur.messages = [];
   wbMessages = cur.messages;
+  wbPickedMsgIndices = new Set();
+  const exBoxClr = document.getElementById("wbExtractExcerptInput");
+  if (exBoxClr) exBoxClr.value = "";
   cur.updated_at = makeNowTimestamp();
   await persistWorldbuildHistory();
   renderWorldbuildSessionList();
@@ -5668,14 +5901,17 @@ async function sendWorldbuildChat() {
 }
 
 async function synthesizeWorldbuild(docType) {
-  if (!wbMessages.length) return toast("请先进行至少一轮世界观问答，再沉淀为文档！");
+  const extSrc = buildWbExtractPayload();
+  if (!extSrc.selected_excerpt && (!extSrc.messages || !extSrc.messages.length)) {
+    return toast("请先进行至少一轮世界观问答，或在右侧粘贴/摘录要提取的段落！");
+  }
   if (!ACTIVE_BOOK) return toast("当前为自由构思模式：请先在顶部选定一本书，或点击「📚 基于对话一键建新书」！");
   if (ACTIVE_BOOK.archived) return toast("当前作品为已归档只读状态，请先在书库恢复连载后再更新文档！");
 
   const btnMap = { bible: "btnSynBible", outline: "btnSynOutline", vol_outline: "btnSynVolOutline", tracker: "btnSynTracker" };
   const btn = document.getElementById(btnMap[docType]);
   const oldLabel = btn ? btn.textContent : "";
-  if (btn) { btn.disabled = true; btn.textContent = "⏳ 提炼整合中..."; }
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ 精准提取中..."; }
 
   try {
     const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
@@ -5683,24 +5919,65 @@ async function synthesizeWorldbuild(docType) {
     if (docType === "vol_outline" && !volName) {
       return toast("本书尚无分卷目录，请先在书库新建分卷！");
     }
+    const startChap = Math.max(0, parseInt(document.getElementById("wbSynStartChap")?.value, 10) || 0);
+    const endChap = Math.max(0, parseInt(document.getElementById("wbSynEndChap")?.value, 10) || 0);
+    const rangeTag = (startChap > 0 && endChap > 0)
+      ? `第${startChap}~${endChap}章`
+      : (startChap > 0 ? `第${startChap}章起` : "精准局部章纲");
+
     const res = await apiTracked("/api/worldbuild/synthesize", {
       book_id: ACTIVE_BOOK.id,
       volume: volName,
       doc_type: docType,
-      messages: wbMessages,
+      messages: extSrc.messages,
+      selected_excerpt: extSrc.selected_excerpt,
+      is_focused_selection: extSrc.is_focused_selection,
+      start_chapter: docType === "vol_outline" ? startChap : 0,
+      end_chapter: docType === "vol_outline" ? endChap : 0,
+      preview_single: true,
       character_ids: checkedChars,
       ...getWorldbuildModelParams()
-    }, { label: `🧭 提炼《${docType === "vol_outline" ? volName + "逐章章纲" : (DOC_TYPE_LABELS[docType] || docType)}》` });
-    if (docType === "vol_outline" && res.saved_batch) {
-      await loadState();
-      await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
-      switchView("books");
-      switchBookDocTab("volOutline");
-      toast(`🎉 已从世界观问答直接拆解并落地 ${res.count || 0} 章独立章纲至《${res.volume || volName}》！`);
+    }, {
+      label: `🧭 提取《${docType === "vol_outline" ? `${volName} · ${rangeTag}` : (DOC_TYPE_LABELS[docType] || docType)}》（来源：${extSrc.desc}）`
+    });
+
+    // Single-chapter targeted update -> open red/green Diff modal against old chapter outline so user reviews every change!
+    if (docType === "vol_outline" && res.single_diff) {
+      const chapLabel = (res.filename || "目标章纲").replace(/\.md$/i, "");
+      openDocDiffModal(
+        "chap_outline",
+        `📋 定向更新单章细纲《${chapLabel}》（来源：${extSrc.desc} · 范围外章纲未动）`,
+        res.old_content || "",
+        res.proposed_content || "",
+        res.volume || volName,
+        {
+          filename: res.filename,
+          oldFilename: res.old_filename || "",
+          chapterNum: res.chapter_num || 0
+        }
+      );
       return;
     }
+
+    if (docType === "vol_outline" && res.saved_batch) {
+      const updatedFiles = Array.isArray(res.files) ? res.files : [];
+      await loadState();
+      await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
+      if (updatedFiles.length) {
+        selectedChapOutlineFn = updatedFiles[0];
+        syncChapterOutlineSelector(updatedFiles[0]);
+      }
+      switchView("books");
+      switchBookDocTab("volOutline");
+      const skipNote = Array.isArray(res.skipped_out_range) && res.skipped_out_range.length
+        ? `（已拦截并保护 ${res.skipped_out_range.length} 章范围外输出）`
+        : "（范围外原有精细章纲完好未动）";
+      toast(`🎉 已按「${extSrc.desc}」定向更新 ${res.count || 0} 章细纲：${updatedFiles.map(f => f.replace(/\.md$/i, "")).join("、")}${skipNote}`);
+      return;
+    }
+
     const label = docType === "vol_outline" ? `当前卷《${res.volume || volName}》细纲` : (DOC_TYPE_LABELS[docType] || docType);
-    openDocDiffModal(docType, `🧭 从世界观问答沉淀《${label}》（Diff 审核）`, res.old_content, res.proposed_content, res.volume || volName);
+    openDocDiffModal(docType, `🧭 定向沉淀《${label}》（来源：${extSrc.desc} · Diff 审核）`, res.old_content, res.proposed_content, res.volume || volName);
   } catch (e) {
     if (e.name === "AbortError") toast("⏹️ 已取消提炼");
     else toast("❌ 沉淀生成失败：" + e.message);
@@ -5710,7 +5987,10 @@ async function synthesizeWorldbuild(docType) {
 }
 
 async function createBookFromWorldbuild() {
-  if (!wbMessages.length) return toast("请先与模型开展至少一轮世界观问答！");
+  const extSrc = buildWbExtractPayload();
+  if (!extSrc.selected_excerpt && (!extSrc.messages || !extSrc.messages.length)) {
+    return toast("请先与模型开展至少一轮世界观问答！");
+  }
   const btn = document.getElementById("btnSynNewBook");
   const oldLabel = btn.textContent;
   btn.disabled = true;
@@ -5720,10 +6000,12 @@ async function createBookFromWorldbuild() {
     const syn = await apiTracked("/api/worldbuild/synthesize", {
       book_id: "",
       doc_type: "all",
-      messages: wbMessages,
+      messages: extSrc.messages,
+      selected_excerpt: extSrc.selected_excerpt,
+      is_focused_selection: extSrc.is_focused_selection,
       character_ids: checkedChars,
       ...getWorldbuildModelParams()
-    }, { label: "📚 基于世界观问答一键生成新书三件套" });
+    }, { label: `📚 基于问答一键生成新书三件套（${extSrc.desc}）` });
     const title = prompt("确认新书书名（已从问答自动拟定，可修改）：", syn.title || "未命名新书");
     if (!title || !title.trim()) return;
     const genre = prompt("确认题材与基调：", syn.genre || "原创世界观") || "";
