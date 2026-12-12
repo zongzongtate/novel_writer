@@ -415,9 +415,9 @@
             <span class="tag" style="font-size:10.5px;">负责小说初稿正文</span>
           </div>
           <select id="providerSelect" onchange="onProviderChange()">
+            <option value="venice" selected>Venice AI (无审查 128k RP)</option>
             <option value="deepseek">DeepSeek 官方 (deepseek-chat)</option>
             <option value="minimax">MiniMax (RP/中文情感强推)</option>
-            <option value="venice">Venice AI (无审查 128k RP)</option>
             <option value="openrouter">OpenRouter 聚合网关</option>
             <option value="qwen">Qwen 通义千问 (DashScope)</option>
             <option value="custom">自定义兼容接口 (Ollama / LM Studio)</option>
@@ -426,7 +426,7 @@
             <select id="modelSelect" style="flex:1;" onchange="onStudioModelSelectChange()"></select>
             <button class="btn btn-sm" style="flex:0 0 34px;padding:6px 4px;" title="从当前写作平台在线拉取最新可用模型列表" onclick="fetchModelsForProvider(document.getElementById('providerSelect').value, false)">🔄</button>
           </div>
-          <input type="hidden" id="modelInput" value="deepseek-chat" />
+          <input type="hidden" id="modelInput" value="google-gemma-4-31b-it" />
           <details id="advancedApiDetails" style="margin-top:6px;font-size:11.5px;color:var(--muted);">
             <summary style="cursor:pointer;">写作模型自定义 API 地址 / 临时 Key</summary>
             <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px;">
@@ -1137,7 +1137,7 @@ const STORAGE_KEY = "novel_writer_v2_workspace";
 const PROVIDER_DEFAULTS = {
   deepseek: "deepseek-chat",
   minimax: "MiniMax-M2.5",
-  venice: "venice-uncensored",
+  venice: "google-gemma-4-31b-it",
   openrouter: "deepseek/deepseek-chat",
   qwen: "qwen-plus",
   custom: "qwen2.5:14b"
@@ -1145,7 +1145,7 @@ const PROVIDER_DEFAULTS = {
 const PROVIDER_MODELS = {
   deepseek: ["deepseek-chat", "deepseek-reasoner"],
   minimax: ["MiniMax-M2.5", "MiniMax-M1", "MiniMax-Text-01", "abab6.5s-chat"],
-  venice: ["venice-uncensored", "llama-3.3-70b", "deepseek-r1-671b", "qwen3-235b", "qwen-2.5-qwq-32b", "mistral-31-24b", "dolphin-2.9.2-qwen2-72b"],
+  venice: ["google-gemma-4-31b-it", "deepseek-v4-1-flash-1017-uncensored", "venice-uncensored", "llama-3.3-70b", "deepseek-r1-671b", "qwen3-235b", "qwen-2.5-qwq-32b", "mistral-31-24b", "dolphin-2.9.2-qwen2-72b"],
   openrouter: ["deepseek/deepseek-chat", "deepseek/deepseek-r1", "anthropic/claude-3.7-sonnet", "google/gemini-2.5-pro", "openai/gpt-4.1", "qwen/qwen-2.5-72b-instruct", "minimax/minimax-01"],
   qwen: ["qwen-plus", "qwen-max", "qwen-turbo", "qwen-long", "qwq-plus"],
   custom: ["qwen2.5:14b", "qwen2.5:32b", "deepseek-r1:14b", "llama3.1:8b", "gemma3:12b"]
@@ -1163,11 +1163,11 @@ let liveModelsCache = {};
 let liveModelsAttempted = {};
 let customModelsByProvider = {};
 let lastModelByProvider = { ...PROVIDER_DEFAULTS };
-let polishProviderVal = "deepseek";
-let polishModelVal = "deepseek-chat";
-let wbProviderVal = "deepseek";
-let wbModelVal = "deepseek-chat";
-let wbModelCustomized = false;
+let polishProviderVal = "venice";
+let polishModelVal = "deepseek-v4-1-flash-1017-uncensored";
+let wbProviderVal = "venice";
+let wbModelVal = "deepseek-v4-1-flash-1017-uncensored";
+let wbModelCustomized = true;
 
 let STATE = {
   has_key: false,
@@ -1820,6 +1820,25 @@ function renderMarkdownHtml(rawText) {
   return out.join("\n");
 }
 
+function splitForDiff(text, cap = 600) {
+  const out = [];
+  const lines = String(text || "").split("\n");
+  lines.forEach((line, idx) => {
+    if (line.length <= cap) { out.push(line); }
+    else {
+      let buf = "";
+      for (const ch of line) {
+        buf += ch;
+        if (buf.length >= cap * 3) { out.push(buf); buf = ""; }
+        else if (buf.length >= cap && "。！？；，、）".includes(ch)) { out.push(buf); buf = ""; }
+      }
+      if (buf) out.push(buf);
+    }
+    if (idx < lines.length - 1) out.push("\n");
+  });
+  return out;
+}
+
 function computeChineseDiffHtml(oldText, newText) {
   oldText = normalizeHardcodedEntitiesOnly(oldText || "");
   newText = normalizeHardcodedEntitiesOnly(newText || "");
@@ -1828,13 +1847,14 @@ function computeChineseDiffHtml(oldText, newText) {
   const tok = s => s.match(/[\u4e00-\u9fa5]{1,2}|[A-Za-z0-9]+|\n|./g) || [];
   const a = tok(oldText), b = tok(newText);
   if (a.length * b.length > 2500000) {
-    const pa = oldText.split("\n"), pb = newText.split("\n");
+    // 分块后再逐块 diff：块上限 600 字，保证每块 a*b 远小于阈值，递归必定收敛
+    const pa = splitForDiff(oldText), pb = splitForDiff(newText);
     const maxL = Math.max(pa.length, pb.length), res = [];
     for (let k = 0; k < maxL; k++) {
       const p1 = pa[k] || "", p2 = pb[k] || "";
       res.push(p1 === p2 ? escapeHtml(p2) : computeChineseDiffHtml(p1, p2));
     }
-    return res.join("\n");
+    return res.join("");
   }
   const n = a.length, m = b.length;
   const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));

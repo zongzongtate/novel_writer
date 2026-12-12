@@ -192,7 +192,7 @@ function Resolve-ProviderConfig {
             $apiKey = if ($envMap["MINIMAX_API_KEY"]) { $envMap["MINIMAX_API_KEY"] } else { $env:MINIMAX_API_KEY }
         }
         "venice" {
-            $apiBase = "https://api.venice.ai/api/v1/chat/completions"
+            $apiBase = if ($envMap["VENICE_API_URL"]) { $envMap["VENICE_API_URL"] } else { "https://api.venice.ai/api/v1/chat/completions" }
             $apiKey = if ($envMap["VENICE_API_KEY"]) { $envMap["VENICE_API_KEY"] } else { $env:VENICE_API_KEY }
         }
         "openrouter" {
@@ -1008,9 +1008,17 @@ function Invoke-LLMChatStream {
     $httpReq.Timeout = 240000
     $httpReq.ReadWriteTimeout = 240000
 
-    $isThinkingModel = ($Model -match '(?i)(reasoner|r1|qwq|think|gemma-4|o1|o3|o4|gemini-2\.5|claude-3-7|sonnet-4|opus-4)')
+    # Venice: 思考(reasoning)默认关闭；VENICE_THINKING=on 才启用（enable_thinking + 更大 token 预算）
+    $isVenice = ($Provider -eq "venice")
+    $thinkingOn = $false
+    if ($isVenice) {
+        $tRaw = [string]((Get-EnvMap)["VENICE_THINKING"])
+        if (-not $tRaw) { $tRaw = [string]$env:VENICE_THINKING }
+        $thinkingOn = ($tRaw -match '(?i)^(1|true|on|yes|enable|enabled)$')
+    }
+    $isThinkingModel = (-not $isVenice) -and ($Model -match '(?i)(reasoner|r1|qwq|think|gemma-4|o1|o3|o4|gemini-2\.5|claude-3-7|sonnet-4|opus-4)')
     $baseTok = if ($MaxTokens -gt 0) { $MaxTokens } else { 4096 }
-    $maxTok = if ($isThinkingModel -and $baseTok -lt 8192) { 8192 } else { $baseTok }
+    $maxTok = if (($thinkingOn -or $isThinkingModel) -and $baseTok -lt 8192) { 8192 } else { $baseTok }
 
     $cleanMsgs = @()
     foreach ($m in @($Messages)) {
@@ -1025,7 +1033,12 @@ function Invoke-LLMChatStream {
         max_tokens  = $maxTok
         stream      = $true
         messages    = $cleanMsgs
-    } | ConvertTo-Json -Depth 6 -Compress
+    }
+    if ($isVenice) {
+        $payload.venice_parameters = @{ enable_thinking = [bool]$thinkingOn }
+        if (-not $thinkingOn) { $payload.reasoning_effort = "none" }
+    }
+    $payload = $payload | ConvertTo-Json -Depth 6 -Compress
 
     $reqBytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
     $httpReq.ContentLength = $reqBytes.Length
