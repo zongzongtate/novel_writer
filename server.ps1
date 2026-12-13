@@ -4150,6 +4150,12 @@ function Invoke-HttpRequest {
                 if ($stylePrompt) {
                     $sys += "`n`n【本章文风保持要求】`n$stylePrompt"
                 }
+                $fixRound = if ($body.fix_round -and [int]$body.fix_round -gt 0) { [int]$body.fix_round } else { 0 }
+                $maxFixRounds = if ($body.max_fix_rounds -and [int]$body.max_fix_rounds -gt 0) { [int]$body.max_fix_rounds } else { 0 }
+                if ($fixRound -ge 2) {
+                    $roundDesc = if ($maxFixRounds -gt 0) { "第 $fixRound/$maxFixRounds 轮" } else { "第 $fixRound 轮" }
+                    $sys += "`n`n【多轮精修特别提醒（$roundDesc）】上一轮修改后复检仍残留下方审查报告中的问题，请务必逐条彻底改到位（特别是事实/设定/时间线/人设 OOC 硬冲突），不要敷衍微调或遗漏任何一条！"
+                }
 
                 $coCtx = Get-ActiveChapterOutlineContext -Detail $detail -VolumeName $volOut -ChapterOutlineFilename ([string]$body.chapter_outline_filename) -ChapterHint $(if ($fnOut) { $fnOut } else { $chapTitle })
                 $charsTxt = Get-CharactersContextText -CharacterIds $body.character_ids -BookId $bookId -SceneText ($(if ($coCtx.Current) { $coCtx.Current.content } else { "" }) + "`n" + $chapContent) -IncludeAllIfUnfiltered $true
