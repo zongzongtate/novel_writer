@@ -1529,7 +1529,7 @@ function Apply-CharacterSyncUpdates {
             $existing += $obj
             $applied += "新建角色卡：$($obj.name)"
         } elseif ($act -eq "update_stage" -and $match) {
-            $stageTxt = ([string]$u.stage).Trim()
+            $stageTxt = (([string]$u.stage).Trim() -replace '^(?:【当前阶段状态】\s*)+', '').Trim()
             if (-not $stageTxt) { continue }
             $oldContent = [string]$match.content
             $safeStage = $stageTxt -replace '\$', '$$'
@@ -2148,7 +2148,22 @@ function Invoke-HttpRequest {
                 $allImpacts = @()
                 $rebuildCharApplied = @()
                 $charTplRebuild = Get-BookCharacterTemplate -BookDir $bDir
-                $rebuildCharsList = @($detail.characters | Where-Object { $_ -and $_.id } | Select-Object -First 40 | ForEach-Object { "- id=$($_.id) | name=$($_.name)" }) -join "`n"
+                $orderedRebuildChars = @(
+                    @($detail.characters | Where-Object { $_ -and $_.id -and ([string]$_.tier).ToLower() -ne "minor" }) +
+                    @($detail.characters | Where-Object { $_ -and $_.id -and ([string]$_.tier).ToLower() -eq "minor" })
+                ) | Select-Object -First 40
+                $rebuildCharsSummary = @()
+                foreach ($rc in $orderedRebuildChars) {
+                    $rTier = if (([string]$rc.tier).ToLower() -eq "minor") { "minor" } else { "core" }
+                    $rStage = Extract-CharacterStageSection ([string]$rc.content)
+                    if ($rStage) {
+                        $indentedStage = (($rStage -split "`r?`n") | ForEach-Object { "  $_" }) -join "`n"
+                        $rebuildCharsSummary += "- id=$($rc.id) | name=$($rc.name) | role=$($rc.role) | tier=$rTier`n  现有【当前阶段状态】：`n$indentedStage"
+                    } else {
+                        $rebuildCharsSummary += "- id=$($rc.id) | name=$($rc.name) | role=$($rc.role) | tier=$rTier`n  现有【当前阶段状态】：（暂无）"
+                    }
+                }
+                $rebuildCharsList = $rebuildCharsSummary -join "`n"
                 $totalCount = $targetChaps.Count
                 for ($offset = 0; $offset -lt $totalCount; $offset += $batchSize) {
                     $endIdx = [Math]::Min($offset + $batchSize - 1, $totalCount - 1)
@@ -2169,7 +2184,7 @@ function Invoke-HttpRequest {
                     }
 
                     $charRebuildSpec = if ($isLastChunk) {
-                        "`n<<<CHAR_UPDATES>>>`n（对照最新正文，若已有角色卡的【当前阶段状态】需要校准更新，或出现了有戏份的新配角，按如下格式输出；无变化写『无』：）`n<<<CHAR_ITEM>>>`n<<<ACTION>>>update_stage 或 create`n<<<ID>>>已有id或新英文id`n<<<NAME>>>角色名`n<<<ROLE>>>定位(create必填)`n<<<TIER>>>core或minor`n<<<STAGE>>>更新后的【当前阶段状态】(update_stage必填，覆盖当前态而非追加历史)`n<<<CONTENT>>>按本书角色卡模板填写(create必填)`n<<<END_CHAR_ITEM>>>`n`n=== 本书角色卡模板 ===`n$charTplRebuild"
+                        "`n<<<CHAR_UPDATES>>>`n（对照最新正文与下方已有角色卡的现有【当前阶段状态】，若角色发生阶段跃迁、身份/关系水位变化、外形/成长/标志饰物变化、不可逆身体状态/印记变化或核心诉求转向需要校准，或出现了有戏份的新配角，按如下格式输出；无变化写『无』。执行 update_stage 时必须严格保留原【当前阶段状态】与本书模板的全部子字段结构：只更新发生变化的字段，未变化字段如身高/三围/已有印记等必须原样继承，严禁漏删旧字段或合并成散文：）`n<<<CHAR_ITEM>>>`n<<<ACTION>>>update_stage 或 create`n<<<ID>>>已有id或新英文id`n<<<NAME>>>角色名`n<<<ROLE>>>定位(create必填)`n<<<TIER>>>core或minor`n<<<STAGE>>>更新后的完整【当前阶段状态】字段内容(update_stage必填，保留全部字段、原样继承未变项、覆盖变化项，无需重复写『【当前阶段状态】』标题)`n<<<CONTENT>>>按本书角色卡模板填写(create必填)`n<<<END_CHAR_ITEM>>>`n`n=== 本书角色卡模板 ===`n$charTplRebuild"
                     } else { "" }
 
                     $sys = "你是小说连载记忆重建与连续性核查管理员。作者可能刚重写了其中某章、补写了漏章或需要补同步记忆。请基于【起始干净追踪表】与下方按时间顺序排列的【最新磁盘正文】，顺序重算出一份紧凑准确的【热态记忆追踪表】（800~1800字防膨胀）。`n" +
@@ -2185,7 +2200,7 @@ function Invoke-HttpRequest {
 
                     $usrParts = @()
                     if ($detail.bible) { $usrParts += "=== 设定圣经 ===`n$($detail.bible)" }
-                    if ($isLastChunk -and $rebuildCharsList) { $usrParts += "=== 已有角色卡 ID 清单 ===`n$rebuildCharsList" }
+                    if ($isLastChunk -and $rebuildCharsList) { $usrParts += "=== 已有角色卡与现有【当前阶段状态】（增量更新基准） ===`n$rebuildCharsList" }
                     if ($runningTracker.Trim()) { $usrParts += "=== 起始干净记忆追踪表 ===`n$runningTracker" }
                     if ($coNext) { $usrParts += "=== 下一章待写细纲《$($coNext.title)》（供第4节下章衔接参考） ===`n$($coNext.content)" }
                     $usrParts += ($chapBlocks -join "`n`n")
@@ -3231,7 +3246,13 @@ function Invoke-HttpRequest {
                     $mentioned = ($bName -and $bName.Length -ge 2 -and $chapMatchBlob.Contains($bName))
                     if ($isCore -or $mentioned) {
                         $tTag = if ($isCore) { "core" } else { "minor" }
-                        $existingCharsSummary += "- id=$($ch.id) | name=$($ch.name) | role=$($ch.role) | tier=$tTag"
+                        $curStageTxt = Extract-CharacterStageSection ([string]$ch.content)
+                        if ($curStageTxt) {
+                            $indentedCurStage = (($curStageTxt -split "`r?`n") | ForEach-Object { "  $_" }) -join "`n"
+                            $existingCharsSummary += "- id=$($ch.id) | name=$($ch.name) | role=$($ch.role) | tier=$tTag`n  现有【当前阶段状态】：`n$indentedCurStage"
+                        } else {
+                            $existingCharsSummary += "- id=$($ch.id) | name=$($ch.name) | role=$($ch.role) | tier=$tTag`n  现有【当前阶段状态】：（暂无）"
+                        }
                     }
                 }
                 $charsListTxt = if ($existingCharsSummary.Count -gt 0) { ($existingCharsSummary | Select-Object -First 40) -join "`n" } else { "（暂无角色卡）" }
@@ -3249,14 +3270,15 @@ function Invoke-HttpRequest {
                        "<<<ARCHIVE_LINE>>>`n" +
                        "（单行冷归档摘要：如『第012章《标题》：关键进展简述；已回收伏笔：F02』）`n" +
                        "<<<CHAR_UPDATES>>>`n" +
-                       "（仅当本章发生『重大角色阶段跃迁/黑化/身份曝光/关系质变』或『有姓名且有具体戏份的新角色首次登场』时才输出条目；一次性无名路人无需建卡，常规微变化写『无』！新建角色卡 CONTENT 必须遵循下方【本书角色卡模板】；格式：）`n" +
-                       "<<<CHAR_ITEM>>>`n<<<ACTION>>>update_stage 或 create`n<<<ID>>>已有角色id或新英文下划线id`n<<<NAME>>>角色名`n<<<ROLE>>>定位（create必填）`n<<<TIER>>>core（常驻核心）或 minor（短时/阶段配角，create选填）`n<<<STAGE>>>更新后的【当前阶段状态】（update_stage必填）`n<<<CONTENT>>>按本书角色卡模板填写的完整角色卡（create必填）`n<<<END_CHAR_ITEM>>>`n`n=== 本书角色卡模板（新建角色时严格套用） ===`n$charTpl"
+                       "（仅当本章发生『角色阶段跃迁/身份曝光/关系水位质变/外形或成长变化/不可逆身体状态与印记变化/核心诉求转向』或『有姓名且有具体戏份的新角色首次登场』时才输出条目；单场临时换衣或常规微波动无需更新，一次性无名路人无需建卡，无变化写『无』！`n" +
+                       "★ 执行 update_stage 时铁律：严格对照下方该角色『现有【当前阶段状态】』与【本书角色卡模板】，完整保留全部子字段行——仅修改本章实际发生变化的字段，未变化的字段（如身高/三围/已有印记/常服风格等）必须原样继承保留，严禁漏删旧字段或揉成无结构散文！新建角色卡 CONTENT 严格套用本书角色卡模板；格式：）`n" +
+                       "<<<CHAR_ITEM>>>`n<<<ACTION>>>update_stage 或 create`n<<<ID>>>已有角色id或新英文下划线id`n<<<NAME>>>角色名`n<<<ROLE>>>定位（create必填）`n<<<TIER>>>core（常驻核心）或 minor（短时/阶段配角，create选填）`n<<<STAGE>>>更新后的完整【当前阶段状态】字段内容（update_stage必填，保留全部字段、原样继承未变项、仅改变化项，无需重复写『【当前阶段状态】』标题）`n<<<CONTENT>>>按本书角色卡模板填写的完整角色卡（create必填）`n<<<END_CHAR_ITEM>>>`n`n=== 本书角色卡模板（新建及字段对齐基准） ===`n$charTpl"
                 if ($auditReport) {
                     $sys += "`n4. 【脏记忆清洗】：结合下方审查报告，一并清除旧表中混入的吃书错误状态，以圣经与修正后正文为准。"
                 }
                 $usrParts = @()
                 if ($detail.bible) { $usrParts += "=== 设定圣经 ===`n$($detail.bible)" }
-                $usrParts += "=== 当前已有角色卡清单（避免重复建卡） ===`n$charsListTxt"
+                $usrParts += "=== 当前已有角色卡与现有【当前阶段状态】（避免重复建卡，更新时原样继承未变化字段） ===`n$charsListTxt"
                 if ($coCtx.Current) {
                     $usrParts += "=== 本章细纲《$($coCtx.Current.title)》 ===`n$($coCtx.Current.content)"
                     if ($coCtx.Next) {
