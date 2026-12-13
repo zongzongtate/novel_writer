@@ -3930,6 +3930,7 @@ async function extractCharactersFromWorldbuild() {
       book_id: ACTIVE_BOOK.id,
       messages: extSrc.messages,
       selected_excerpt: extSrc.selected_excerpt,
+      is_focused_selection: extSrc.is_focused_selection,
       ...getWorldbuildModelParams()
     }, { label: `👤 从对话提取/更新《角色卡》（${extSrc.desc}）` });
     await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });

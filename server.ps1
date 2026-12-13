@@ -3979,6 +3979,7 @@ function Invoke-HttpRequest {
                 $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
 
                 $detail = Get-ProjectDetail -BookId $bookId
+                $isFocused = [bool]$body.is_focused_selection -or (-not [string]::IsNullOrWhiteSpace([string]$body.selected_excerpt))
                 $transcriptSrc = ""
                 if ($body.selected_excerpt -and ([string]$body.selected_excerpt).Trim()) {
                     $transcriptSrc = ([string]$body.selected_excerpt).Trim()
@@ -3989,16 +3990,30 @@ function Invoke-HttpRequest {
                     throw "本书《00_设定圣经.md》与对话内容均为空，请先进行对话或完善圣经设定。"
                 }
 
+                $existingCharIds = @()
+                foreach ($ec in @($detail.characters)) {
+                    if ($ec -and $ec.id) { $existingCharIds += "- id=$($ec.id) | name=$($ec.name)" }
+                }
+                $existingIdsTxt = if ($existingCharIds.Count -gt 0) { $existingCharIds -join "`n" } else { "（暂无）" }
+
                 $charTpl = Get-BookCharacterTemplate -BookDir $bDir
-                $sys = "你是小说人物策划编辑。结合《00_设定圣经》《02_记忆与状态追踪表》以及下方可能提供的【世界观构思对话原文】，为书中讨论到的核心主角与重要配角分别抽取【作品专属角色卡】——每张角色卡的 CONTENT 必须严格套用下方【本书角色卡模板】的全部栏目标签（严禁擅自删减或合并作者自定义栏目），把对话里聊到的具体特征完整沉淀进去！`n" +
+                $scopeRule = if ($isFocused) {
+                    "【严格范围锁定（极其重要）】：作者本次仅勾选/摘录了下方的【特定对话片段】！你**只允许**抽取该精选片段中明确重点讨论/设定的角色（片段里只聊了 1 个角色就绝对只输出这 1 张卡！）。下方《设定圣经》仅作世界观背景核对，**严禁**顺手把圣经里的其他无关角色也重新抽取出来！若该角色已在【已有角色卡 ID 清单】中存在，请沿用其原 id 以便覆盖更新而非重复建卡。"
+                } else {
+                    "请结合下方《设定圣经》《记忆追踪表》与对话原文，为书中讨论到的核心主角与重要配角分别抽取角色卡；若角色已在【已有角色卡 ID 清单】中存在，请沿用原 id 覆盖更新。"
+                }
+                $sys = "你是小说人物策划编辑。$scopeRule`n每张角色卡的 CONTENT 必须严格套用下方【本书角色卡模板】的全部栏目标签（严禁擅自删减或合并作者自定义栏目）！`n" +
                        "每位角色严格包裹在 <<<CHAR_START>>> 与 <<<CHAR_END>>> 之间，含 <<<ID>>>、<<<NAME>>>、<<<ROLE>>>、<<<TIER>>>、<<<CONTENT>>> 五个标记，不加代码块或寒暄：`n" +
                        "<<<CHAR_START>>>`n<<<ID>>>`n英文下划线ID`n<<<NAME>>>`n角色名（简短特征）`n<<<ROLE>>>`n定位（男主/女主/核心反派/配角）`n<<<TIER>>>`ncore（主角或常驻核心）或 minor（短时/阶段配角）`n<<<CONTENT>>>`n（严格按下方【本书角色卡模板】的全部栏目填写完整角色卡）`n<<<CHAR_END>>>`n`n=== 本书角色卡模板（每张角色卡必须严格套用此骨架） ===`n$charTpl"
-                $usrParts = @(
-                    "=== 本书《00_设定圣经》 ===`n$($detail.bible)",
-                    "=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
-                )
-                if ($transcriptSrc) {
-                    $usrParts += "=== 世界观构思对话原文（请务必把对话里聊到的具体外貌、口癖、微动作、OOC红线与配角细节完整抽入对应角色卡） ===`n$transcriptSrc"
+
+                $usrParts = @("=== 已有角色卡 ID 清单（更新已有角色时请复用原 id） ===`n$existingIdsTxt")
+                if ($isFocused) {
+                    if ($detail.bible) { $usrParts += "=== 设定圣经（仅作只读背景参考，严禁从中额外抽取未在精选片段里讨论的角色！） ===`n$($detail.bible)" }
+                    $usrParts += "=== 【唯一抽取目标】作者勾选/摘录的特定对话片段（只抽取此处讨论到的角色！） ===`n$transcriptSrc"
+                } else {
+                    if ($detail.bible) { $usrParts += "=== 本书《00_设定圣经》 ===`n$($detail.bible)" }
+                    if ($detail.tracker) { $usrParts += "=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)" }
+                    if ($transcriptSrc) { $usrParts += "=== 世界观构思对话原文 ===`n$transcriptSrc" }
                 }
                 $usr = $usrParts -join "`n`n"
                 $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.35 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id)
