@@ -4160,13 +4160,23 @@ function Invoke-HttpRequest {
 
                 $existingCharIds = @()
                 foreach ($ec in @($detail.characters)) {
-                    if ($ec -and $ec.id) { $existingCharIds += "- id=$($ec.id) | name=$($ec.name)" }
+                    if (-not $ec -or -not $ec.id) { continue }
+                    if ($isFocused) {
+                        $bName = Get-CharacterBaseName ([string]$ec.name)
+                        if ($bName -and $bName.Length -ge 1 -and $transcriptSrc.Contains($bName)) {
+                            $existingCharIds += "- id=$($ec.id) | name=$($ec.name)"
+                        }
+                    } else {
+                        $existingCharIds += "- id=$($ec.id) | name=$($ec.name)"
+                    }
                 }
-                $existingIdsTxt = if ($existingCharIds.Count -gt 0) { $existingCharIds -join "`n" } else { "（暂无）" }
+                $existingIdsTxt = if ($existingCharIds.Count -gt 0) { $existingCharIds -join "`n" } else { "（无匹配已有角色）" }
 
                 $charTpl = Get-BookCharacterTemplate -BookDir $bDir
                 $scopeRule = if ($isFocused) {
-                    "【严格范围锁定（极其重要）】：作者本次仅勾选/摘录了下方的【特定对话片段】！你**只允许**抽取该精选片段中明确重点讨论/设定的角色（片段里只聊了 1 个角色就绝对只输出这 1 张卡！）。下方《设定圣经》仅作世界观背景核对，**严禁**顺手把圣经里的其他无关角色也重新抽取出来！若该角色已在【已有角色卡 ID 清单】中存在，请沿用其原 id 以便覆盖更新而非重复建卡。"
+                    "【严格范围锁定（物理隔离模式）】：作者本次仅勾选/摘录了下方的【特定对话片段】！你**只允许**抽取该片段中作为核心讨论对象、正在被作者专门设定或更新角色卡的角色（片段里只定 1 个人的角色卡就**绝对只输出这 1 张卡**！）。`n" +
+                    "★ 严禁误伤关联人物：哪怕该角色卡的『关系/背景/成长线』里顺口提到了其他人物名字（如父母、兄妹、师友、反派等），只要本片段不是在专门为那些配角建卡，**绝对禁止**把顺口提及的人也拆出来建卡或顺带覆盖更新！`n" +
+                    "★ 若被设定的目标角色在下方【命中的已有角色 ID】里存在，请复用其原 id 覆盖更新，避免重复建卡。"
                 } else {
                     "请结合下方《设定圣经》《记忆追踪表》与对话原文，为书中讨论到的核心主角与重要配角分别抽取角色卡；若角色已在【已有角色卡 ID 清单】中存在，请沿用原 id 覆盖更新。"
                 }
@@ -4174,17 +4184,21 @@ function Invoke-HttpRequest {
                        "每位角色严格包裹在 <<<CHAR_START>>> 与 <<<CHAR_END>>> 之间，含 <<<ID>>>、<<<NAME>>>、<<<ROLE>>>、<<<TIER>>>、<<<CONTENT>>> 五个标记，不加代码块或寒暄：`n" +
                        "<<<CHAR_START>>>`n<<<ID>>>`n英文下划线ID`n<<<NAME>>>`n角色名（简短特征）`n<<<ROLE>>>`n定位（男主/女主/核心反派/配角）`n<<<TIER>>>`ncore（主角或常驻核心）或 minor（短时/阶段配角）`n<<<CONTENT>>>`n（严格按下方【本书角色卡模板】的全部栏目填写完整角色卡）`n<<<CHAR_END>>>`n`n=== 本书角色卡模板（每张角色卡必须严格套用此骨架） ===`n$charTpl"
 
-                $usrParts = @("=== 已有角色卡 ID 清单（更新已有角色时请复用原 id） ===`n$existingIdsTxt")
+                $usrParts = @()
                 if ($isFocused) {
-                    if ($detail.bible) { $usrParts += "=== 设定圣经（仅作只读背景参考，严禁从中额外抽取未在精选片段里讨论的角色！） ===`n$($detail.bible)" }
-                    $usrParts += "=== 【唯一抽取目标】作者勾选/摘录的特定对话片段（只抽取此处讨论到的角色！） ===`n$transcriptSrc"
+                    # Physical isolation: NEVER send the whole Bible or unrelated existing character IDs when user picked specific messages!
+                    if ($existingCharIds.Count -gt 0) {
+                        $usrParts += "=== 片段中提及到的已有角色 ID（仅对本片段专门设定/更新的主对象复用原 id；顺口提及的关联人严禁输出！） ===`n$existingIdsTxt"
+                    }
+                    $usrParts += "=== 【唯一抽取目标】作者勾选/摘录的特定对话片段（只输出此处正在专门立卡/更新的角色！） ===`n$transcriptSrc"
                 } else {
+                    $usrParts += "=== 已有角色卡 ID 清单（更新已有角色时请复用原 id） ===`n$existingIdsTxt"
                     if ($detail.bible) { $usrParts += "=== 本书《00_设定圣经》 ===`n$($detail.bible)" }
                     if ($detail.tracker) { $usrParts += "=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)" }
                     if ($transcriptSrc) { $usrParts += "=== 世界观构思对话原文 ===`n$transcriptSrc" }
                 }
                 $usr = $usrParts -join "`n`n"
-                $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.35 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id)
+                $raw = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.25 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id)
                 $cleanRaw = Clean-MarkdownFence $raw
 
                 $cDir = Join-Path $bDir "characters"
@@ -4192,6 +4206,7 @@ function Invoke-HttpRequest {
 
                 $matches = [regex]::Matches($cleanRaw, "(?s)<<<CHAR_START>>>(.*?)<<<CHAR_END>>>")
                 $saved = @()
+                $skippedUnmentioned = @()
                 foreach ($m in $matches) {
                     $blk = $m.Groups[1].Value
                     $cid = Sanitize-Id (Extract-TagBlock $blk "ID")
@@ -4200,6 +4215,13 @@ function Invoke-HttpRequest {
                     $ctier = (Extract-TagBlock $blk "TIER").ToLower()
                     $ccontent = Clean-MarkdownFence (Extract-TagBlock $blk "CONTENT")
                     if (-not $cname -or -not $ccontent) { continue }
+                    if ($isFocused) {
+                        $baseCn = Get-CharacterBaseName $cname
+                        if ($baseCn -and -not $transcriptSrc.Contains($baseCn) -and -not $transcriptSrc.Contains($cname)) {
+                            $skippedUnmentioned += $cname
+                            continue
+                        }
+                    }
                     $cObj = [ordered]@{
                         id      = $cid
                         name    = $cname
@@ -4211,9 +4233,9 @@ function Invoke-HttpRequest {
                     $saved += $cObj
                 }
                 if ($saved.Count -eq 0) {
-                    throw "未能从模型返回中解析出角色卡，请检查《00_设定圣经》是否已写明具体角色信息或重试。"
+                    throw "未能从模型返回中解析出角色卡，请检查勾选片段或《00_设定圣经》是否已写明具体角色信息后重试。"
                 }
-                Send-Response $req $res 200 "application/json" (@{ ok = $true; count = $saved.Count; characters = $saved } | ConvertTo-Json -Depth 6)
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; count = $saved.Count; characters = $saved; skipped_unmentioned = $skippedUnmentioned } | ConvertTo-Json -Depth 6)
                 continue
             }
 
