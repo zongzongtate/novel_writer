@@ -3539,10 +3539,11 @@ async function rebuildMemoryFromReadChapter() {
     renderBookEditorContent();
     renderPromptPreview();
     const imp = String(res.impact_report || "").trim();
+    const charNote = (res.char_updates_applied && res.char_updates_applied.length) ? ` · 角色联动：${res.char_updates_applied.join("、")}` : "";
     if (imp && imp !== "无冲突") {
-      alert(`✅ 已完成重算（共回放 ${res.replayed_count} 章，同步至第 ${res.synced_to} 章）！\n\n⚠️ 检测到以下跨章受影响冲突（建议顺手修正）：\n\n${imp}`);
+      alert(`✅ 已完成重算（共回放 ${res.replayed_count} 章，同步至第 ${res.synced_to} 章${charNote}）！\n\n⚠️ 检测到以下跨章受影响冲突（建议顺手修正）：\n\n${imp}`);
     } else {
-      toast(`✅ 记忆表已从第 ${chapNum} 章重算完毕（回放 ${res.replayed_count} 章，同步至第 ${res.synced_to} 章，后续无冲突）！`);
+      toast(`✅ 记忆表已从第 ${chapNum} 章重算完毕（回放 ${res.replayed_count} 章，同步至第 ${res.synced_to} 章${charNote}，后续无冲突）！`);
     }
   } catch (e) {
     if (e.name === "AbortError") toast("⏹️ 已取消重算");
@@ -3571,7 +3572,10 @@ async function rewindBeforeReadChapter() {
     document.getElementById("btnDeleteChap").style.display = "none";
     await loadState();
     await selectActiveBook(ACTIVE_BOOK.id, false);
-    toast(`⏪ 已退回第 ${chapNum} 章前！移出 ${(res.moved_files || []).length} 章至 ${res.discard_dir || "_backups"}，记忆已回滚至第 ${res.new_synced_chapter} 章`);
+    const cRest = res.chars_restored_count || 0;
+    const cArch = res.chars_archived_count || 0;
+    const cSummary = (cRest || cArch) ? `；角色卡回退 ${cRest} 张阶段状态${cArch ? `、归档 ${cArch} 张自动新建配角` : ""}` : "";
+    toast(`⏪ 已退回第 ${chapNum} 章前！移出 ${(res.moved_files || []).length} 章至 ${res.discard_dir || "_backups"}，记忆已回滚至第 ${res.new_synced_chapter} 章${cSummary}`);
   } catch (e) {
     toast("❌ 退回失败：" + e.message);
   }

@@ -1518,11 +1518,12 @@ function Apply-CharacterSyncUpdates {
             $newContent = ([string]$u.content).Trim()
             if (-not $newContent) { continue }
             $obj = [ordered]@{
-                id      = $newId
-                name    = if ($uName) { $uName } else { $newId }
-                role    = if ($u.role) { ([string]$u.role).Trim() } else { "配角" }
-                tier    = if ($u.tier -and ([string]$u.tier).ToLower() -eq "core") { "core" } else { "minor" }
-                content = $newContent
+                id           = $newId
+                name         = if ($uName) { $uName } else { $newId }
+                role         = if ($u.role) { ([string]$u.role).Trim() } else { "配角" }
+                tier         = if ($u.tier -and ([string]$u.tier).ToLower() -eq "core") { "core" } else { "minor" }
+                auto_created = $true
+                content      = $newContent
             }
             Write-JsonFile (Join-Path $cDir "$newId.json") $obj
             $existing += $obj
@@ -1531,22 +1532,137 @@ function Apply-CharacterSyncUpdates {
             $stageTxt = ([string]$u.stage).Trim()
             if (-not $stageTxt) { continue }
             $oldContent = [string]$match.content
+            $safeStage = $stageTxt -replace '\$', '$$'
             if ($oldContent -match '(?s)【当前阶段状态】.*') {
-                $newContent = ($oldContent -replace '(?s)【当前阶段状态】.*', "【当前阶段状态】`n$stageTxt").Trim()
+                $newContent = ($oldContent -replace '(?s)【当前阶段状态】.*', "【当前阶段状态】`n$safeStage").Trim()
             } else {
                 $newContent = ($oldContent.Trim() + "`n`n【当前阶段状态】`n$stageTxt")
             }
             $obj = [ordered]@{
-                id      = [string]$match.id
-                name    = [string]$match.name
-                role    = [string]$match.role
-                content = $newContent
+                id           = [string]$match.id
+                name         = [string]$match.name
+                role         = [string]$match.role
+                tier         = if ($match.tier -and ([string]$match.tier).ToLower() -eq "minor") { "minor" } else { "core" }
+                auto_created = [bool]$match.auto_created
+                content      = $newContent
             }
             Write-JsonFile (Join-Path $cDir "$($match.id).json") $obj
             $applied += "更新阶段状态：$($obj.name)"
         }
     }
     return $applied
+}
+
+function Extract-CharacterStageSection {
+    param([string]$Content)
+    if (-not $Content) { return "" }
+    if ($Content -match '(?s)【当前阶段状态】\s*(.*)') {
+        return $Matches[1].Trim()
+    }
+    return ""
+}
+
+function Save-CharacterStageSnapshot {
+    param([string]$BookDir, [string]$TagSuffix)
+    if (-not $BookDir -or -not $TagSuffix) { return }
+    $cDir = Join-Path $BookDir "characters"
+    if (-not (Test-Path $cDir)) { return }
+    $chars = @(Read-JsonDir $cDir)
+    $bakDir = Join-Path $BookDir "_backups"
+    if (-not (Test-Path $bakDir)) { New-Item -ItemType Directory -Path $bakDir -Force | Out-Null }
+    $snapItems = @()
+    foreach ($c in $chars) {
+        if (-not $c -or -not $c.id) { continue }
+        $snapItems += [ordered]@{
+            id           = [string]$c.id
+            name         = [string]$c.name
+            role         = [string]$c.role
+            tier         = if ($c.tier) { [string]$c.tier } else { "core" }
+            auto_created = [bool]$c.auto_created
+            stage_text   = (Extract-CharacterStageSection ([string]$c.content))
+            content      = [string]$c.content
+        }
+    }
+    $snapFile = Join-Path $bakDir ("chars_" + (Get-Date -Format "yyyyMMdd_HHmmss_fff") + $TagSuffix + ".json")
+    Write-JsonFile $snapFile ([ordered]@{ created_at = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss"); items = $snapItems })
+    $allCharBaks = @(Get-ChildItem -Path $bakDir -Filter "chars_*.json" -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
+    $chapCharBaks = @($allCharBaks | Where-Object { $_.Name -match '__before_第' })
+    $otherCharBaks = @($allCharBaks | Where-Object { $_.Name -notmatch '__before_第' })
+    foreach ($ob in ($chapCharBaks | Select-Object -Skip 300)) { Remove-Item $ob.FullName -Force -ErrorAction SilentlyContinue }
+    foreach ($ob in ($otherCharBaks | Select-Object -Skip 12)) { Remove-Item $ob.FullName -Force -ErrorAction SilentlyContinue }
+}
+
+function Find-PreChapterCharSnapshot {
+    param([string]$BookDir, [int]$ChapterNum)
+    if (-not $BookDir -or $ChapterNum -le 0) { return $null }
+    $bakDir = Join-Path $BookDir "_backups"
+    if (-not (Test-Path $bakDir)) { return $null }
+    $p3 = ("before_第{0:D3}章" -f $ChapterNum)
+    $pRaw = ("before_第{0}章" -f $ChapterNum)
+    $candidates = @(Get-ChildItem -Path $bakDir -Filter "chars_*.json" -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
+    foreach ($f in $candidates) {
+        if ($f.Name -match [regex]::Escape($p3) -or $f.Name -match ([regex]::Escape($pRaw) + '($|[^0-9])')) {
+            return $f
+        }
+    }
+    return $null
+}
+
+function Restore-CharacterStagesFromSnapshot {
+    param([string]$BookDir, $SnapFile, [string]$DiscardDir)
+    $restored = 0
+    $archivedAuto = 0
+    if (-not $BookDir -or -not $SnapFile) { return @{ restored = 0; archived_auto = 0 } }
+    $cDir = Join-Path $BookDir "characters"
+    if (-not (Test-Path $cDir)) { return @{ restored = 0; archived_auto = 0 } }
+    $snapObj = (Read-TextSafe $SnapFile.FullName) | ConvertFrom-Json
+    $snapMap = @{}
+    foreach ($it in @($snapObj.items)) {
+        if ($it -and $it.id) { $snapMap[[string]$it.id] = $it }
+    }
+    $curChars = @(Read-JsonDir $cDir)
+    foreach ($cur in $curChars) {
+        if (-not $cur -or -not $cur.id) { continue }
+        $cid = [string]$cur.id
+        $curPath = Join-Path $cDir "$cid.json"
+        if ($snapMap.ContainsKey($cid)) {
+            # Restore ONLY 【当前阶段状态】 from snapshot so later manual refinements to 【恒定底座】 are preserved!
+            $oldStage = [string]$snapMap[$cid].stage_text
+            $curContent = [string]$cur.content
+            $merged = $curContent
+            if ($oldStage) {
+                $safeOldStage = $oldStage -replace '\$', '$$'
+                if ($curContent -match '(?s)【当前阶段状态】.*') {
+                    $merged = ($curContent -replace '(?s)【当前阶段状态】.*', "【当前阶段状态】`n$safeOldStage").Trim()
+                } else {
+                    $merged = ($curContent.Trim() + "`n`n【当前阶段状态】`n$oldStage")
+                }
+            } elseif ($curContent -match '(?s)\r?\n*【当前阶段状态】.*') {
+                $merged = ($curContent -replace '(?s)\r?\n*【当前阶段状态】.*', '').Trim()
+            }
+            if ($merged -ne $curContent) {
+                $obj = [ordered]@{
+                    id           = $cid
+                    name         = [string]$cur.name
+                    role         = [string]$cur.role
+                    tier         = if ($cur.tier) { [string]$cur.tier } else { "core" }
+                    auto_created = [bool]$cur.auto_created
+                    content      = $merged
+                }
+                Write-JsonFile $curPath $obj
+                $restored++
+            }
+        } elseif ([bool]$cur.auto_created) {
+            # Auto-created minor/new NPC from discarded chapters >= targetNum -> safely move to discarded/characters/
+            if (Test-Path $curPath) {
+                $dCharDir = Join-Path $DiscardDir "characters"
+                if (-not (Test-Path $dCharDir)) { New-Item -ItemType Directory -Path $dCharDir -Force | Out-Null }
+                Move-Item -Path $curPath -Destination (Join-Path $dCharDir "$cid.json") -Force
+                $archivedAuto++
+            }
+        }
+    }
+    return @{ restored = $restored; archived_auto = $archivedAuto }
 }
 
 function Format-WorldbuildTranscript {
@@ -1937,28 +2053,34 @@ function Invoke-HttpRequest {
                 if (-not $docMap.ContainsKey($docKey)) { throw "无效的文档类型: $docKey" }
                 $docPath = Join-Path $bDir $docMap[$docKey]
                 $newDocContent = [string]$body.content
-                if ($docKey -eq "tracker" -and (Test-Path $docPath)) {
-                    $prevDoc = Read-TextSafe $docPath
-                    if ($prevDoc -and $prevDoc -ne $newDocContent) {
-                        try {
-                            $bakDir = Join-Path $bDir "_backups"
-                            if (-not (Test-Path $bakDir)) { New-Item -ItemType Directory -Path $bakDir -Force | Out-Null }
-                            $rawTag = if ($body.backup_tag) { ([string]$body.backup_tag).Trim() } else { "" }
-                            $tagSuffix = ""
-                            if ($rawTag) {
-                                $cleanTag = Sanitize-Id $rawTag
-                                if ($cleanTag.Length -gt 36) { $cleanTag = $cleanTag.Substring(0, 36) }
-                                if ($cleanTag) { $tagSuffix = "__" + $cleanTag }
-                            }
-                            $bakFile = Join-Path $bakDir ("tracker_" + (Get-Date -Format "yyyyMMdd_HHmmss_fff") + $tagSuffix + ".md")
-                            Write-TextSafe $bakFile $prevDoc
-                            # Preserve per-chapter snapshots (__before_第...) long-term (up to 300); only prune untagged manual saves beyond 12!
-                            $allBaks = @(Get-ChildItem -Path $bakDir -Filter "tracker_*.md" -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
-                            $chapBaks = @($allBaks | Where-Object { $_.Name -match '__before_第' })
-                            $otherBaks = @($allBaks | Where-Object { $_.Name -notmatch '__before_第' })
-                            foreach ($ob in ($chapBaks | Select-Object -Skip 300)) { Remove-Item $ob.FullName -Force -ErrorAction SilentlyContinue }
-                            foreach ($ob in ($otherBaks | Select-Object -Skip 12)) { Remove-Item $ob.FullName -Force -ErrorAction SilentlyContinue }
-                        } catch {}
+                if ($docKey -eq "tracker") {
+                    $rawTag = if ($body.backup_tag) { ([string]$body.backup_tag).Trim() } else { "" }
+                    $tagSuffix = ""
+                    if ($rawTag) {
+                        $cleanTag = Sanitize-Id $rawTag
+                        if ($cleanTag.Length -gt 36) { $cleanTag = $cleanTag.Substring(0, 36) }
+                        if ($cleanTag) { $tagSuffix = "__" + $cleanTag }
+                    }
+                    # Always snapshot character stages right BEFORE applying a chapter's updates (supports lossless rewind!)
+                    if ($tagSuffix -match '^__before_第') {
+                        try { Save-CharacterStageSnapshot -BookDir $bDir -TagSuffix $tagSuffix } catch {}
+                    }
+                    if (Test-Path $docPath) {
+                        $prevDoc = Read-TextSafe $docPath
+                        if ($prevDoc -and $prevDoc -ne $newDocContent) {
+                            try {
+                                $bakDir = Join-Path $bDir "_backups"
+                                if (-not (Test-Path $bakDir)) { New-Item -ItemType Directory -Path $bakDir -Force | Out-Null }
+                                $bakFile = Join-Path $bakDir ("tracker_" + (Get-Date -Format "yyyyMMdd_HHmmss_fff") + $tagSuffix + ".md")
+                                Write-TextSafe $bakFile $prevDoc
+                                # Preserve per-chapter snapshots (__before_第...) long-term (up to 300); only prune untagged manual saves beyond 12!
+                                $allBaks = @(Get-ChildItem -Path $bakDir -Filter "tracker_*.md" -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
+                                $chapBaks = @($allBaks | Where-Object { $_.Name -match '__before_第' })
+                                $otherBaks = @($allBaks | Where-Object { $_.Name -notmatch '__before_第' })
+                                foreach ($ob in ($chapBaks | Select-Object -Skip 300)) { Remove-Item $ob.FullName -Force -ErrorAction SilentlyContinue }
+                                foreach ($ob in ($otherBaks | Select-Object -Skip 12)) { Remove-Item $ob.FullName -Force -ErrorAction SilentlyContinue }
+                            } catch {}
+                        }
                     }
                 }
                 Write-TextSafe $docPath $newDocContent
@@ -2024,6 +2146,9 @@ function Invoke-HttpRequest {
                 $batchSize = 6
                 $allArchiveLines = @()
                 $allImpacts = @()
+                $rebuildCharApplied = @()
+                $charTplRebuild = Get-BookCharacterTemplate -BookDir $bDir
+                $rebuildCharsList = @($detail.characters | Where-Object { $_ -and $_.id } | Select-Object -First 40 | ForEach-Object { "- id=$($_.id) | name=$($_.name)" }) -join "`n"
                 $totalCount = $targetChaps.Count
                 for ($offset = 0; $offset -lt $totalCount; $offset += $batchSize) {
                     $endIdx = [Math]::Min($offset + $batchSize - 1, $totalCount - 1)
@@ -2043,6 +2168,10 @@ function Invoke-HttpRequest {
                         $chapBlocks += "=== 正文：$($ch.filename) ===`n$cTxt"
                     }
 
+                    $charRebuildSpec = if ($isLastChunk) {
+                        "`n<<<CHAR_UPDATES>>>`n（对照最新正文，若已有角色卡的【当前阶段状态】需要校准更新，或出现了有戏份的新配角，按如下格式输出；无变化写『无』：）`n<<<CHAR_ITEM>>>`n<<<ACTION>>>update_stage 或 create`n<<<ID>>>已有id或新英文id`n<<<NAME>>>角色名`n<<<ROLE>>>定位(create必填)`n<<<TIER>>>core或minor`n<<<STAGE>>>更新后的【当前阶段状态】(update_stage必填，覆盖当前态而非追加历史)`n<<<CONTENT>>>按本书角色卡模板填写(create必填)`n<<<END_CHAR_ITEM>>>`n`n=== 本书角色卡模板 ===`n$charTplRebuild"
+                    } else { "" }
+
                     $sys = "你是小说连载记忆重建与连续性核查管理员。作者可能刚重写了其中某章、补写了漏章或需要补同步记忆。请基于【起始干净追踪表】与下方按时间顺序排列的【最新磁盘正文】，顺序重算出一份紧凑准确的【热态记忆追踪表】（800~1800字防膨胀）。`n" +
                            "输出格式（严禁代码块或多余寒暄）：`n" +
                            "先输出完整 Markdown 四节热态追踪表：`n" +
@@ -2050,12 +2179,13 @@ function Invoke-HttpRequest {
                            "- ## 2. 活跃角色当前态（表：角色 | 当前位置/身份 | 关系水位与心态 | 持有物/伤势/隐秘）`n" +
                            "- ## 3. 活跃伏笔账本（表：ID | 伏笔内容 | 埋设章 | 进度 | 触发/回收条件；已回收直接删除）`n" +
                            "- ## 4. 上章定格与下章衔接（上章收尾定格 / 下章推进焦点）`n" +
-                           "然后在末尾附两段标记：`n" +
+                           "然后在末尾附标记：`n" +
                            "<<<ARCHIVE_LINES>>>`n（每章一行冷归档摘要，格式：第XXX章《标题》：关键进展；已回收伏笔：Fxx）`n" +
-                           "<<<IMPACT_REPORT>>>`n（若这批章节之间出现前后矛盾/因重写前章导致后续章节吃书，逐条简明列出；若连贯无冲突则写『无冲突』）"
+                           "<<<IMPACT_REPORT>>>`n（若这批章节之间出现前后矛盾/因重写前章导致后续章节吃书，逐条简明列出；若连贯无冲突则写『无冲突』）$charRebuildSpec"
 
                     $usrParts = @()
                     if ($detail.bible) { $usrParts += "=== 设定圣经 ===`n$($detail.bible)" }
+                    if ($isLastChunk -and $rebuildCharsList) { $usrParts += "=== 已有角色卡 ID 清单 ===`n$rebuildCharsList" }
                     if ($runningTracker.Trim()) { $usrParts += "=== 起始干净记忆追踪表 ===`n$runningTracker" }
                     if ($coNext) { $usrParts += "=== 下一章待写细纲《$($coNext.title)》（供第4节下章衔接参考） ===`n$($coNext.content)" }
                     $usrParts += ($chapBlocks -join "`n`n")
@@ -2065,13 +2195,19 @@ function Invoke-HttpRequest {
 
                     $archChunk = ""
                     $impChunk = ""
-                    if ($cleanOut -match '(?s)<<<ARCHIVE_LINES>>>(.*?)(?=<<<IMPACT_REPORT>>>|\z)') {
+                    if ($cleanOut -match '(?s)<<<ARCHIVE_LINES>>>(.*?)(?=<<<IMPACT_REPORT>>>|<<<CHAR_UPDATES>>>|\z)') {
                         $archChunk = $Matches[1].Trim()
                     }
-                    if ($cleanOut -match '(?s)<<<IMPACT_REPORT>>>(.*?)\z') {
+                    if ($cleanOut -match '(?s)<<<IMPACT_REPORT>>>(.*?)(?=<<<CHAR_UPDATES>>>|\z)') {
                         $impChunk = $Matches[1].Trim()
                     }
-                    $runningTracker = (($cleanOut -replace '(?s)\s*<<<ARCHIVE_LINES>>>.*\z', '') -replace '(?s)\s*<<<IMPACT_REPORT>>>.*\z', '').Trim()
+                    if ($isLastChunk -and $cleanOut -match '(?s)<<<CHAR_UPDATES>>>(.*?)\z') {
+                        $parsedCu = Parse-TrackerSyncExtras ("placeholder`n<<<CHAR_UPDATES>>>`n" + $Matches[1])
+                        if ($parsedCu.char_updates -and $parsedCu.char_updates.Count -gt 0) {
+                            try { $rebuildCharApplied = @(Apply-CharacterSyncUpdates -BookDir $bDir -Updates $parsedCu.char_updates) } catch {}
+                        }
+                    }
+                    $runningTracker = (($cleanOut -replace '(?s)\s*<<<ARCHIVE_LINES>>>.*\z', '') -replace '(?s)\s*<<<IMPACT_REPORT>>>.*\z', '' -replace '(?s)\s*<<<CHAR_UPDATES>>>.*\z', '').Trim()
 
                     if ($archChunk) {
                         foreach ($al in ($archChunk -split "`r?`n")) {
@@ -2103,13 +2239,14 @@ function Invoke-HttpRequest {
                 Update-BookMetaSyncedChapter -BookDir $bDir -SyncedChapNum ([int]$finalChap.chapter_num) -SyncedFilename $finalChap.filename
 
                 Send-Response $req $res 200 "application/json" (@{
-                    ok             = $true
-                    from_chapter   = $fromNum
-                    synced_to      = [int]$finalChap.chapter_num
-                    replayed_count = $targetChaps.Count
-                    used_snapshot  = $usedSnapName
-                    tracker        = $runningTracker
-                    impact_report  = if ($allImpacts.Count -gt 0) { ($allImpacts -join "`n`n") } else { "无冲突" }
+                    ok                   = $true
+                    from_chapter         = $fromNum
+                    synced_to            = [int]$finalChap.chapter_num
+                    replayed_count       = $targetChaps.Count
+                    used_snapshot        = $usedSnapName
+                    tracker              = $runningTracker
+                    impact_report        = if ($allImpacts.Count -gt 0) { ($allImpacts -join "`n`n") } else { "无冲突" }
+                    char_updates_applied = $rebuildCharApplied
                 } | ConvertTo-Json -Depth 5)
                 continue
             }
@@ -2159,18 +2296,27 @@ function Invoke-HttpRequest {
                     Write-TextSafe $curTrackerPath $snapTxt
                     $restoredName = $snapFile.Name
                 }
+                # Lossless character stage rollback: backup current chars, restore only 【当前阶段状态】 (preserving manual 【恒定底座】 edits), archive auto-created post-rewind NPCs
+                Save-CharacterStageSnapshot -BookDir $bDir -TagSuffix "__before_rewind"
+                $charSnap = Find-PreChapterCharSnapshot -BookDir $bDir -ChapterNum $targetNum
+                $charRollbackRes = @{ restored = 0; archived_auto = 0 }
+                if ($charSnap) {
+                    $charRollbackRes = Restore-CharacterStagesFromSnapshot -BookDir $bDir -SnapFile $charSnap -DiscardDir $discardDir
+                }
                 Trim-ColdArchiveFromChapter -BookDir $bDir -FromChapterNum $targetNum
                 $newSynced = [Math]::Max(0, $targetNum - 1)
                 Update-BookMetaSyncedChapter -BookDir $bDir -SyncedChapNum $newSynced
 
                 Send-Response $req $res 200 "application/json" (@{
-                    ok                 = $true
-                    volume             = $volName
-                    rewound_before     = $targetNum
-                    new_synced_chapter = $newSynced
-                    moved_files        = $movedFiles
-                    discard_dir        = if ($movedFiles.Count -gt 0) { "_backups/" + (Split-Path $discardDir -Leaf) } else { "" }
-                    restored_snapshot  = $restoredName
+                    ok                   = $true
+                    volume               = $volName
+                    rewound_before       = $targetNum
+                    new_synced_chapter   = $newSynced
+                    moved_files          = $movedFiles
+                    discard_dir          = if ($movedFiles.Count -gt 0 -or $charRollbackRes.archived_auto -gt 0) { "_backups/" + (Split-Path $discardDir -Leaf) } else { "" }
+                    restored_snapshot    = $restoredName
+                    chars_restored_count = [int]$charRollbackRes.restored
+                    chars_archived_count = [int]$charRollbackRes.archived_auto
                 } | ConvertTo-Json -Depth 5)
                 continue
             }
