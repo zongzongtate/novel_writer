@@ -7032,9 +7032,10 @@ async function sendWorldbuildChat() {
           updateAssistantBubble(data.reply || wbMessages[assistantIdx].content);
           if (data.session_title) curSess.title = data.session_title;
           curSess.updated_at = makeNowTimestamp();
+          const ctxTag = data.context_summary ? ` · 已读：${data.context_summary}` : "";
           statusText.textContent = data.save_error
             ? "⚠️ 回复完成，但历史未落盘：" + data.save_error
-            : "✅ 回复完成，已自动归档到当前会话（可左侧切换历史或新建对话）";
+            : `✅ 回复完成${ctxTag}`;
           if (data.save_error) toast("⚠️ 对话历史未保存：" + data.save_error);
           liveChars.textContent = (wbMessages[assistantIdx].content || "").length + " 字";
           renderWorldbuildSessionList();

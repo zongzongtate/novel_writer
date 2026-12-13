@@ -998,6 +998,301 @@ function Get-VolumeChapterDirectorySummary {
     return ($rows -join "`n")
 }
 
+function Extract-MentionedChapterNumbers {
+    param([string]$Text)
+    $nums = New-Object 'System.Collections.Generic.List[int]'
+    $seen = New-Object 'System.Collections.Generic.HashSet[int]'
+    if (-not $Text) { return @() }
+    # 1. Ranges like 第1~5章 / 第001-003章 / 1到4章
+    foreach ($rm in [regex]::Matches($Text, '第?\s*(\d{1,3})\s*[~～\-—至到]\s*第?\s*(\d{1,3})\s*章')) {
+        $a = [int]$rm.Groups[1].Value; $b = [int]$rm.Groups[2].Value
+        if ($a -gt $b) { $t = $a; $a = $b; $b = $t }
+        if ($a -gt 0 -and ($b - $a) -le 12) {
+            for ($k = $a; $k -le $b; $k++) {
+                if ($seen.Add($k)) { [void]$nums.Add($k) }
+            }
+        }
+    }
+    # 2. Explicit 第X章 (Arabic or Chinese numerals)
+    foreach ($m in [regex]::Matches($Text, '第\s*([0-9]+|[零〇一二两三四五六七八九十百]+)\s*章')) {
+        $nVal = Get-ChapterNumberFromText $m.Value
+        if ($nVal -gt 0 -and $seen.Add($nVal)) { [void]$nums.Add($nVal) }
+    }
+    # 3. Bare 3-digit zero-padded chapter codes like 001, 002, 015
+    foreach ($zm in [regex]::Matches($Text, '(?<![0-9])0(\d{2})(?![0-9])')) {
+        $zVal = [int]$zm.Groups[1].Value
+        if ($zVal -gt 0 -and $seen.Add($zVal)) { [void]$nums.Add($zVal) }
+    }
+    return @($nums)
+}
+
+function Build-WorldbuildContext {
+    param(
+        [string]$BookId,
+        [string]$VolumeName = "",
+        [string]$Focus = "worldbuild",
+        $Messages = $null,
+        $CharacterIds = $null
+    )
+    $blocks = @()
+    $summaryTags = @()
+    if (-not $BookId) {
+        return @{ Blocks = $blocks; Summary = "" }
+    }
+
+    $loc = Resolve-BookDir -BookId $BookId -PreferArchived $false
+    $bDir = $loc.Dir
+    $detail = Get-ProjectDetail -BookId $BookId
+    $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName $VolumeName
+
+    # Build recent conversation blob (prioritize latest user message + recent 4 turns)
+    $msgArr = @($Messages | Where-Object { $_ -and $_.content })
+    $latestUserMsg = ""
+    for ($i = $msgArr.Count - 1; $i -ge 0; $i--) {
+        if ($msgArr[$i].role -eq "user") { $latestUserMsg = [string]$msgArr[$i].content; break }
+    }
+    $recentMsgs = @($msgArr | Select-Object -Last 6)
+    $recentChatBlob = ($recentMsgs | ForEach-Object { [string]$_.content }) -join "`n"
+
+    # 1. Book Header & Core Static/Dynamic Docs
+    $progNote = if ([int]$detail.chapter_count -gt 0) { "已落盘正文 $($detail.chapter_count) 章（最新：$($detail.last_chapter_name)）" } else { "尚未落盘正文" }
+    $blocks += "=== 当前绑定作品：《$($detail.meta.title)》（题材：$($detail.meta.genre) · $progNote） ==="
+
+    $docHits = @()
+    if ($detail.bible -and $detail.bible.Trim()) {
+        $blocks += "--- 【磁盘实况】《00_设定圣经.md》 ---`n$($detail.bible)"
+        $docHits += "圣经"
+    }
+    if ($detail.outline -and $detail.outline.Trim()) {
+        $blocks += "--- 【磁盘实况】《01_全书总纲与分卷计划.md》 ---`n$($detail.outline)"
+        $docHits += "总纲"
+    }
+    if ($detail.tracker -and $detail.tracker.Trim()) {
+        $blocks += "--- 【磁盘实况】《02_记忆与状态追踪表.md》 ---`n$($detail.tracker)"
+        $docHits += "追踪表"
+    }
+    # Cold archive (recent tail up to 3500 chars if non-empty)
+    $coldArchPath = Join-Path $bDir "03_历程与已回收伏笔归档.md"
+    if (Test-Path $coldArchPath -PathType Leaf) {
+        $coldTxt = (Read-TextSafe $coldArchPath).Trim()
+        if ($coldTxt -and ($coldTxt -match '(?m)^[-*]\s+' -or $coldTxt.Length -gt 80)) {
+            if ($coldTxt.Length -gt 3500) {
+                $coldTxt = "…（已截取最近归档）…`n" + $coldTxt.Substring($coldTxt.Length - 3500)
+            }
+            $blocks += "--- 【磁盘实况】《03_历程与已回收伏笔归档.md》（历史大事件与已回收伏笔） ---`n$coldTxt"
+            $docHits += "冷归档"
+        }
+    }
+    if ($docHits.Count -gt 0) { $summaryTags += ($docHits -join "+") }
+
+    # 2. Per-book custom templates (always align Q&A suggestions with the user's own schema)
+    $tplHits = @()
+    if ($detail.has_custom_outline_template -or $Focus -eq "vol_outline" -or ($latestUserMsg -match '细纲|章纲|模板')) {
+        if ($detail.outline_template -and $detail.outline_template.Trim()) {
+            $blocks += "--- 本书【逐章细纲模板】（共创/改写章纲时必须对齐此格式） ---`n$($detail.outline_template.Trim())"
+            $tplHits += "章纲模板"
+        }
+    }
+    if ($detail.has_custom_character_template -or ($latestUserMsg -match '角色卡|人设|模板|人物')) {
+        if ($detail.character_template -and $detail.character_template.Trim()) {
+            $blocks += "--- 本书【角色卡模板】（共创/调整角色卡时必须对齐此格式） ---`n$($detail.character_template.Trim())"
+            $tplHits += "角色卡模板"
+        }
+    }
+    if ($tplHits.Count -gt 0) { $summaryTags += ($tplHits -join "/") }
+
+    # 3. All volumes' chapter outline directory overview
+    $allVols = @($detail.volumes)
+    $dirSections = @()
+    if ($vInfo.Volume) {
+        $curDir = Get-VolumeChapterDirectorySummary $vInfo.Volume
+        if ($curDir) { $dirSections += "### 当前选中卷《$($vInfo.Name)》`n$curDir" }
+    }
+    foreach ($ov in $allVols) {
+        if (-not $ov -or ($vInfo.Volume -and $ov.name -eq $vInfo.Name)) { continue }
+        $oDir = Get-VolumeChapterDirectorySummary $ov
+        if ($oDir) { $dirSections += "### 其他分卷《$($ov.name)》`n$oDir" }
+    }
+    if ($dirSections.Count -gt 0) {
+        $blocks += "--- 【磁盘实况】全书已落地章纲目录总览 ---`n" + ($dirSections -join "`n`n")
+    }
+
+    # 4. Smart FULL-TEXT mounting of landed chapter outlines (eliminates 90-char stub hallucinations!)
+    $allLandedCos = @()
+    foreach ($vv in $allVols) {
+        if (-not $vv) { continue }
+        foreach ($co in @($vv.chapter_outlines)) {
+            if ($co -and $co.content) {
+                $allLandedCos += [pscustomobject]@{
+                    volume      = [string]$vv.name
+                    title       = [string]$co.title
+                    filename    = [string]$co.filename
+                    chapter_num = [int]$co.chapter_num
+                    written     = [bool]$co.written
+                    content     = [string]$co.content
+                }
+            }
+        }
+    }
+
+    $mentionedNums = @(Extract-MentionedChapterNumbers $latestUserMsg)
+    foreach ($rn in @(Extract-MentionedChapterNumbers $recentChatBlob)) {
+        if ($mentionedNums -notcontains $rn) { $mentionedNums += $rn }
+    }
+
+    $selectedCos = New-Object 'System.Collections.Generic.List[object]'
+    $selectedCoKeys = New-Object 'System.Collections.Generic.HashSet[string]'
+    $maxFullCos = 8
+
+    # Priority A: Explicitly mentioned chapter numbers across ALL volumes
+    foreach ($mn in $mentionedNums) {
+        if ($selectedCos.Count -ge $maxFullCos) { break }
+        $hits = @($allLandedCos | Where-Object { $_.chapter_num -eq $mn })
+        foreach ($h in $hits) {
+            if ($selectedCos.Count -ge $maxFullCos) { break }
+            $k = "$($h.volume)/$($h.filename)"
+            if ($selectedCoKeys.Add($k)) { [void]$selectedCos.Add($h) }
+        }
+    }
+
+    # Priority B: Active volume landed chapter outlines (all if <= 6, else latest 3 + next unwritten neighbors)
+    $curVolCos = if ($vInfo.Volume) {
+        @($allLandedCos | Where-Object { $_.volume -eq $vInfo.Name } | Sort-Object chapter_num, filename)
+    } else { @() }
+
+    if ($curVolCos.Count -gt 0) {
+        if ($curVolCos.Count -le 6) {
+            foreach ($h in $curVolCos) {
+                if ($selectedCos.Count -ge $maxFullCos) { break }
+                $k = "$($h.volume)/$($h.filename)"
+                if ($selectedCoKeys.Add($k)) { [void]$selectedCos.Add($h) }
+            }
+        } else {
+            # Pick around the first unwritten outline + latest 3 outlines
+            $firstUnwrittenIdx = -1
+            for ($ci = 0; $ci -lt $curVolCos.Count; $ci++) {
+                if (-not $curVolCos[$ci].written) { $firstUnwrittenIdx = $ci; break }
+            }
+            $windowCos = @()
+            if ($firstUnwrittenIdx -ge 0) {
+                $lo = [Math]::Max(0, $firstUnwrittenIdx - 2)
+                $hi = [Math]::Min($curVolCos.Count - 1, $firstUnwrittenIdx + 1)
+                $windowCos += @($curVolCos[$lo..$hi])
+            }
+            $windowCos += @($curVolCos | Select-Object -Last 3)
+            foreach ($h in $windowCos) {
+                if ($selectedCos.Count -ge $maxFullCos) { break }
+                $k = "$($h.volume)/$($h.filename)"
+                if ($selectedCoKeys.Add($k)) { [void]$selectedCos.Add($h) }
+            }
+        }
+    }
+
+    $mountedCoTextBlob = ""
+    if ($selectedCos.Count -gt 0) {
+        $orderedCos = @($selectedCos | Sort-Object volume, chapter_num, filename)
+        $coFullParts = @()
+        $coShortLabels = @()
+        foreach ($sc in $orderedCos) {
+            $stTag = if ($sc.written) { "已写正文" } else { "待写" }
+            $coFullParts += "#### [$($sc.volume) · $stTag] $($sc.title)`n$($sc.content.Trim())"
+            $coShortLabels += if ($sc.chapter_num -gt 0) { ("第{0:D3}章" -f $sc.chapter_num) } else { $sc.title }
+        }
+        $mountedCoTextBlob = $coFullParts -join "`n`n"
+        $blocks += "--- 【磁盘实况】已落地逐章细纲全文（唯一细纲事实基准，共 $($orderedCos.Count) 章） ---`n$mountedCoTextBlob"
+        $summaryTags += ("落地章纲 $($orderedCos.Count) 章(" + (($coShortLabels | Select-Object -First 4) -join "/") + $(if ($coShortLabels.Count -gt 4) { "…" } else { "" }) + ")")
+    }
+
+    # 5. Optional on-demand written chapter prose (ONLY when user explicitly asks to inspect written prose for mentioned chapter(s))
+    if ($latestUserMsg -match '正文|已写|写出来的|上一章内容|原文|吃书' -and [int]$detail.chapter_count -gt 0) {
+        $proseParts = @()
+        $proseLabels = @()
+        $allWritten = @()
+        foreach ($vv in $allVols) {
+            foreach ($wc in @($vv.chapters)) {
+                if ($wc -and $wc.rel_path) { $allWritten += $wc }
+            }
+        }
+        $targetWritten = @()
+        foreach ($mn in $mentionedNums) {
+            $wh = $allWritten | Where-Object { $_.chapter_num -eq $mn } | Select-Object -First 1
+            if ($wh) { $targetWritten += $wh }
+        }
+        if ($targetWritten.Count -eq 0 -and ($latestUserMsg -match '上一章|最新一章|最新章')) {
+            $lastW = $allWritten | Select-Object -Last 1
+            if ($lastW) { $targetWritten += $lastW }
+        }
+        foreach ($tw in ($targetWritten | Select-Object -First 2)) {
+            $wPath = Join-Path $bDir ("chapters\" + $tw.rel_path)
+            if (Test-Path $wPath -PathType Leaf) {
+                $wTxt = (Read-TextSafe $wPath).Trim()
+                if ($wTxt.Length -gt 6000) { $wTxt = $wTxt.Substring(0, 6000) + "`n…（正文较长已截断至前6000字）" }
+                $proseParts += "#### 已写正文：$($tw.filename)`n$wTxt"
+                $proseLabels += $tw.filename
+            }
+        }
+        if ($proseParts.Count -gt 0) {
+            $blocks += "--- 【磁盘实况】已落盘章节正文（按提问需求挂载对照） ---`n" + ($proseParts -join "`n`n")
+            $summaryTags += "已写正文 $($proseParts.Count) 章"
+        }
+    }
+
+    # 6. Full Character Cards: ALL core chars (up to 20) + pinned chars + any minor chars mentioned in chat OR mounted chapter outlines + compact index of remaining minor chars
+    $allChars = @($detail.characters | Where-Object { $_ -and $_.id })
+    if ($allChars.Count -gt 0) {
+        $charMatchSource = "$recentChatBlob`n$mountedCoTextBlob"
+        $pickedCharIds = New-Object 'System.Collections.Generic.HashSet[string]'
+        $fullCharBlocks = @()
+        $minorIndexRows = @()
+
+        # First: all pinned CharacterIds
+        if ($null -ne $CharacterIds) {
+            foreach ($cid in @($CharacterIds)) {
+                $cs = [string]$cid
+                if ($cs) { [void]$pickedCharIds.Add($cs) }
+            }
+        }
+        # Second: ALL core characters (capped at 20 so core cast is NEVER dropped even if user pinned 1 char in studio!)
+        $coreList = @($allChars | Where-Object { ([string]$_.tier).ToLower() -ne "minor" } | Select-Object -First 20)
+        foreach ($cc in $coreList) { [void]$pickedCharIds.Add([string]$cc.id) }
+
+        # Third: Any minor character whose base name appears in recent chat or mounted chapter outlines
+        foreach ($mc in $allChars) {
+            $mcId = [string]$mc.id
+            if ($pickedCharIds.Contains($mcId)) { continue }
+            $bName = Get-CharacterBaseName ([string]$mc.name)
+            if ($bName -and $bName.Length -ge 2 -and $charMatchSource.Contains($bName)) {
+                [void]$pickedCharIds.Add($mcId)
+            }
+        }
+
+        foreach ($cObj in $allChars) {
+            $cid = [string]$cObj.id
+            if ($pickedCharIds.Contains($cid)) {
+                if ($cObj.content) {
+                    $tierLbl = if (([string]$cObj.tier).ToLower() -eq "minor") { "minor配角" } else { "core核心" }
+                    $fullCharBlocks += "#### 角色卡：$($cObj.name)（$($cObj.role) · $tierLbl · id=$cid）`n$([string]$cObj.content)"
+                }
+            } else {
+                $minorIndexRows += "- $($cObj.name)（$($cObj.role) · id=$cid）"
+            }
+        }
+
+        if ($fullCharBlocks.Count -gt 0) {
+            $blocks += "--- 【磁盘实况】本书已建角色卡全文（共 $($fullCharBlocks.Count) 张，核心角色全载入 + 提及配角自动载入） ---`n" + ($fullCharBlocks -join "`n`n")
+            $summaryTags += "角色卡 $($fullCharBlocks.Count) 张"
+        }
+        if ($minorIndexRows.Count -gt 0) {
+            $blocks += "--- 本书其余未展开配角卡索引（共 $($minorIndexRows.Count) 张；提问点名即可自动全文读取） ---`n" + (($minorIndexRows | Select-Object -First 60) -join "`n")
+        }
+    }
+
+    return @{
+        Blocks  = $blocks
+        Summary = ($summaryTags -join " · ")
+    }
+}
+
 function Write-SseEvent {
     param($Stream, [string]$EventName, $DataObj)
     $json = $DataObj | ConvertTo-Json -Depth 6 -Compress
@@ -3370,27 +3665,24 @@ function Invoke-HttpRequest {
                     "你是与作者并肩打磨作品的资深小说策划编辑。像真正懂故事的同行一样自然对话，不要机械套问卷模板。",
                     $focusGuide,
                     "协作风格：`n" +
-                    "1. 紧跟作者当下想聊或想改的点：他在发散灵感就一起头脑风暴，他在扣某几章的章纲就直接帮他写出高密度、有画面感、符合他要的效果的章纲方案或改法；`n" +
+                    "1. 紧跟作者当下想聊或想改的点：他在发散灵感就一起头脑风暴，他在扣某几章的章纲就直接帮他写出高密度、有画面感、符合他要的效果的章纲方案或改法（若下方挂载了本书自定义章纲/角色卡模板，严格对齐该模板字段）；`n" +
                     "2. 像好编辑一样敏锐把关：发现动机硬伤、信息差穿帮、节奏拖沓、伏笔断线或人设容易 OOC 时直说并给更出彩的解法，绝不盲目顺从敷衍；`n" +
-                    "3. 对话自然推进：根据当前讨论深度，顺手补问 1~3 个最关键的未定节点（只在确实需要拍板时给选项，别每轮机械甩问卷）；`n" +
-                    "4. 不越俎代庖直接写整章小说正文；当某部分设定或几章细纲已经聊扎实，顺口提醒作者可直接用右侧沉淀按钮入库即可。"
+                    "3. 【事实基准与防幻觉铁律】：下方标注『【磁盘实况】』的《设定圣经》《全书总纲》《记忆追踪表》《已落地逐章细纲全文》《角色卡全文》是本书**最新唯一事实基准**；若早先聊天记录里的旧构思/废弃版本与磁盘实况冲突，**一律以磁盘实况为准**！若某章仅出现在目录里而未挂载全文，严禁脑补未读到的具体桥段，直接请作者点出该章号（如『第008章』）即可自动读取全文；`n" +
+                    "4. 对话自然推进：根据当前讨论深度，顺手补问 1~3 个最关键的未定节点（只在确实需要拍板时给选项，别每轮机械甩问卷）；`n" +
+                    "5. 不越俎代庖直接写整章小说正文；当某部分设定或几章细纲已经聊扎实，顺口提醒作者可直接用右侧沉淀按钮入库即可。"
                 )
 
+                $wbCtxSummary = ""
                 if ($bookId) {
                     try {
-                        $detail = Get-ProjectDetail -BookId $bookId
-                        $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
-                        $volDirSummary = Get-VolumeChapterDirectorySummary $vInfo.Volume
-                        $sysParts += "=== 当前绑定作品：《$($detail.meta.title)》（题材：$($detail.meta.genre)） ==="
-                        if ($detail.bible)   { $sysParts += "--- 现有《00_设定圣经.md》 ---`n$($detail.bible)" }
-                        if ($detail.outline) { $sysParts += "--- 现有《01_全书总纲与分卷计划.md》（全书轻总纲） ---`n$($detail.outline)" }
-                        if ($volDirSummary)  { $sysParts += "--- 当前选中卷《$($vInfo.Name)》现有逐章章纲目录 ---`n$volDirSummary" }
-                        if ($detail.tracker) { $sysParts += "--- 现有《02_记忆与状态追踪表.md》 ---`n$($detail.tracker)" }
-                    } catch {}
-                }
-                $charsTxt = Get-CharactersContextText -CharacterIds $body.character_ids -BookId $bookId -IncludeAllIfUnfiltered $true
-                if ($charsTxt) {
-                    $sysParts += "=== 本书角色卡参考 ===`n$charsTxt"
+                        $wbCtx = Build-WorldbuildContext -BookId $bookId -VolumeName ([string]$body.volume) -Focus $focus -Messages $body.messages -CharacterIds $body.character_ids
+                        foreach ($blk in @($wbCtx.Blocks)) {
+                            if ($blk) { $sysParts += $blk }
+                        }
+                        $wbCtxSummary = [string]$wbCtx.Summary
+                    } catch {
+                        Write-ServerLog "WARN" "Build-WorldbuildContext 失败 ($bookId): $($_.Exception.Message)"
+                    }
                 }
 
                 $chatMsgs = @(@{ role = "system"; content = ($sysParts -join "`n`n") })
@@ -3414,7 +3706,8 @@ function Invoke-HttpRequest {
                 $outStream = $res.OutputStream
 
                 try {
-                    Write-SseEvent $outStream "stage" @{ stage = "chat"; message = "世界观架构师思考中..." }
+                    $stageMsg = if ($wbCtxSummary) { "架构师思考中…（已挂载：$wbCtxSummary）" } else { "世界观架构师思考中..." }
+                    Write-SseEvent $outStream "stage" @{ stage = "chat"; message = $stageMsg; context_summary = $wbCtxSummary }
                     $reply = Invoke-LLMChatStream -Messages $chatMsgs -Model $model -Temp $temp -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -Stage "chat" -OutStream $outStream
                     $saveErr = ""
                     $savedSid = [string]$body.session_id
@@ -3430,7 +3723,7 @@ function Invoke-HttpRequest {
                             Write-ServerLog "WARN" "chat_stream 历史保存失败 ($bookId): $saveErr"
                         }
                     }
-                    Write-SseEvent $outStream "done" @{ ok = $true; reply = $reply; session_id = $savedSid; session_title = $savedTitle; save_error = $saveErr }
+                    Write-SseEvent $outStream "done" @{ ok = $true; reply = $reply; session_id = $savedSid; session_title = $savedTitle; save_error = $saveErr; context_summary = $wbCtxSummary }
                 } catch {
                     if ($_.Exception.Message -ne "__CLIENT_ABORTED__") {
                         try { Write-SseEvent $outStream "error" @{ ok = $false; error = $_.Exception.Message } } catch {}
