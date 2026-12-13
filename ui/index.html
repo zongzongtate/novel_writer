@@ -1351,6 +1351,31 @@
   </div>
 </div>
 
+<!-- CHARACTER EXTRACT PREVIEW & SELECTIVE APPLY MODAL -->
+<div id="charExtractReviewModal" class="modal-mask">
+  <div class="modal" style="max-width:860px;height:auto;max-height:88vh;">
+    <div class="row" style="justify-content:space-between;flex:0;gap:8px;">
+      <h3 id="charExtractModalTitle" style="margin:0;">👤 角色卡提取审核（确认归属后再保存）</h3>
+      <button class="btn btn-sm" onclick="closeCharExtractReviewModal()">关闭</button>
+    </div>
+    <div id="charExtractModalHint" style="font-size:12px;color:var(--muted);line-height:1.55;">
+      请核对每张角色卡的「卡名 / 归属 / 更新目标」后勾选需要落盘的卡片；未勾选卡片不会写入，确认写入前系统会自动备份现有全部角色卡。
+    </div>
+    <div class="row" style="flex:0;gap:6px;justify-content:space-between;">
+      <div style="display:flex;gap:6px;">
+        <button class="btn btn-sm" onclick="toggleAllCharExtractReview(true)">全选</button>
+        <button class="btn btn-sm" onclick="toggleAllCharExtractReview(false)">全不选</button>
+      </div>
+      <span id="charExtractSelCount" class="tag">已选 0 张</span>
+    </div>
+    <div id="charExtractReviewList" style="display:flex;flex-direction:column;gap:10px;overflow-y:auto;max-height:56vh;padding:4px 2px;"></div>
+    <div class="row" style="flex:0;justify-content:flex-end;gap:8px;margin-top:4px;">
+      <button class="btn" style="flex:0 0 auto;" onclick="closeCharExtractReviewModal()">取消</button>
+      <button id="btnConfirmCharExtract" class="btn btn-primary" style="flex:0 0 auto;" onclick="confirmApplyCharExtractBatch()">✅ 仅保存已勾选角色卡</button>
+    </div>
+  </div>
+</div>
+
 <!-- LEGACY VOLUME OUTLINE / WORLDBUILD HISTORY -> PER-CHAPTER OUTLINES IMPORTER MODAL -->
 <div id="legacyOutlineModal" class="modal-mask">
   <div class="modal" style="max-width:820px;height:auto;max-height:86vh;">
@@ -3886,15 +3911,150 @@ async function aiFillBookCharacter() {
       ...extCfg
     }, { label: `✨ AI 生成/深化角色卡（${extCfg.model}）` });
     const it = res.item || {};
-    if (it.id && !document.getElementById("bcIdInput").value.trim()) document.getElementById("bcIdInput").value = it.id;
+    const curNameBefore = document.getElementById("bcNameInput").value.trim();
+    const curBase = getCharBaseNameJs(curNameBefore);
+    const genBase = getCharBaseNameJs(it.name || "");
+    const switchedToNew = !!(editingBookCharOrigId && curBase && genBase && curBase !== genBase);
+    if (switchedToNew) {
+      editingBookCharOrigId = "";
+      document.getElementById("bcIdInput").value = it.id || "";
+    } else if (it.id && !document.getElementById("bcIdInput").value.trim()) {
+      document.getElementById("bcIdInput").value = it.id;
+    }
     if (it.name) document.getElementById("bcNameInput").value = it.name;
     if (it.role) document.getElementById("bcRoleInput").value = it.role;
     if (it.content) document.getElementById("bcContentInput").value = it.content;
-    toast("✨ 角色卡草稿已生成，确认无误点「💾 保存角色卡」即可！");
+    toast(switchedToNew
+      ? `🛡️ 检测到新角色「${it.name}」，已自动切为新建模式（保护原卡「${curNameBefore}」不被覆盖），确认后点「💾 保存角色卡」！`
+      : "✨ 角色卡草稿已生成，确认无误点「💾 保存角色卡」即可！");
   } catch (e) {
     if (e.name !== "AbortError") toast("❌ 生成角色卡失败：" + e.message);
   } finally {
     btn.disabled = false;
+  }
+}
+
+let pendingCharExtractItems = [];
+
+function openCharExtractReviewModal(res, sourceDesc = "") {
+  const items = Array.isArray(res?.characters) ? res.characters : [];
+  if (!items.length) return toast("⚠️ 未能提取出有效角色卡");
+  pendingCharExtractItems = items.map(it => ({
+    ...it,
+    _selected: it.default_selected !== false
+  }));
+  const titleEl = document.getElementById("charExtractModalTitle");
+  if (titleEl) titleEl.textContent = `👤 角色卡提取审核（共 ${items.length} 张${sourceDesc ? ` · ${sourceDesc}` : ""}）`;
+  const skipArr = Array.isArray(res?.skipped_unmentioned) ? res.skipped_unmentioned : [];
+  const hintEl = document.getElementById("charExtractModalHint");
+  if (hintEl) {
+    const skipNote = skipArr.length ? `（已自动拦截 ${skipArr.length} 个未在勾选片段里出现的无关角色：${skipArr.join("、")}）` : "";
+    hintEl.innerHTML = `请逐张核对「卡名 / 覆盖目标 / 正文归属」后再勾选保存；未勾选的卡片不会动原文件，落盘前系统自动备份全部旧角色卡。${escapeHtml(skipNote)}`;
+  }
+  renderCharExtractReviewList();
+  document.getElementById("charExtractReviewModal").classList.add("show");
+}
+
+function closeCharExtractReviewModal() {
+  document.getElementById("charExtractReviewModal").classList.remove("show");
+  pendingCharExtractItems = [];
+}
+
+function toggleAllCharExtractReview(checked) {
+  pendingCharExtractItems.forEach(it => { it._selected = !!checked; });
+  renderCharExtractReviewList();
+}
+
+function toggleOneCharExtractReview(idx, checked) {
+  if (pendingCharExtractItems[idx]) pendingCharExtractItems[idx]._selected = !!checked;
+  updateCharExtractSelCount();
+}
+
+function updateCharExtractSelCount() {
+  const cnt = pendingCharExtractItems.filter(it => it._selected).length;
+  const tag = document.getElementById("charExtractSelCount");
+  if (tag) tag.textContent = `已选 ${cnt} / ${pendingCharExtractItems.length} 张`;
+  const btn = document.getElementById("btnConfirmCharExtract");
+  if (btn) btn.disabled = (cnt === 0);
+}
+
+function renderCharExtractReviewList() {
+  const box = document.getElementById("charExtractReviewList");
+  if (!box) return;
+  box.innerHTML = pendingCharExtractItems.map((it, idx) => {
+    const isUpd = !!it.is_update;
+    const hasWarn = !!(it.warning && it.warning.trim());
+    const badgeHtml = isUpd
+      ? `<span class="tag" style="background:rgba(245,185,66,0.22);color:#ffd470;">🔄 覆盖已有卡：${escapeHtml(it.old_name || it.id)}</span>`
+      : `<span class="tag" style="background:rgba(56,211,159,0.2);color:var(--green);">🆕 新建角色卡</span>`;
+    const warnHtml = hasWarn
+      ? `<div style="margin-top:6px;padding:6px 9px;border-radius:6px;background:rgba(255,95,109,0.14);border:1px solid rgba(255,95,109,0.45);color:#ffd0d5;font-size:12px;line-height:1.5;">${escapeHtml(it.warning)}</div>`
+      : "";
+    const diffHtml = isUpd
+      ? `<div class="grid-2" style="margin-top:8px;gap:8px;">
+          <div>
+            <div style="font-size:11px;color:var(--muted);margin-bottom:3px;">📄 现有旧卡内容（${escapeHtml(it.old_name || it.id)}）</div>
+            <pre style="margin:0;padding:8px;border-radius:6px;background:rgba(0,0,0,0.28);border:1px solid var(--border);font-size:11.5px;line-height:1.55;white-space:pre-wrap;max-height:220px;overflow-y:auto;">${escapeHtml(it.old_content || "（空）")}</pre>
+          </div>
+          <div>
+            <div style="font-size:11px;color:#8be9c7;margin-bottom:3px;">✨ 本次提取新内容（ID: ${escapeHtml(it.id)}）</div>
+            <pre style="margin:0;padding:8px;border-radius:6px;background:rgba(56,211,159,0.06);border:1px solid rgba(56,211,159,0.35);font-size:11.5px;line-height:1.55;white-space:pre-wrap;max-height:220px;overflow-y:auto;">${escapeHtml(it.content || "")}</pre>
+          </div>
+        </div>`
+      : `<pre style="margin:8px 0 0;padding:8px;border-radius:6px;background:rgba(56,211,159,0.06);border:1px solid rgba(56,211,159,0.35);font-size:11.5px;line-height:1.55;white-space:pre-wrap;max-height:220px;overflow-y:auto;">${escapeHtml(it.content || "")}</pre>`;
+    return `
+      <div class="card" style="padding:10px 12px;border-color:${hasWarn ? "rgba(255,95,109,0.55)" : (isUpd ? "rgba(245,185,66,0.45)" : "rgba(56,211,159,0.4)")};">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;flex-wrap:wrap;">
+          <input type="checkbox" ${it._selected ? "checked" : ""} onchange="toggleOneCharExtractReview(${idx}, this.checked)" style="width:16px;height:16px;flex:0 0 auto;" />
+          <strong style="font-size:13.5px;color:var(--text);">${escapeHtml(it.name)}</strong>
+          ${badgeHtml}
+          <span class="tag">${escapeHtml(it.role || "核心角色")}</span>
+          <span class="tag">${it.tier === "minor" ? "🧩 minor" : "⭐ core"}</span>
+          <span style="font-size:11px;color:var(--muted);">id: ${escapeHtml(it.id)}</span>
+        </label>
+        ${warnHtml}
+        <details ${pendingCharExtractItems.length <= 3 || hasWarn ? "open" : ""} style="margin-top:6px;">
+          <summary style="cursor:pointer;font-size:11.5px;color:#9cb2ff;">展开/收起角色卡正文${isUpd ? "与旧卡对比" : "预览"}</summary>
+          ${diffHtml}
+        </details>
+      </div>`;
+  }).join("");
+  updateCharExtractSelCount();
+}
+
+async function confirmApplyCharExtractBatch() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("归档作品只读");
+  const chosen = pendingCharExtractItems.filter(it => it._selected).map(it => ({
+    id: it.id,
+    name: it.name,
+    role: it.role,
+    tier: it.tier,
+    content: it.content
+  }));
+  if (!chosen.length) return toast("请至少勾选 1 张角色卡");
+  const btn = document.getElementById("btnConfirmCharExtract");
+  const oldTxt = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ 备份并写入中..."; }
+  try {
+    const res = await api("/api/projects/characters/apply_batch", {
+      book_id: ACTIVE_BOOK.id,
+      characters: chosen
+    });
+    closeCharExtractReviewModal();
+    await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
+    if (editingBookCharOrigId && (ACTIVE_BOOK.characters || []).some(c => c.id === editingBookCharOrigId)) {
+      editBookChar(editingBookCharOrigId);
+    } else if (res.characters && res.characters.length === 1) {
+      editBookChar(res.characters[0].id);
+    } else {
+      renderBookCharactersPanel();
+    }
+    const names = (res.characters || []).map(c => c.name).join("、");
+    toast(`✅ 已备份旧卡并保存 ${res.count || 0} 张角色卡：${names}`);
+  } catch (e) {
+    toast("❌ 保存角色卡失败：" + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = oldTxt; }
   }
 }
 
@@ -3907,12 +4067,10 @@ async function aiExtractCharsFromCurrentBook() {
     const res = await apiTracked("/api/projects/characters/ai_extract_from_bible", {
       book_id: ACTIVE_BOOK.id,
       messages: wbMessages,
+      preview_only: true,
       ...extCfg
-    }, { label: `👤 从圣经与对话一键抽取角色卡（${extCfg.model}）` });
-    await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
-    renderBookCharactersPanel();
-    const names = (res.characters || []).map(c => c.name).join("、");
-    toast(`✅ 已抽取 ${res.count || 0} 张角色卡：${names}`);
+    }, { label: `👤 从圣经与对话抽取角色卡预览（${extCfg.model}）` });
+    openCharExtractReviewModal(res, "全书圣经+对话");
   } catch (e) {
     if (e.name !== "AbortError") toast("❌ 抽取角色卡失败：" + e.message);
   } finally {
@@ -3935,11 +4093,10 @@ async function extractCharactersFromWorldbuild() {
       messages: extSrc.messages,
       selected_excerpt: extSrc.selected_excerpt,
       is_focused_selection: extSrc.is_focused_selection,
+      preview_only: true,
       ...getWorldbuildModelParams()
-    }, { label: `👤 从对话提取/更新《角色卡》（${extSrc.desc}）` });
-    await selectActiveBook(ACTIVE_BOOK.id, false, { preserveChapterInputs: true });
-    const names = (res.characters || []).map(c => c.name).join("、");
-    toast(`✅ 已提取/更新 ${res.count || 0} 张角色卡：${names}`);
+    }, { label: `👤 从对话提取/更新《角色卡》预览（${extSrc.desc}）` });
+    openCharExtractReviewModal(res, extSrc.desc);
   } catch (e) {
     if (e.name !== "AbortError") toast("❌ 提取角色卡失败：" + e.message);
   } finally {

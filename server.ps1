@@ -1508,7 +1508,15 @@ function Apply-CharacterSyncUpdates {
         $uBase = Get-CharacterBaseName $uName
 
         $match = $null
-        if ($uId) { $match = $existing | Where-Object { $_.id -eq $uId } | Select-Object -First 1 }
+        if ($uId) {
+            $idCand = $existing | Where-Object { $_.id -eq $uId } | Select-Object -First 1
+            if ($idCand) {
+                $candBase = Get-CharacterBaseName ([string]$idCand.name)
+                if (-not $uBase -or -not $candBase -or $candBase -eq $uBase) {
+                    $match = $idCand
+                }
+            }
+        }
         if (-not $match -and $uBase) {
             $match = $existing | Where-Object { (Get-CharacterBaseName ([string]$_.name)) -eq $uBase } | Select-Object -First 1
         }
@@ -4204,38 +4212,202 @@ function Invoke-HttpRequest {
                 $cDir = Join-Path $bDir "characters"
                 if (-not (Test-Path $cDir)) { New-Item -ItemType Directory -Path $cDir -Force | Out-Null }
 
+                # Build existing ID & BaseName lookup maps to prevent cross-character ID collisions or duplicate split cards
+                $existingById = @{}
+                $existingByBase = @{}
+                foreach ($ec in @($detail.characters)) {
+                    if (-not $ec -or -not $ec.id) { continue }
+                    $ecId = [string]$ec.id
+                    $existingById[$ecId] = $ec
+                    $ecBase = Get-CharacterBaseName ([string]$ec.name)
+                    if ($ecBase -and -not $existingByBase.ContainsKey($ecBase)) {
+                        $existingByBase[$ecBase] = $ec
+                    }
+                }
+
                 $matches = [regex]::Matches($cleanRaw, "(?s)<<<CHAR_START>>>(.*?)<<<CHAR_END>>>")
-                $saved = @()
+                $proposed = @()
                 $skippedUnmentioned = @()
+                $usedIds = @{}
+                $seqIdx = 0
                 foreach ($m in $matches) {
+                    $seqIdx++
                     $blk = $m.Groups[1].Value
-                    $cid = Sanitize-Id (Extract-TagBlock $blk "ID")
-                    $cname = Extract-TagBlock $blk "NAME"
-                    $crole = Extract-TagBlock $blk "ROLE"
-                    $ctier = (Extract-TagBlock $blk "TIER").ToLower()
+                    $rawCid = Extract-TagBlock $blk "ID"
+                    $cid = Sanitize-Id $rawCid
+                    $cname = (Extract-TagBlock $blk "NAME").Trim()
+                    $crole = (Extract-TagBlock $blk "ROLE").Trim()
+                    $ctier = (Extract-TagBlock $blk "TIER").ToLower().Trim()
                     $ccontent = Clean-MarkdownFence (Extract-TagBlock $blk "CONTENT")
                     if (-not $cname -or -not $ccontent) { continue }
+                    $baseCn = Get-CharacterBaseName $cname
                     if ($isFocused) {
-                        $baseCn = Get-CharacterBaseName $cname
                         if ($baseCn -and -not $transcriptSrc.Contains($baseCn) -and -not $transcriptSrc.Contains($cname)) {
                             $skippedUnmentioned += $cname
                             continue
                         }
                     }
+
+                    $warns = @()
+                    $hasMismatchWarn = $false
+                    $finalId = $cid
+                    $matchedOld = $null
+
+                    # 1. Name-first binding: if a card with the exact same character base name exists, ALWAYS bind to its true ID
+                    if ($baseCn -and $existingByBase.ContainsKey($baseCn)) {
+                        $matchedOld = $existingByBase[$baseCn]
+                        $finalId = [string]$matchedOld.id
+                        if ($cid -ne $finalId) {
+                            $warns += "已自动对齐同名旧卡 ID（$cid → $finalId），防止生成重复卡"
+                        }
+                    } else {
+                        # 2. Collision guard: NEVER let a new/different character overwrite another character's existing ID file!
+                        if ($existingById.ContainsKey($finalId)) {
+                            $otherName = [string]$existingById[$finalId].name
+                            $safeBase = Sanitize-Id ($baseCn + "_" + ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() % 100000) + "_" + $seqIdx)
+                            $warns += "已拦截 ID 撞车：原 ID『$finalId』属于已有角色『$otherName』，已自动分配新 ID『$safeBase』防止覆盖串台"
+                            $finalId = $safeBase
+                        }
+                    }
+                    # 3. Within-batch duplicate ID guard
+                    if ($usedIds.ContainsKey($finalId)) {
+                        $finalId = Sanitize-Id ($finalId + "_" + $seqIdx)
+                    }
+                    $usedIds[$finalId] = $true
+
+                    # 4. Content-ownership sanity check: warn if body doesn't even mention this character's own base name
+                    if ($baseCn -and $baseCn.Length -ge 2 -and -not $ccontent.Contains($baseCn)) {
+                        $otherHit = ""
+                        $headSlice = if ($ccontent.Length -gt 160) { $ccontent.Substring(0, 160) } else { $ccontent }
+                        foreach ($kBase in $existingByBase.Keys) {
+                            if ($kBase -ne $baseCn -and $kBase.Length -ge 2 -and $headSlice.Contains($kBase)) {
+                                $otherHit = $kBase
+                                break
+                            }
+                        }
+                        if ($otherHit) {
+                            $warns += "⚠️ 疑似内容串台：卡名为『$cname』，但正文开头出现的是『$otherHit』且未出现『$baseCn』！已默认取消勾选，请核对"
+                        } else {
+                            $warns += "⚠️ 提示：角色卡正文中未出现『$baseCn』，请确认是否归属正确"
+                        }
+                        $hasMismatchWarn = $true
+                    }
+
+                    $proposed += [ordered]@{
+                        id               = $finalId
+                        name             = $cname
+                        role             = if ($crole) { $crole } else { "核心角色" }
+                        tier             = if ($ctier -eq "minor") { "minor" } else { "core" }
+                        content          = $ccontent
+                        is_update        = ($null -ne $matchedOld)
+                        old_name         = if ($matchedOld) { [string]$matchedOld.name } else { "" }
+                        old_role         = if ($matchedOld) { [string]$matchedOld.role } else { "" }
+                        old_content      = if ($matchedOld) { [string]$matchedOld.content } else { "" }
+                        warning          = ($warns -join "；")
+                        default_selected = (-not $hasMismatchWarn)
+                    }
+                }
+                if ($proposed.Count -eq 0) {
+                    throw "未能从模型返回中解析出角色卡，请检查勾选片段或《00_设定圣经》是否已写明具体角色信息后重试。"
+                }
+
+                $previewOnly = [bool]$body.preview_only
+                if ($previewOnly) {
+                    Send-Response $req $res 200 "application/json" (@{
+                        ok                  = $true
+                        preview_only        = $true
+                        count               = $proposed.Count
+                        characters          = $proposed
+                        skipped_unmentioned = $skippedUnmentioned
+                    } | ConvertTo-Json -Depth 6)
+                    continue
+                }
+
+                # Non-preview direct save (e.g. one-click new book): backup existing characters first!
+                try { Save-CharacterStageSnapshot -BookDir $bDir -TagSuffix "__before_extract" } catch {}
+                $saved = @()
+                foreach ($p in $proposed) {
+                    $cObj = [ordered]@{
+                        id      = [string]$p.id
+                        name    = [string]$p.name
+                        role    = [string]$p.role
+                        tier    = [string]$p.tier
+                        content = [string]$p.content
+                    }
+                    Write-JsonFile (Join-Path $cDir "$($cObj.id).json") $cObj
+                    $saved += $cObj
+                }
+                Send-Response $req $res 200 "application/json" (@{
+                    ok                  = $true
+                    preview_only        = $false
+                    count               = $saved.Count
+                    characters          = $saved
+                    skipped_unmentioned = $skippedUnmentioned
+                } | ConvertTo-Json -Depth 6)
+                continue
+            }
+
+            # Apply user-confirmed character extraction batch with automatic pre-overwrite backup & ID-name collision protection
+            if ($method -eq "POST" -and $path -eq "/api/projects/characters/apply_batch") {
+                $body = Read-RequestJson $req
+                $bookId = Sanitize-Id ([string]$body.book_id)
+                $bDir = Join-Path $ProjectsDir $bookId
+                if (-not (Test-Path $bDir)) { throw "未找到连载中作品（归档作品只读）: $bookId" }
+                $cDir = Join-Path $bDir "characters"
+                if (-not (Test-Path $cDir)) { New-Item -ItemType Directory -Path $cDir -Force | Out-Null }
+
+                $items = @($body.characters)
+                if ($items.Count -eq 0) { throw "未勾选任何要保存的角色卡。" }
+
+                # Always snapshot existing character cards before batch write!
+                try { Save-CharacterStageSnapshot -BookDir $bDir -TagSuffix "__before_extract" } catch {}
+
+                $existingAll = @(Read-JsonDir $cDir)
+                $existById = @{}
+                $existByBase = @{}
+                foreach ($ec in $existingAll) {
+                    if (-not $ec -or -not $ec.id) { continue }
+                    $existById[[string]$ec.id] = $ec
+                    $eb = Get-CharacterBaseName ([string]$ec.name)
+                    if ($eb -and -not $existByBase.ContainsKey($eb)) { $existByBase[$eb] = $ec }
+                }
+
+                $saved = @()
+                $idx = 0
+                foreach ($it in $items) {
+                    $idx++
+                    if (-not $it) { continue }
+                    $cname = ([string]$it.name).Trim()
+                    $ccontent = ([string]$it.content).Trim()
+                    if (-not $cname -or -not $ccontent) { continue }
+                    $cid = Sanitize-Id ([string]$it.id)
+                    $baseCn = Get-CharacterBaseName $cname
+
+                    # Final safety net: never silently overwrite a different existing character's ID
+                    if ($existById.ContainsKey($cid)) {
+                        $oldBase = Get-CharacterBaseName ([string]$existById[$cid].name)
+                        if ($oldBase -and $baseCn -and $oldBase -ne $baseCn) {
+                            if ($existByBase.ContainsKey($baseCn)) {
+                                $cid = [string]$existByBase[$baseCn].id
+                            } else {
+                                $cid = Sanitize-Id ("char_" + $baseCn + "_" + ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() % 100000) + "_" + $idx)
+                            }
+                        }
+                    }
+
                     $cObj = [ordered]@{
                         id      = $cid
                         name    = $cname
-                        role    = if ($crole) { $crole } else { "核心角色" }
-                        tier    = if ($ctier -eq "minor") { "minor" } else { "core" }
+                        role    = if ($it.role) { ([string]$it.role).Trim() } else { "核心角色" }
+                        tier    = if ($it.tier -and ([string]$it.tier).ToLower() -eq "minor") { "minor" } else { "core" }
                         content = $ccontent
                     }
                     Write-JsonFile (Join-Path $cDir "$cid.json") $cObj
+                    $existById[$cid] = $cObj
+                    if ($baseCn) { $existByBase[$baseCn] = $cObj }
                     $saved += $cObj
                 }
-                if ($saved.Count -eq 0) {
-                    throw "未能从模型返回中解析出角色卡，请检查勾选片段或《00_设定圣经》是否已写明具体角色信息后重试。"
-                }
-                Send-Response $req $res 200 "application/json" (@{ ok = $true; count = $saved.Count; characters = $saved; skipped_unmentioned = $skippedUnmentioned } | ConvertTo-Json -Depth 6)
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; count = $saved.Count; characters = $saved } | ConvertTo-Json -Depth 6)
                 continue
             }
 
