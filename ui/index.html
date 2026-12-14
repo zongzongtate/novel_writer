@@ -947,7 +947,7 @@
               <option value="segmented" selected>🧩 逐段精写（推荐，不漏细节）</option>
               <option value="whole">📄 一次整章写完</option>
             </select>
-            <select id="segmentCountSelect" style="flex:0 0 auto;width:88px;padding:5px 8px;font-size:12px;" onchange="saveWorkspaceDraft()">
+            <select id="segmentCountSelect" style="flex:0 0 auto;width:auto;min-width:96px;padding:5px 8px;font-size:12px;" onchange="saveWorkspaceDraft()">
               <option value="3">拆 3 段</option>
               <option value="4" selected>拆 4 段</option>
               <option value="5">拆 5 段</option>
@@ -955,6 +955,10 @@
             <label id="segMicroPolishWrap" style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#c8d6ff;cursor:pointer;margin:0;">
               <input type="checkbox" id="chkSegMicroPolish" checked style="width:auto;" onchange="saveWorkspaceDraft()" />
               自动检查重复比喻并微修
+            </label>
+            <label id="segFastSkipWrap" style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#8ef0cb;cursor:pointer;margin:0;" title="对 〰️ 过渡章，若本地预扫 0 冷却词命中且无套话，直接跳过单段 AI 体检（⭐ 关键章仍逐段全检）">
+              <input type="checkbox" id="chkSegFastSkipTrans" checked style="width:auto;" onchange="saveWorkspaceDraft()" />
+              ⚡ 过渡章省流快检
             </label>
           </div>
         </details>
@@ -1033,6 +1037,7 @@
         <button id="tabDiff" onclick="switchOutTab('diff')">🔍 看改了哪</button>
         <button id="tabDraft" style="display:none;" onclick="switchOutTab('draft')">📝 初稿</button>
         <div style="flex:1"></div>
+        <button id="usageCachePill" type="button" class="btn btn-sm" style="padding:3px 8px;font-size:11px;flex:0 0 auto;border-color:rgba(56,211,159,0.35);color:#8ef0cb;white-space:nowrap;" title="查看本次会话 Token 消耗与缓存命中率" onclick="openUsageStatsModal()">⚡ 缓存 --</button>
         <span id="outCount" style="font-size:12px;color:var(--muted);white-space:nowrap;">0 字</span>
         <button class="btn btn-sm" onclick="copyOutput()">📋 复制</button>
       </div>
@@ -1136,7 +1141,10 @@
 
       <div id="wbStatusBar" class="status-bar">
         <span id="wbStatusText">准备就绪</span>
-        <span id="wbLiveChars"></span>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <span id="wbLiveChars"></span>
+          <button id="wbUsageCachePill" type="button" class="btn btn-sm" style="padding:2px 7px;font-size:11px;flex:0 0 auto;border-color:rgba(56,211,159,0.35);color:#8ef0cb;white-space:nowrap;" title="查看本次会话 Token 消耗与缓存命中率" onclick="openUsageStatsModal()">⚡ 缓存 --</button>
+        </div>
       </div>
 
       <div class="wb-composer" style="display:flex;flex-direction:column;gap:8px;flex:0;">
@@ -1832,6 +1840,20 @@
     <div class="row" style="flex:0;justify-content:flex-end;gap:8px;">
       <button class="btn" style="flex:0 0 auto;" onclick="closeRippleCalModal()">关闭</button>
     </div>
+  </div>
+</div>
+
+<!-- TOKEN & CACHE-HIT TELEMETRY MODAL -->
+<div id="usageStatsModal" class="modal-mask" onclick="if(event.target===this)closeUsageStatsModal()">
+  <div class="modal" style="max-width:760px;height:auto;max-height:84vh;">
+    <div class="row" style="justify-content:space-between;flex:0;">
+      <h3 style="margin:0;">⚡ Token 消耗与缓存命中监控（本次运行）</h3>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="btn btn-sm" style="flex:0 0 auto;" onclick="resetUsageStatsSession()">🔄 清零统计</button>
+        <button class="btn btn-sm" style="flex:0 0 auto;" onclick="closeUsageStatsModal()">关闭</button>
+      </div>
+    </div>
+    <div id="usageStatsBody" style="display:flex;flex-direction:column;gap:10px;overflow-y:auto;max-height:64vh;font-size:12.5px;line-height:1.6;"></div>
   </div>
 </div>
 
@@ -3222,13 +3244,15 @@ function saveWorkspaceDraft() {
       writingMode: getWritingMode(),
       segmentCount: getSegmentCount(),
       enableSegMicroPolish: isSegMicroPolishEnabled(),
+      enableSegFastSkipTrans: isSegFastSkipTransEnabled(),
       draftPresencePenalty: document.getElementById("draftPresencePenalty")?.value ?? "0.25",
       draftFrequencyPenalty: document.getElementById("draftFrequencyPenalty")?.value ?? "0.20",
       cooldownWindowChapters: document.getElementById("cooldownWindowChapters")?.value ?? "3",
       currentSegments: currentSegments.map(s => ({
         index: s.index, header: s.header, role: s.role, word_range: s.word_range,
         metaphor_budget: s.metaphor_budget, body: s.body, draftText: s.draftText || "",
-        finalText: s.finalText || "", status: s.status || "pending", auditNote: s.auditNote || ""
+        finalText: s.finalText || "", status: s.status || "pending", auditNote: s.auditNote || "",
+        cooldownSent: Array.isArray(s.cooldownSent) ? s.cooldownSent : []
       })),
       currentSegGlobalBrief,
       activeBookKey: document.getElementById("globalBookSelect").value
@@ -3408,6 +3432,181 @@ async function apiTracked(path, payload, opts = {}) {
     if (signal) signal.removeEventListener("abort", onExtAbort);
     globalAiDepth = Math.max(0, globalAiDepth - 1);
     hideGlobalAiBar();
+    refreshUsageStatsBadge();
+  }
+}
+
+let lastUsageStats = null;
+let usageStatsInFlight = false;
+let usageStatsLastFetchAt = 0;
+
+function safeParseSseData(line) {
+  const raw = String(line || "").slice(5).trim();
+  if (!raw || raw === "[DONE]") return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+const USAGE_STAGE_LABELS = {
+  segment: "分段执笔",
+  chat: "问答策划",
+  director: "场景导演",
+  diagnose: "段级体检",
+  surgical_edit: "外科微修",
+  check: "防吃书查漏",
+  sync_facts: "事实记账",
+  sync_hook: "下章预演",
+  ripple: "反向校准",
+  outline_single: "单章细纲",
+  outline_batch: "批量章纲",
+  draft: "整章初稿",
+  polish: "整章润色",
+  once: "辅助任务"
+};
+
+function formatTokShort(n) {
+  const num = Number(n) || 0;
+  if (num >= 1000000) return (num / 1000000).toFixed(2) + "M";
+  if (num >= 1000) return (num / 1000).toFixed(1) + "k";
+  return String(num);
+}
+
+function renderUsageStatsBadge(stats) {
+  if (!stats) return;
+  lastUsageStats = stats;
+  const p = Number(stats.prompt_tokens) || 0;
+  const c = Number(stats.cached_tokens) || 0;
+  const u = Number(stats.uncached_tokens) || 0;
+  const pct = Number(stats.hit_rate_pct) || 0;
+  const skips = Number(stats.fast_skipped) || 0;
+  const txt = p > 0
+    ? `⚡ 缓存 ${pct.toFixed(0)}% (${formatTokShort(c)}/${formatTokShort(p)})`
+    : (skips > 0 ? `⚡ 已省流跳过 ${skips} 段` : "⚡ 缓存 --");
+  const tip = p > 0
+    ? `总输入 ${p.toLocaleString()} | 缓存命中 ${c.toLocaleString()} (${pct.toFixed(1)}%) | 直接输入 ${u.toLocaleString()} | 过渡章省流跳过 ${skips} 段（点击看明细）`
+    : "点击查看本次运行的 Token 消耗与缓存命中率监控";
+  const color = p > 0 ? (pct >= 70 ? "#8ef0cb" : (pct >= 45 ? "#ffd77a" : "#ff9ea6")) : "#8ef0cb";
+  ["usageCachePill", "wbUsageCachePill"].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = txt;
+    el.title = tip;
+    el.style.color = color;
+  });
+  const modal = document.getElementById("usageStatsModal");
+  if (modal && modal.style.display === "flex") {
+    renderUsageStatsModalBody(stats);
+  }
+}
+
+async function refreshUsageStatsBadge(force = false) {
+  const now = Date.now();
+  if (usageStatsInFlight || (!force && now - usageStatsLastFetchAt < 300)) return;
+  usageStatsInFlight = true;
+  usageStatsLastFetchAt = now;
+  try {
+    const res = await api("/api/usage_stats");
+    if (res && res.stats) renderUsageStatsBadge(res.stats);
+  } catch {} finally {
+    usageStatsInFlight = false;
+  }
+}
+
+function renderUsageStatsModalBody(stats) {
+  const box = document.getElementById("usageStatsBody");
+  if (!box) return;
+  const s = stats || { calls: 0, prompt_tokens: 0, cached_tokens: 0, uncached_tokens: 0, completion_tokens: 0, hit_rate_pct: 0, fast_skipped: 0, recent: [] };
+  const p = Number(s.prompt_tokens) || 0;
+  const c = Number(s.cached_tokens) || 0;
+  const u = Number(s.uncached_tokens) || 0;
+  const out = Number(s.completion_tokens) || 0;
+  const pct = Number(s.hit_rate_pct) || 0;
+  const skips = Number(s.fast_skipped) || 0;
+  const pctColor = pct >= 70 ? "var(--green)" : (pct >= 45 ? "var(--amber)" : "var(--red)");
+  const recent = Array.isArray(s.recent) ? s.recent : [];
+
+  const summaryHtml = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;">
+      <div class="tpl-card" style="padding:10px;text-align:center;">
+        <div style="font-size:11px;color:var(--muted);">缓存命中率</div>
+        <div style="font-size:22px;font-weight:800;color:${pctColor};margin-top:2px;">${p > 0 ? pct.toFixed(1) + "%" : "--"}</div>
+      </div>
+      <div class="tpl-card" style="padding:10px;text-align:center;">
+        <div style="font-size:11px;color:var(--muted);">缓存输入（省钱）</div>
+        <div style="font-size:18px;font-weight:700;color:#8ef0cb;margin-top:3px;">${formatTokShort(c)}</div>
+      </div>
+      <div class="tpl-card" style="padding:10px;text-align:center;">
+        <div style="font-size:11px;color:var(--muted);">直接输入（全价）</div>
+        <div style="font-size:18px;font-weight:700;color:#ffd77a;margin-top:3px;">${formatTokShort(u)}</div>
+      </div>
+      <div class="tpl-card" style="padding:10px;text-align:center;">
+        <div style="font-size:11px;color:var(--muted);">总输入 / 总输出</div>
+        <div style="font-size:15px;font-weight:700;margin-top:5px;">${formatTokShort(p)} / ${formatTokShort(out)}</div>
+      </div>
+      <div class="tpl-card" style="padding:10px;text-align:center;">
+        <div style="font-size:11px;color:var(--muted);">调用次数 / 省流跳过</div>
+        <div style="font-size:15px;font-weight:700;margin-top:5px;">${s.calls || 0} 次 / ⚡${skips}</div>
+      </div>
+    </div>
+    <div class="plain-tip">说明：已启用前缀冻结排布（分段严格只追加多轮 + 问答动静分离 + 大脑侧共享圣经/总纲/卷纲/核心角色前缀 + 追踪表去重）。只要连续问答或连续写章在模型平台 KV 缓存有效期内（通常 5~10 分钟），即可稳定吃到高命中率缓存。</div>`;
+
+  const rowsHtml = recent.length
+    ? `<table class="md-table" style="width:100%;font-size:11.5px;">
+        <thead><tr><th>时间</th><th>阶段</th><th>模型</th><th>总输入</th><th>缓存命中</th><th>直接输入</th><th>命中率</th><th>输出</th></tr></thead>
+        <tbody>
+          ${recent.slice(0, 20).map(r => {
+            const rp = Number(r.hit_rate_pct) || 0;
+            const rc = rp >= 70 ? "#8ef0cb" : (rp >= 45 ? "#ffd77a" : "#ff9ea6");
+            return `<tr>
+              <td>${escapeHtml(r.ts || "")}</td>
+              <td>${escapeHtml(USAGE_STAGE_LABELS[r.stage] || r.stage || "")}</td>
+              <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml((r.provider || "") + "/" + (r.model || ""))}">${escapeHtml(r.model || "")}</td>
+              <td>${formatTokShort(r.prompt_tokens)}</td>
+              <td style="color:#8ef0cb;">${formatTokShort(r.cached_tokens)}</td>
+              <td style="color:#ffd77a;">${formatTokShort(r.uncached_tokens)}</td>
+              <td style="color:${rc};font-weight:700;">${rp.toFixed(1)}%</td>
+              <td>${formatTokShort(r.completion_tokens)}</td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>`
+    : `<div style="padding:14px;text-align:center;color:var(--muted);">本次运行尚未收到上游模型返回的 Token usage 明细（完成一次问答或写作调用后自动刷新）。</div>`;
+
+  box.innerHTML = summaryHtml + rowsHtml;
+}
+
+async function openUsageStatsModal() {
+  const m = document.getElementById("usageStatsModal");
+  if (!m) return;
+  m.style.display = "flex";
+  renderUsageStatsModalBody(lastUsageStats);
+  try {
+    const res = await api("/api/usage_stats");
+    if (res && res.stats) {
+      renderUsageStatsBadge(res.stats);
+      renderUsageStatsModalBody(res.stats);
+    }
+  } catch {}
+}
+
+function closeUsageStatsModal() {
+  const m = document.getElementById("usageStatsModal");
+  if (m) m.style.display = "none";
+}
+
+async function resetUsageStatsSession() {
+  try {
+    const res = await api("/api/usage_stats/reset", {});
+    if (res && res.stats) {
+      renderUsageStatsBadge(res.stats);
+      renderUsageStatsModalBody(res.stats);
+      toast("🔄 本次运行 Token 统计已清零");
+    }
+  } catch (e) {
+    toast("❌ 清零失败：" + e.message);
   }
 }
 
@@ -3460,6 +3659,7 @@ function allStyles() { return [...STATE.styles.approved, ...STATE.styles.pending
 async function loadState(preservePresetId) {
   STATE = await api("/api/state");
   updateKeyBadge();
+  if (STATE.usage_stats) renderUsageStatsBadge(STATE.usage_stats);
   document.getElementById("pendingCountBadge").textContent = STATE.styles.pending.length;
 
   renderGlobalBooks();
@@ -6386,6 +6586,8 @@ function resolveMountedCharactersForScene(sceneText = "") {
 }
 
 function buildSystemPrompt() {
+  // Static-first ordering for maximum cross-chapter KV Prefix Cache hit:
+  // Fixed Role -> Style & Sample Anchor -> Sorted Rules -> 00_Bible -> Sorted Core Characters -> Dynamic Chapter Context
   const parts = [
     "你是一位擅长高张力情感描写与电影级叙事的顶尖中文小说作家。请严格遵循以下文风、铁律与本书设定进行连载创作。\n【章节标题输出规范】：输出小说正文时，首行请以 Markdown 一级标题『# 第XXX章 章节名』输出本章标题（二轮润色时同样保留首行章节标题），空一行后直接进入正文叙事，切勿输出任何题外话或总结说明。\n【角色与状态优先级】：角色卡【恒定底座】决定人物的性格底色、口癖与言行方式；《02_记忆与状态追踪表》决定当前关系水位、位置与处境。若关系随剧情演进，以最新追踪表为准，但言行风格必须服从恒定底座。\n"
   ];
@@ -6401,33 +6603,49 @@ function buildSystemPrompt() {
     badge.textContent = "";
     badge.className = "badge";
   }
+  const checkedRules = [...document.querySelectorAll(".rule-chk:checked")].map(e => e.value);
+  if (checkedRules.length) {
+    const sortedRules = checkedRules
+      .map(rid => STATE.rules.find(x => x.id === rid))
+      .filter(Boolean)
+      .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || String(a.id).localeCompare(String(b.id)));
+    if (sortedRules.length) {
+      parts.push("\n=== 本章启用铁律分块 ===");
+      sortedRules.forEach(r => parts.push(r.content));
+    }
+  }
   const activeCo = ACTIVE_BOOK ? getActiveChapterOutlineObj() : null;
   const sceneCardVal = (document.getElementById("sceneCardInput")?.value || "").trim();
   const hasRichDirectorCard = sceneCardVal.length >= 80 && !sceneCardVal.startsWith("⏳ 正在实时生成");
-  const matchSource = `${activeCo?.content || ""}\n${sceneCardVal}`;
-  const { chars: mountedChars } = resolveMountedCharactersForScene(matchSource);
-  if (mountedChars.length) {
-    parts.push("\n=== 本章出场角色卡（手选 + 按章纲/导演卡自动匹配） ===");
-    mountedChars.forEach(c => { if (c.content) parts.push(c.content); });
-  }
-  const checkedRules = [...document.querySelectorAll(".rule-chk:checked")].map(e => e.value);
-  if (checkedRules.length) {
-    parts.push("\n=== 本章启用铁律分块 ===");
-    checkedRules.forEach(rid => { const r = STATE.rules.find(x => x.id === rid); if (r) parts.push(r.content); });
-  }
   if (ACTIVE_BOOK) {
     if (document.getElementById("chkMountBible").checked && ACTIVE_BOOK.bible) {
-      parts.push("\n=== 本书《00_设定圣经》 ===\n" + ACTIVE_BOOK.bible);
+      parts.push("\n=== 本书《00_设定圣经》 ===\n" + ACTIVE_BOOK.bible.trim());
     }
     if (document.getElementById("chkMountOutline").checked && ACTIVE_BOOK.outline) {
-      parts.push("\n=== 本书《01_全书轻总纲》 ===\n" + ACTIVE_BOOK.outline);
+      parts.push("\n=== 本书《01_全书轻总纲》 ===\n" + ACTIVE_BOOK.outline.trim());
+    }
+    const coreChars = (ACTIVE_BOOK.characters || [])
+      .filter(c => c && c.id && c.content && String(c.tier || "core").toLowerCase() !== "minor")
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)))
+      .slice(0, 20);
+    if (coreChars.length) {
+      parts.push(`\n=== 本书核心角色卡底座（共 ${coreChars.length} 名，按 id 固定顺序） ===`);
+      coreChars.forEach(c => parts.push(c.content.trim()));
+    }
+    const matchSource = `${activeCo?.content || ""}\n${sceneCardVal}`;
+    const { chars: mountedChars } = resolveMountedCharactersForScene(matchSource);
+    const minorChars = mountedChars
+      .filter(c => c && c.content && String(c.tier || "core").toLowerCase() === "minor")
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    if (minorChars.length) {
+      parts.push("\n=== 本章额外出场配角卡 ===");
+      minorChars.forEach(c => parts.push(c.content.trim()));
     }
     const activeVol = getActiveVolumeObj();
     if (document.getElementById("chkMountVolOutline")?.checked) {
       if (activeCo && activeCo.content) {
         const nextCo = getNextChapterOutlineObj(activeCo);
         if (hasRichDirectorCard) {
-          // Director card already digested the chapter outline: avoid dual-blueprint conflict for the prose model!
           let guardBlock = `\n=== 本章单蓝图执行约束 ===\n当前章纲《${activeCo.title}》已由导演模型完整消化为 User 栏【场景导演卡】，请以【场景导演卡】为唯一行动分镜严格展开正文，不要另起炉灶改动节拍顺序。`;
           if (nextCo) {
             guardBlock += `\n【下一章防抢跑边界】：下一章为《${nextCo.title}》，本章必须在收尾定格处停笔，严禁抢跑！`;
@@ -6444,11 +6662,12 @@ function buildSystemPrompt() {
         parts.push(`\n=== 当前卷《${activeVol.name}》旧版合集卷纲（建议点「📥 旧卷纲→章纲」拆为单章细纲） ===\n` + activeVol.outline);
       }
     }
-    if (document.getElementById("chkMountTracker").checked && ACTIVE_BOOK.tracker) {
-      parts.push("\n=== 本书当前《02_记忆与状态追踪表》（严格承接） ===\n" + ACTIVE_BOOK.tracker);
+    const hasTracker = document.getElementById("chkMountTracker").checked && !!(ACTIVE_BOOK.tracker && ACTIVE_BOOK.tracker.trim());
+    if (hasTracker) {
+      parts.push("\n=== 本书当前《02_记忆与状态追踪表》（含角色穿着/心情余温/亲密边界/留痕与上章物理定格） ===\n" + ACTIVE_BOOK.tracker.trim());
     }
     if (document.getElementById("chkMountPrev").checked) {
-      if (ACTIVE_BOOK.scene_freeze_text) {
+      if (!hasTracker && ACTIVE_BOOK.scene_freeze_text) {
         parts.push("\n=== 上章末物理定格锚点（开篇必须严格承接时间、站位、持有物与伤势） ===\n" + ACTIVE_BOOK.scene_freeze_text);
       }
       if (ACTIVE_BOOK.last_chapter_tail) {
@@ -6614,7 +6833,8 @@ async function runStream(polishOnly, opts = {}) {
     if (line.startsWith("event:")) {
       state.curEvent = line.slice(6).trim();
     } else if (line.startsWith("data:")) {
-      const data = JSON.parse(line.slice(5).trim());
+      const data = safeParseSseData(line);
+      if (!data) return;
       if (state.curEvent === "stage") {
         streamGotFirstDelta = false;
         streamStageLabel = (data.stage === "draft" ? "📝 [阶段 1/2] " : "✨ [阶段 2/2] ") + data.message;
@@ -6765,6 +6985,7 @@ async function runStream(polishOnly, opts = {}) {
     genBtn.disabled = false;
     repBtn.disabled = false;
     stopBtn.style.display = "none";
+    refreshUsageStatsBadge();
   }
   return streamOutcome;
 }
@@ -6784,6 +7005,11 @@ function getSegmentCount() {
 
 function isSegMicroPolishEnabled() {
   const el = document.getElementById("chkSegMicroPolish");
+  return el ? !!el.checked : true;
+}
+
+function isSegFastSkipTransEnabled() {
+  const el = document.getElementById("chkSegFastSkipTrans");
   return el ? !!el.checked : true;
 }
 
@@ -6885,7 +7111,8 @@ function syncSegmentsFromDirectorCard(cardText, resetTexts = false) {
         draftText: old ? (old.draftText || "") : "",
         finalText: old ? (old.finalText || "") : "",
         status: old ? (old.status || "pending") : "pending",
-        auditNote: old ? (old.auditNote || "") : ""
+        auditNote: old ? (old.auditNote || "") : "",
+        cooldownSent: old && Array.isArray(old.cooldownSent) ? old.cooldownSent : []
       };
     });
     if (resetTexts) {
@@ -6906,9 +7133,11 @@ function onWritingModeChange() {
   const isSeg = mode === "segmented";
   const scSel = document.getElementById("segmentCountSelect");
   const mpWrap = document.getElementById("segMicroPolishWrap");
+  const fsWrap = document.getElementById("segFastSkipWrap");
   const genBtn = document.getElementById("genBtn");
   if (scSel) scSel.style.display = isSeg ? "inline-block" : "none";
   if (mpWrap) mpWrap.style.display = isSeg ? "inline-flex" : "none";
+  if (fsWrap) fsWrap.style.display = isSeg ? "inline-flex" : "none";
   if (genBtn) genBtn.textContent = isSeg ? "🚀 一键写好这一章" : "🚀 一键整章写完";
   updateSegCardParseBadge();
   renderSegmentStripBar();
@@ -6923,7 +7152,6 @@ function onSceneCardInputChange() {
   } else {
     updateSegCardParseBadge();
   }
-  updateStudioGuideStepper();
   renderPromptPreview();
   updateStudioGuideStepper();
   saveWorkspaceDraft();
@@ -6997,9 +7225,18 @@ function selectSegmentPill(idx) {
   renderSegmentStripBar();
 }
 
-function buildSegmentBaseSystemPrompt(segPos = -1) {
+function buildSegmentBaseSystemPrompt() {
+  // 100% FROZEN across ALL segments AND ALL chapters for maximum KV Prefix Cache hit!
+  // Order: Universal Writer Role & Discipline -> Style & Sample Anchor -> Sorted Rules -> 00_Bible -> Sorted Core Characters
+  // (Dynamic 02_Tracker & minor characters are placed in user turns so Message 0 never mutates!)
   const parts = [
-    "你是一位擅长高张力情感描写与电影级叙事的顶尖中文小说作家。请严格遵循以下文风、铁律与本书设定进行逐段聚焦连载创作。\n【角色与状态优先级】：角色卡【恒定底座】决定人物的性格底色、口癖、亲密互动习惯与言行方式；《02_记忆与状态追踪表》决定本章开场时的关系水位、穿着、心情余温、亲密边界与留痕；若本章前几段已推进穿着/情绪/位置变化，则以本章前文最新发生为准。\n"
+    "你是一位擅长高张力情感描写与电影级叙事的顶尖中文小说作家。请严格遵循以下文风、铁律与本书设定进行逐段聚焦连载创作。\n" +
+    "【角色与状态优先级】：角色卡【恒定底座】决定人物的性格底色、口癖、亲密互动习惯与言行方式；开场《02_记忆与状态追踪表》决定本章开场时的关系水位、穿着、心情余温、亲密边界与留痕；【前段现场最高优先级】：凡已定稿前段（assistant）中已经发生的穿着仪容变动、位置移动、动作状态、留痕与情绪变化，优先级**绝对高于**章前追踪表，严禁回退到章前旧状态！\n" +
+    "【逐段连载通用铁律】：\n" +
+    "1. 每轮只写当前 user 指令指定的单段新增正文（约 450~650 字），严格服从本段导演要求与比喻预算，抵达『段尾硬切停点』后立即干脆停笔，绝不越界写下一段，绝不在段尾强行抒情总结或升华！\n" +
+    "2. 仅第 1 段首行按要求输出本章 Markdown 一级标题；从第 2 段起紧接上一条 assistant 消息最后一句无缝续写，**严禁**重复输出章节标题，**严禁**复述或概括前段已经写过的动作/台词！\n" +
+    "3. 将『对话意图与潜台词』写成锋利自然的活人对话，严格服从『情感表达通道与亲密边界』。\n" +
+    "4. 只输出小说正文，严禁输出任何段落编号、导演标注或题外话。"
   ];
   const styleId = document.getElementById("styleSelect").value;
   const st = allStyles().find(s => s.id === styleId);
@@ -7007,39 +7244,46 @@ function buildSegmentBaseSystemPrompt(segPos = -1) {
     parts.push(st.prompt);
     if (st.sample_anchor) parts.push("\n【范文风格锚点】\n" + st.sample_anchor);
   }
-  const activeCo = ACTIVE_BOOK ? getActiveChapterOutlineObj() : null;
-  const sceneCardVal = (document.getElementById("sceneCardInput")?.value || "").trim();
-  // V3 Optimization #2: Per-segment character card filtering (only mount characters relevant to THIS segment + manually pinned)
-  let mountedChars = [];
-  if (segPos >= 0 && segPos < currentSegments.length) {
-    const seg = currentSegments[segPos];
-    const recentTail = segPos > 0
-      ? ((currentSegments[segPos - 1].finalText || currentSegments[segPos - 1].draftText || "").slice(-320))
-      : "";
-    const segMatchSrc = `${seg.header || ""}\n${seg.body || ""}\n${currentSegGlobalBrief || ""}\n${recentTail}`;
-    mountedChars = resolveMountedCharactersForScene(segMatchSrc).chars;
-  }
-  if (!mountedChars.length) {
-    mountedChars = resolveMountedCharactersForScene(`${activeCo?.content || ""}\n${sceneCardVal}`).chars;
-  }
-  if (mountedChars.length) {
-    parts.push(`\n=== 本段在场角色卡（按本段精准过滤，共 ${mountedChars.length} 名） ===`);
-    mountedChars.forEach(c => { if (c.content) parts.push(c.content); });
-  }
   const checkedRules = [...document.querySelectorAll(".rule-chk:checked")].map(e => e.value);
   if (checkedRules.length) {
-    parts.push("\n=== 本章启用铁律分块 ===");
-    checkedRules.forEach(rid => { const r = STATE.rules.find(x => x.id === rid); if (r) parts.push(r.content); });
+    const sortedRules = checkedRules
+      .map(rid => STATE.rules.find(x => x.id === rid))
+      .filter(Boolean)
+      .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || String(a.id).localeCompare(String(b.id)));
+    if (sortedRules.length) {
+      parts.push("\n=== 本章启用铁律分块 ===");
+      sortedRules.forEach(r => parts.push(r.content));
+    }
   }
   if (ACTIVE_BOOK) {
     if (document.getElementById("chkMountBible").checked && ACTIVE_BOOK.bible) {
-      parts.push("\n=== 本书《00_设定圣经》 ===\n" + ACTIVE_BOOK.bible);
+      parts.push("\n=== 本书《00_设定圣经》 ===\n" + ACTIVE_BOOK.bible.trim());
     }
-    if (document.getElementById("chkMountTracker").checked && ACTIVE_BOOK.tracker) {
-      parts.push("\n=== 本书当前《02_记忆与状态追踪表》（开场基准） ===\n" + ACTIVE_BOOK.tracker);
+    const coreChars = (ACTIVE_BOOK.characters || [])
+      .filter(c => c && c.id && c.content && String(c.tier || "core").toLowerCase() !== "minor")
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)))
+      .slice(0, 20);
+    if (coreChars.length) {
+      parts.push(`\n=== 本书核心角色卡底座（共 ${coreChars.length} 名，按 id 固定顺序） ===`);
+      coreChars.forEach(c => parts.push(c.content.trim()));
     }
   }
   return parts.join("\n\n");
+}
+
+function buildMinorCharsTextForSegment(segPos) {
+  if (!ACTIVE_BOOK || !Array.isArray(ACTIVE_BOOK.characters)) return "";
+  const seg = (segPos >= 0 && segPos < currentSegments.length) ? currentSegments[segPos] : null;
+  if (!seg) return "";
+  const recentTail = segPos > 0
+    ? ((currentSegments[segPos - 1].finalText || currentSegments[segPos - 1].draftText || "").slice(-320))
+    : "";
+  const segMatchSrc = `${seg.header || ""}\n${seg.body || ""}\n${currentSegGlobalBrief || ""}\n${recentTail}`;
+  const { chars } = resolveMountedCharactersForScene(segMatchSrc);
+  const minors = chars
+    .filter(c => c && c.content && String(c.tier || "core").toLowerCase() === "minor")
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  return minors.map(c => c.content.trim()).filter(Boolean).join("\n\n");
 }
 
 function getNextSegmentBoundaryHint(segIdxZeroBased) {
@@ -7082,6 +7326,21 @@ async function streamSingleSegmentCall(segPos, opts = {}) {
   const activeCo = ACTIVE_BOOK ? getActiveChapterOutlineObj() : null;
   const saveFnVal = (document.getElementById("saveChapFilename")?.value || "").trim();
   const headingHint = opts.chapterHeading || (saveFnVal && !/^第\d+章_?$/.test(saveFnVal) ? `# ${saveFnVal.replace(/_/g, " ")}` : "");
+  const chapterTracker = (ACTIVE_BOOK && document.getElementById("chkMountTracker").checked && ACTIVE_BOOK.tracker) ? ACTIVE_BOOK.tracker.trim() : "";
+  const mountPrev = !!(ACTIVE_BOOK && document.getElementById("chkMountPrev").checked);
+  const lastChapTail = mountPrev ? (ACTIVE_BOOK.last_chapter_tail || "") : "";
+  const sceneFreezeFallback = (!chapterTracker && mountPrev) ? (ACTIVE_BOOK.scene_freeze_text || "") : "";
+  const minorCharsText = buildMinorCharsTextForSegment(segPos);
+  // Build strict append-only multi-turn history of prior segments so Message 0..2k-2 stay 100% byte-identical!
+  const segmentsHistory = currentSegments.slice(0, segPos).map((ps, pi) => ({
+    index: ps.index || (pi + 1),
+    card: `### 【${ps.header}】\n${ps.body}`,
+    next_boundary: getNextSegmentBoundaryHint(pi),
+    metaphor_budget: ps.metaphor_budget != null ? ps.metaphor_budget : 1,
+    minor_chars: buildMinorCharsTextForSegment(pi),
+    cooldown_sent: Array.isArray(ps.cooldownSent) ? ps.cooldownSent : [],
+    text: (ps.finalText || ps.draftText || "").trim()
+  }));
 
   seg.status = "writing";
   seg.auditNote = "执笔中...";
@@ -7101,16 +7360,19 @@ async function streamSingleSegmentCall(segPos, opts = {}) {
       book_id: ACTIVE_BOOK ? ACTIVE_BOOK.id : "",
       chapter_num: (activeCo && activeCo.chapter_num > 0) ? activeCo.chapter_num : (parseChapNumJs(saveFnVal) || 0),
       chapter_heading: headingHint,
-      system_prompt: buildSegmentBaseSystemPrompt(segPos),
+      system_prompt: buildSegmentBaseSystemPrompt(),
+      chapter_tracker: chapterTracker,
       global_brief: currentSegGlobalBrief,
       segment_index: segPos + 1,
       total_segments: totalSegs,
       current_segment_card: segCardText,
       next_segment_boundary: nextBoundary,
       metaphor_budget: seg.metaphor_budget != null ? seg.metaphor_budget : 1,
+      minor_chars_text: minorCharsText,
+      segments_history: segmentsHistory,
       written_segments_text: writtenPrev,
-      last_chapter_tail: (segPos === 0 && ACTIVE_BOOK && document.getElementById("chkMountPrev").checked) ? (ACTIVE_BOOK.last_chapter_tail || "") : "",
-      scene_freeze_text: (segPos === 0 && ACTIVE_BOOK && document.getElementById("chkMountPrev").checked) ? (ACTIVE_BOOK.scene_freeze_text || "") : "",
+      last_chapter_tail: lastChapTail,
+      scene_freeze_text: sceneFreezeFallback,
       cooldown_terms: chapterCooldownImagery.slice(-12),
       cooldown_window: getCooldownWindow(),
       draft_temp: parseFloat(document.getElementById("draftTemp").value) || 0.75,
@@ -7127,6 +7389,7 @@ async function streamSingleSegmentCall(segPos, opts = {}) {
 
   let liveSegText = "";
   let cooldownUsed = [];
+  let cooldownSent = [];
   let maybeTruncated = false;
   const reader = resp.body.getReader();
   const decoder = new TextDecoder("utf-8");
@@ -7138,7 +7401,8 @@ async function streamSingleSegmentCall(segPos, opts = {}) {
     if (line.startsWith("event:")) {
       curEvent = line.slice(6).trim();
     } else if (line.startsWith("data:")) {
-      const data = JSON.parse(line.slice(5).trim());
+      const data = safeParseSseData(line);
+      if (!data) return;
       if (curEvent === "stage") {
         statusText.textContent = `✍️ [第 ${seg.index}/${totalSegs} 段] ${data.message || "流式执笔中..."}`;
         showGlobalAiBar(progressTitle, statusText.textContent, `段${seg.index} 0字`, "", () => { stopStream(); if (autoLoopRunning) stopAutoLoop(); });
@@ -7158,7 +7422,9 @@ async function streamSingleSegmentCall(segPos, opts = {}) {
       } else if (curEvent === "done") {
         liveSegText = normalizeHardcodedEntitiesOnly(String(data.text || liveSegText).trim());
         if (Array.isArray(data.cooldown_used)) cooldownUsed = data.cooldown_used;
+        if (Array.isArray(data.cooldown_sent)) cooldownSent = data.cooldown_sent;
         maybeTruncated = !!data.maybe_truncated;
+        refreshUsageStatsBadge(true);
       } else if (curEvent === "error") {
         throw new Error(data.error || "分段生成异常");
       }
@@ -7178,6 +7444,7 @@ async function streamSingleSegmentCall(segPos, opts = {}) {
   seg.draftText = liveSegText;
   seg.finalText = liveSegText;
   seg.cooldownUsed = cooldownUsed;
+  seg.cooldownSent = cooldownSent;
   seg.maybeTruncated = maybeTruncated;
   seg.status = maybeTruncated ? "truncated" : "pass";
   seg.auditNote = maybeTruncated ? `${liveSegText.length}字 · ⚠️ 可能截断` : `${liveSegText.length}字`;
@@ -7217,6 +7484,10 @@ async function maybeRunSegmentMicroPolish(segPos, opts = {}) {
   if (autoLoopRunning) updateAutoLoopBannerDetail(`步骤 2/5：🔍 第 ${seg.index}/${totalSegs} 段去重与衔接快检...`);
 
   const brainCfg = getExtractModelParams();
+  const activeCoDiag = ACTIVE_BOOK ? getActiveChapterOutlineObj() : null;
+  const chapWeightForDiag = (activeCoDiag && activeCoDiag.weight)
+    ? activeCoDiag.weight
+    : (activeCoDiag ? detectChapterWeightJs(activeCoDiag.content || "") : "key");
   let diagRes = null;
   try {
     diagRes = await api("/api/segment/diagnose", {
@@ -7230,8 +7501,11 @@ async function maybeRunSegmentMicroPolish(segPos, opts = {}) {
       written_segments_text: writtenPrevFull,
       metaphor_budget: seg.metaphor_budget != null ? seg.metaphor_budget : 1,
       extra_cooldown_terms: chapterCooldownImagery,
-      cooldown_window: getCooldownWindow()
+      cooldown_window: getCooldownWindow(),
+      chapter_weight: chapWeightForDiag,
+      fast_skip_transition: isSegFastSkipTransEnabled()
     }, streamAbortCtrl ? streamAbortCtrl.signal : null);
+    refreshUsageStatsBadge();
   } catch (err) {
     if (err.name === "AbortError") throw err;
     seg.status = "pass";
@@ -7249,10 +7523,14 @@ async function maybeRunSegmentMicroPolish(segPos, opts = {}) {
   const issues = Array.isArray(diagRes.issues) ? diagRes.issues : [];
   if (String(diagRes.verdict || "PASS").toUpperCase() !== "FIX" || issues.length === 0) {
     seg.status = "pass";
-    seg.auditNote = "PASS（保留原生文气）";
+    seg.auditNote = diagRes.fast_skipped ? "⚡ 过渡章省流直通" : "PASS（保留原生文气）";
     renderSegmentStripBar();
-    if (autoLoopRunning) appendAutoLoopLog(`   ↳ 段${seg.index}/${totalSegs} (${segText.length}字)：✅ 快检 PASS，跳过润色`);
-    return { verdict: "PASS", fixed: false, used_imagery: diagRes.used_imagery || [] };
+    if (autoLoopRunning) {
+      appendAutoLoopLog(diagRes.fast_skipped
+        ? `   ↳ 段${seg.index}/${totalSegs} (${segText.length}字)：⚡ 过渡章预扫0问题，省流跳过AI诊断`
+        : `   ↳ 段${seg.index}/${totalSegs} (${segText.length}字)：✅ 快检 PASS，跳过润色`);
+    }
+    return { verdict: "PASS", fixed: false, fast_skipped: !!diagRes.fast_skipped, used_imagery: diagRes.used_imagery || [] };
   }
 
   // Conditional Surgical Micro-Polish via Gemma 4 31B
@@ -7278,6 +7556,7 @@ async function maybeRunSegmentMicroPolish(segPos, opts = {}) {
       presence_penalty: pens.presence_penalty,
       frequency_penalty: pens.frequency_penalty
     }, streamAbortCtrl ? streamAbortCtrl.signal : null);
+    refreshUsageStatsBadge();
 
     if (editRes.accepted && editRes.edited_text) {
       seg.finalText = normalizeHardcodedEntitiesOnly(String(editRes.edited_text).trim());
@@ -7834,7 +8113,8 @@ async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, 
       const line = rawLine.trimEnd();
       if (line.startsWith("event:")) curEvent = line.slice(6).trim();
       else if (line.startsWith("data:")) {
-        const data = JSON.parse(line.slice(5).trim());
+        const data = safeParseSseData(line);
+        if (!data) return;
         if (curEvent === "thinking") {
           const msg = `🧠 抽检深度推理中（已思考 ${data.chars} 字）...`;
           updateAutoLoopBannerDetail(`步骤 3/5：${msg}`);
@@ -7873,6 +8153,7 @@ async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, 
     clearInterval(bcTimer);
     globalAiDepth = Math.max(0, globalAiDepth - 1);
     hideGlobalAiBar();
+    refreshUsageStatsBadge();
   }
 }
 
@@ -9592,7 +9873,8 @@ async function sendWorldbuildChat() {
       const line = rawLine.trimEnd();
       if (line.startsWith("event:")) curEvent = line.slice(6).trim();
       else if (line.startsWith("data:")) {
-        const data = JSON.parse(line.slice(5).trim());
+        const data = safeParseSseData(line);
+        if (!data) return;
         if (curEvent === "stage") {
           statusText.textContent = "🧭 " + data.message;
         } else if (curEvent === "thinking") {
@@ -9617,6 +9899,7 @@ async function sendWorldbuildChat() {
           if (data.save_error) toast("⚠️ 对话历史未保存：" + data.save_error);
           liveChars.textContent = (wbMessages[assistantIdx].content || "").length + " 字";
           renderWorldbuildSessionList();
+          refreshUsageStatsBadge(true);
         } else if (curEvent === "error") {
           throw new Error(data.error);
         }
@@ -10295,7 +10578,8 @@ async function runBibleCheck(mode, overrideMeta = null) {
       const line = rawLine.trimEnd();
       if (line.startsWith("event:")) curEvent = line.slice(6).trim();
       else if (line.startsWith("data:")) {
-        const data = JSON.parse(line.slice(5).trim());
+        const data = safeParseSseData(line);
+        if (!data) return;
         if (curEvent === "stage") {
           statusText.textContent = "🛡️ " + data.message;
         } else if (curEvent === "thinking") {
@@ -10346,6 +10630,7 @@ async function runBibleCheck(mode, overrideMeta = null) {
       const el = document.getElementById(id);
       if (el) el.disabled = false;
     });
+    refreshUsageStatsBadge();
   }
 }
 
@@ -10693,6 +10978,9 @@ loadState().then(async () => {
     }
     if (typeof saved.enableSegMicroPolish === "boolean" && document.getElementById("chkSegMicroPolish")) {
       document.getElementById("chkSegMicroPolish").checked = saved.enableSegMicroPolish;
+    }
+    if (typeof saved.enableSegFastSkipTrans === "boolean" && document.getElementById("chkSegFastSkipTrans")) {
+      document.getElementById("chkSegFastSkipTrans").checked = saved.enableSegFastSkipTrans;
     }
     if (saved.draftPresencePenalty !== undefined && document.getElementById("draftPresencePenalty")) {
       document.getElementById("draftPresencePenalty").value = String(saved.draftPresencePenalty);
