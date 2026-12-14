@@ -708,42 +708,110 @@ function Split-MarkdownIntoChapterOutlines {
     return $finalList
 }
 
-function Get-DefaultChapterOutlineTemplate {
-    return @"
-# 第XXX章 章节标题
+# ==============================================================================
+# V3 UNIFIED 5-TEMPLATE ENGINE (Bible / Volume Plan / Key Outline / Trans Outline / Character)
+# ==============================================================================
 
-【承接】紧接上章定格的时间/地点/余波（标明时间跨度）。
-【场景】时间、地点、核心空间环境与外部压迫。
-【在场人】出场角色及当前相对位置/关系水位（用于自动挂载角色卡）。
-【信息差与意图】进场前谁知道什么、谁不知道什么；各方在本章想达成什么（防上帝视角与动机断层）。
-【伏笔调度】
-* 回收/推进旧伏笔：点名追踪表伏笔ID及本章第几拍触发（无则写无）
-* 本章新埋伏笔：具体物证/台词/异象 + 预计回收条件（无则写无）
-* 暂不揭晓：本章只能给侧面线索、不可说破的底牌
-【反OOC禁区】1~2条白话底线（点名角色在本章绝不能做的反应或说漏的话）。
-【动作序列】
-1. 节拍一（起）：开场进入与局面定调
-2. 节拍二（承）：试探、博弈或冲突升级的具体动作与台词
-3. 节拍三（转）：张力顶点、微动作反差或反转节点
-4. 节拍四（合）：局势收束与人物退场/状态落定
-【动作→心理（白话）】
-* 关键动作 → 潜台词与真实心理（大白话直白点破，拒绝空泛抒情）
-【关键动作链（排死）】动作1→动作2→动作3→动作4（标明不可跳过的因果递进与场景边界）。
-【本章不可逆变化】写完本章后，时间/关系/信息/筹码必须落定的实质增量（防原地踏步）。
-【收尾钩】本章最终定格画面与悬念钩子（在此定格，严禁抢写下一章）。
+function Get-DefaultBibleTemplate {
+    return @"
+# 00_设定圣经（静态宪法）
+
+## 1. 世界观底层规则与代价
+* 核心运行法则：
+* 能力/资源获取的硬代价与不可突破边界：
+
+## 2. 核心人物极简索引（详细微动作、亲密习惯与阶段状态归独立角色卡）
+* **主角A**：身份定位与核心内驱矛盾（1~2行）
+* **主角B**：身份定位与核心内驱矛盾（1~2行）
+
+## 3. 人物行为与关系触发规律（写触发条件，不写死固定剧本）
+* 信任/软化触发条件：
+* 应激/防备/失控触发条件：
+
+## 4. 核心悬念的客观真相（只写客观事实，当前知情度归状态账本）
+* 真相主线：
+
+## 5. 全书基调、情感张力尺度与叙事硬禁忌
+* 叙事基调与感官重心：
+* 绝不可踩的硬禁忌：
 "@.Trim() + "`n"
 }
 
-function Get-BookOutlineTemplate {
-    param([string]$BookDir)
-    if ($BookDir) {
-        $p = Join-Path $BookDir "_outline_template.md"
-        if (Test-Path $p -PathType Leaf) {
-            $txt = (Read-TextSafe $p).Trim()
-            if ($txt) { return ($txt + "`n") }
-        }
-    }
-    return (Get-DefaultChapterOutlineTemplate)
+function Get-DefaultVolumePlanTemplate {
+    return @"
+# 本卷卷纲（战略脉络与伏笔规划）
+
+【本卷定位】本卷核心舞台、时间跨度与在全书中的承上启下作用。
+【核心矛盾与主线目标】本卷必须解决的主冲突与外部压迫。
+【发展脉络（分阶段推进，每阶段可跨多章）】
+1. 阶段一（起 · 局势定调）：初始局面、试探与入局代价
+2. 阶段二（承 · 冲突升级与情感推拉）：博弈加码、误解或秘密发酵、关系水位变化
+3. 阶段三（转 · 危机引爆与拐点）：关键底牌揭露、情绪/关系重大跃迁、伏笔集中回收
+4. 阶段四（合 · 卷末收束与新局钩子）：阶段胜负落定、不可逆后果与引向下一卷的悬念
+【本卷伏笔规划池（Fxx）】
+* F01：[伏笔物证/台词/异象]｜计划埋设阶段：阶段一｜计划推进/回收窗口：阶段三
+【主要角色本卷情感与关系弧光】
+* 角色A → 角色B：开卷水位（...）→ 中段拉扯（...）→ 卷末落点（...）
+【卷末硬钩子】引向下一卷的最终定格画面或悬念。
+"@.Trim() + "`n"
+}
+
+function Get-DefaultKeyOutlineTemplate {
+    return @"
+# 第XXX章 章节标题
+
+【章节类型】⭐ 关键章（高约束精细模式：导演保真校准，锁死核心意图与情绪轨迹）
+【承接】紧接上章定格的时间跨度、地点、物理状态与未消化余波。
+【在场人】出场角色及当前相对位置（用于自动挂载角色卡）。
+【穿着与仪容变动】无变动写『沿用上章账本穿着』；若换装、披衣、淋湿、凌乱或留痕，在此明确写清。
+【心情承接与情绪轨迹】进场情绪余温（承接上章）→ 本章触发刺激 → 情绪拐点 → 收尾情绪落点。
+【信息差与各方意图】进场前谁知情、谁不知情；各方在本章想试探/隐瞒/达成什么。
+【伏笔调度】
+* 回收/推进旧伏笔：点名账本伏笔ID及第几段触发（无则写无）
+* 本章新埋伏笔：具体物证/台词/异象 + 预计回收条件（无则写无）
+* 暂不揭晓：本章只能给侧面线索、绝对不可说破的底牌
+【反OOC禁区与情感表达通道】
+* 表达通道约束：点名角色情绪外显度（克制/半露/失控）及允许通道（动作/停顿/称呼/语气，禁廉价心理剖白）
+* 绝对OOC红线：点名角色绝不能做的动作或说出口的话
+【分段需求（3~5段，每段450~600字）】
+### 【第1段｜铺垫承接｜450~550字｜比喻≤1】
+* 心情承接与穿着：紧接上章余温与当前着装状态
+* 核心行为链：开场具体动作与空间压迫
+* 对话意图与潜台词：谁想试探或回避什么（语气底色/禁说破点，无需写死全稿台词）
+* 情感表达通道：通过何种动作/停顿/细节透出情绪
+* 段尾硬切停点：停在[具体台词或动作瞬间]，严禁抒情总结
+### 【第2段｜试探推进｜500~600字｜比喻≤1】
+* 心情变化与穿着变动：情绪被何刺激微调；衣着/距离是否有变化
+* 核心行为链：核心博弈或拉扯动作推进
+* 对话意图与潜台词：交锋攻防与潜台词方向
+* 情感表达通道：外显度与具体感官表现要求
+* 段尾硬切停点：停在[局势转向信号]
+### 【第3段｜慢镜爆发｜500~600字｜比喻≤1】
+* 心情拐点与穿着变动：张力顶点、肢体距离边界或衣着/体态细节
+* 核心行为链：不可跳过的关键动作与伏笔触发
+* 对话意图与潜台词：情绪碰撞的核心意图（如有必须一字不差的锚点原话可在此注明）
+* 情感表达通道：克制下的破防或张力爆发方式
+* 段尾硬切停点：停在[关键抉择或意外异动]
+### 【第4段｜悬停收尾｜450~550字｜比喻≤1】
+* 心情落点与余温：收尾情绪归宿（交由账本传给下一章）
+* 核心行为链：局势收束与人物状态落定
+* 对话意图与潜台词：收尾余韵或留白
+* 段尾硬切停点：本章最终定格画面与悬念钩子（在此定格，严禁抢跑下章）
+【本章不可逆变化】写完本章后，时间/穿着/关系边界/信息/筹码必须落定的实质增量。
+"@.Trim() + "`n"
+}
+
+function Get-DefaultTransOutlineTemplate {
+    return @"
+# 第XXX章 章节标题
+
+【章节类型】〰️ 过渡章（轻量骨架模式：守住三条底线，由导演结合卷纲与最新账本自动补全分段）
+【桥接目标】本章要完成的时空转移、信息铺垫、缓冲休整或状态衔接（2~3句话）。
+【在场人与穿着变动】主要在场角色；穿着无变动写『沿用上章账本穿着』，有换装/整理则简述。
+【情绪水位区间】允许的情绪基调与上限（例：维持冷淡克制/轻度缓和，禁止提前爆发或大幅升温）。
+【核心推进节点】1~2个轻推进动作或伏笔铺垫（对接伏笔ID，无则写无）。
+【防抢跑硬边界】明确本章必须在何处停笔，严禁提前触发下一关键章的核心事件或底牌。
+"@.Trim() + "`n"
 }
 
 function Get-DefaultCharacterTemplate {
@@ -751,26 +819,164 @@ function Get-DefaultCharacterTemplate {
 【角色卡：角色名】
 【恒定底座】
 * 出身与身份底色：
-* 外貌与声纹记忆锚点：
+* 外貌、体型与声纹记忆锚点：
 * 表层/深层性格反差与习惯微动作：
-* 口癖与说话风格：
+* 口癖、称呼习惯与说话风格：
+* 亲密互动风格与敏感反应习惯（主动/克制/嘴硬/应激表现）：
 * 核心渴望与软肋：
 * 绝对 OOC 红线：
-【当前阶段状态】
-* 当前身份、关系水位与核心诉求：
+【当前阶段状态】（仅记长期不可逆阶段与亲密里程碑；瞬时穿着/心情余温/短期留痕由状态账本自动继承）
+* 当前身份与处境阶段：
+* 外形变化与永久印记：
+* 对核心对象的关系大阶与已突破亲密边界（已到哪一步 / 尚未越过哪条线）：
+* 公开称呼 vs 私下称呼：
+* 当前心理防线水位与核心诉求：
 "@.Trim() + "`n"
+}
+
+function Get-BookTemplateMeta {
+    param([string]$Kind)
+    switch (([string]$Kind).Trim().ToLower()) {
+        "bible"         { return @{ Kind = "bible";         File = "_bible_template.md";         LegacyFile = "";                    Label = "设定圣经模板" } }
+        "volume_plan"   { return @{ Kind = "volume_plan";   File = "_volume_plan_template.md";   LegacyFile = "";                    Label = "独立卷纲模板" } }
+        "outline_key"   { return @{ Kind = "outline_key";   File = "_outline_key_template.md";   LegacyFile = "_outline_template.md"; Label = "⭐ 关键章纲模板" } }
+        "outline_trans" { return @{ Kind = "outline_trans"; File = "_outline_trans_template.md"; LegacyFile = "";                    Label = "〰️ 过渡章纲模板" } }
+        "character"     { return @{ Kind = "character";     File = "_character_template.md";     LegacyFile = "";                    Label = "角色卡模板" } }
+        default         { return $null }
+    }
+}
+
+function Get-DefaultBookTemplate {
+    param([string]$Kind)
+    switch (([string]$Kind).Trim().ToLower()) {
+        "bible"         { return (Get-DefaultBibleTemplate) }
+        "volume_plan"   { return (Get-DefaultVolumePlanTemplate) }
+        "outline_key"   { return (Get-DefaultKeyOutlineTemplate) }
+        "outline_trans" { return (Get-DefaultTransOutlineTemplate) }
+        "character"     { return (Get-DefaultCharacterTemplate) }
+        default         { return (Get-DefaultKeyOutlineTemplate) }
+    }
+}
+
+function Get-BookTemplateInfo {
+    param([string]$BookDir, [string]$Kind)
+    $meta = Get-BookTemplateMeta $Kind
+    if (-not $meta) { throw "不支持的模板类型: $Kind" }
+    $hasCustom = $false
+    $content = ""
+    if ($BookDir) {
+        $p = Join-Path $BookDir $meta.File
+        if (Test-Path $p -PathType Leaf) {
+            $t = (Read-TextSafe $p).Trim()
+            if ($t) { $content = $t + "`n"; $hasCustom = $true }
+        }
+        if (-not $hasCustom -and $meta.LegacyFile) {
+            $lp = Join-Path $BookDir $meta.LegacyFile
+            if (Test-Path $lp -PathType Leaf) {
+                $lt = (Read-TextSafe $lp).Trim()
+                if ($lt) { $content = $lt + "`n"; $hasCustom = $true }
+            }
+        }
+    }
+    if (-not $content) { $content = Get-DefaultBookTemplate $meta.Kind }
+    return [ordered]@{
+        kind       = $meta.Kind
+        label      = $meta.Label
+        filename   = $meta.File
+        has_custom = [bool]$hasCustom
+        content    = $content
+    }
+}
+
+function Get-AllBookTemplates {
+    param([string]$BookDir)
+    $all = [ordered]@{}
+    foreach ($k in @("bible", "volume_plan", "outline_key", "outline_trans", "character")) {
+        $all[$k] = Get-BookTemplateInfo -BookDir $BookDir -Kind $k
+    }
+    return $all
+}
+
+function Get-BookOutlineTemplate {
+    param([string]$BookDir, [string]$Weight = "key")
+    $kind = if (([string]$Weight).Trim().ToLower() -eq "trans") { "outline_trans" } else { "outline_key" }
+    return (Get-BookTemplateInfo -BookDir $BookDir -Kind $kind).content
 }
 
 function Get-BookCharacterTemplate {
     param([string]$BookDir)
-    if ($BookDir) {
-        $p = Join-Path $BookDir "_character_template.md"
-        if (Test-Path $p -PathType Leaf) {
-            $txt = (Read-TextSafe $p).Trim()
-            if ($txt) { return ($txt + "`n") }
+    return (Get-BookTemplateInfo -BookDir $BookDir -Kind "character").content
+}
+
+function Detect-ChapterOutlineWeight {
+    param([string]$Content)
+    if ([string]::IsNullOrWhiteSpace($Content)) { return "trans" }
+    if ($Content -match '【章节类型】[^\r\n]*过渡章|〰️\s*过渡章|^\s*#\s*[^\r\n]*[\[（(]过渡章') { return "trans" }
+    if ($Content -match '【章节类型】[^\r\n]*关键章|⭐\s*关键章') { return "key" }
+    # Structured segmented beats (>= 2 segments) or detailed high-constraint outline => key
+    $segHits = [regex]::Matches($Content, '(?m)^\s*(?:#{1,4}\s*)?(?:\*\*)?【\s*第\s*[0-9一二三四五六七八九十]+\s*段')
+    if ($segHits.Count -ge 2) { return "key" }
+    if ($Content.Length -ge 420 -and ($Content -match '【分段需求|【动作序列|【心情承接|【关键动作链')) { return "key" }
+    return "trans"
+}
+
+function Save-BookTemplateFile {
+    param([string]$BookDir, [string]$Kind, [string]$RawContent)
+    $meta = Get-BookTemplateMeta $Kind
+    if (-not $meta) { throw "不支持的模板类型: $Kind" }
+    $p = Join-Path $BookDir $meta.File
+    $clean = if ($null -ne $RawContent) { $RawContent.Trim() } else { "" }
+    if (-not $clean) {
+        if (Test-Path $p -PathType Leaf) { Remove-Item $p -Force -ErrorAction SilentlyContinue }
+        if ($meta.LegacyFile) {
+            $lp = Join-Path $BookDir $meta.LegacyFile
+            if (Test-Path $lp -PathType Leaf) { Remove-Item $lp -Force -ErrorAction SilentlyContinue }
         }
+        return (Get-BookTemplateInfo -BookDir $BookDir -Kind $meta.Kind)
     }
-    return (Get-DefaultCharacterTemplate)
+    Write-TextSafe $p ($clean + "`n")
+    return (Get-BookTemplateInfo -BookDir $BookDir -Kind $meta.Kind)
+}
+
+function Invoke-ExtractBookTemplateViaLLM {
+    param(
+        [string]$Kind,
+        [string]$SourceContent,
+        [string]$SourceMode = "sample",
+        [string]$CurrentTemplate = "",
+        $Llm,
+        [string]$TaskId = ""
+    )
+    $meta = Get-BookTemplateMeta $Kind
+    if (-not $meta) { throw "不支持的模板类型: $Kind" }
+    $defaultTpl = Get-DefaultBookTemplate $meta.Kind
+    $modeNote = if ($SourceMode -eq "conversation") {
+        "下方是作者与策划编辑关于【$($meta.Label)】的共创讨论记录。请把双方达成一致的所有字段、分组、顺序、亲密/情绪/穿着/行为约束颗粒度，精准整理为一份可直接复用的标准模板！"
+    } else {
+        "下方是作者最满意的【$($meta.Label)范例】。请 100% 保留原范例的全部栏目标签、分段符号、顺序与描写颗粒度，剥离具体人名与一次性剧情，提炼为可直接复用的通用模板！"
+    }
+    $extraConstraint = switch ($meta.Kind) {
+        "character"     { "必须保留『【恒定底座】』与『【当前阶段状态】』两段动静分离结构，不可合并。" }
+        "outline_key"   { "若含分段结构，请保留机器可解析的分段标题样式『### 【第1段｜节奏定位｜450~550字｜比喻≤1】』，以便导演与分段精写无缝衔接。" }
+        "outline_trans" { "保持轻量紧凑，重点锁死桥接目标、情绪水位区间与防抢跑硬边界，不要写成冗长细纲。" }
+        "volume_plan"   { "聚焦整卷发展阶段脉络、本卷伏笔规划池（Fxx）、角色情感大弧光与卷末钩子，不展开逐章微动作。" }
+        default         { "聚焦静态世界规则、人物极简索引、行为触发规律、客观真相与叙事禁忌，不含动态状态。" }
+    }
+    $sys = "你是专业的小说创作工作流与模板架构师。$modeNote`n" +
+           "【铁律】`n" +
+           "1. 100% 保留作者要求或范例中的所有特殊栏目与标签，严禁私自删减、合并或偷换字段名；`n" +
+           "2. $extraConstraint`n" +
+           "3. 每个字段后用简洁明了的填写说明占位，确保后续 AI 严格按此模板产出时不遗漏、不跑偏；`n" +
+           "4. 只输出纯模板 Markdown 正文，严禁包裹代码块围栏或附加任何解释说明。"
+    $uParts = @()
+    if ($CurrentTemplate -and $SourceMode -eq "conversation") {
+        $uParts += "=== 本书当前旧版【$($meta.Label)】（可在此基础上增量升级） ===`n$CurrentTemplate"
+    } else {
+        $uParts += "=== 系统标准【$($meta.Label)】参考骨架 ===`n$defaultTpl"
+    }
+    $uParts += "=== 输入素材 ===`n$SourceContent"
+    $raw = Invoke-LLMOnce -System $sys -User ($uParts -join "`n`n") -Model $Llm.Model -Temp 0.25 -ApiBase $Llm.Cfg.ApiBase -ApiKey $Llm.Cfg.ApiKey -RequiresKey $Llm.Cfg.RequiresKey -Provider $Llm.Provider -MaxTokens 4096 -TaskId $TaskId
+    return ((Clean-MarkdownFence (Strip-ThinkTags $raw)).Trim() + "`n")
 }
 
 function Get-ProjectDetail {
@@ -823,6 +1029,7 @@ function Get-ProjectDetail {
                         title           = $_.BaseName
                         chapter_num     = $coNum
                         chars           = $coTxt.Length
+                        weight          = (Detect-ChapterOutlineWeight $coTxt)
                         written         = [bool]$isDone
                         written_chapter = $matchedChapFn
                         content         = $coTxt
@@ -831,8 +1038,11 @@ function Get-ProjectDetail {
             }
             $sortedChapOutlines = @($rawChapOutlines | Sort-Object @{ Expression = { if ($_.chapter_num -gt 0) { $_.chapter_num } else { 999999 } } }, filename)
             $vOutline = Read-TextSafe (Join-Path $vFull "_volume_outline.md")
+            $vPlan = Read-TextSafe (Join-Path $vFull "_volume_plan.md")
             $volumes += [ordered]@{
                 name               = $vName
+                volume_plan        = $vPlan
+                has_volume_plan    = (-not [string]::IsNullOrWhiteSpace($vPlan))
                 outline            = $vOutline
                 has_legacy_outline = (-not [string]::IsNullOrWhiteSpace($vOutline))
                 chapter_outlines   = $sortedChapOutlines
@@ -847,13 +1057,10 @@ function Get-ProjectDetail {
         $last = $allChapters[$allChapters.Count - 1]
         $lastChapterName = $last.rel_path
         $fullLast = Read-TextSafe (Join-Path $chapDir $last.rel_path)
-        $lastChapterTail = if ($fullLast.Length -gt 550) { $fullLast.Substring($fullLast.Length - 550) } else { $fullLast }
+        $lastChapterTail = if ($fullLast.Length -gt 800) { $fullLast.Substring($fullLast.Length - 800) } else { $fullLast }
     }
 
-    $customTplPath = Join-Path $bDir "_outline_template.md"
-    $hasCustomTpl = (Test-Path $customTplPath -PathType Leaf) -and (-not [string]::IsNullOrWhiteSpace((Read-TextSafe $customTplPath)))
-    $customCharTplPath = Join-Path $bDir "_character_template.md"
-    $hasCustomCharTpl = (Test-Path $customCharTplPath -PathType Leaf) -and (-not [string]::IsNullOrWhiteSpace((Read-TextSafe $customCharTplPath)))
+    $allTemplates = Get-AllBookTemplates -BookDir $bDir
     $trackerTxt = Read-TextSafe (Join-Path $bDir "02_记忆与状态追踪表.md")
 
     # Compute chapter health: detect missing chapter gaps & unsynced chapters on disk
@@ -890,6 +1097,38 @@ function Get-ProjectDetail {
     }
     $unsyncedChaps = @($unsyncedChaps | Sort-Object chapter_num)
 
+    $ledgerObj = $null
+    $sceneFreezeText = ""
+    $ledgerSummary = $null
+    $cooldownSummary = $null
+    try {
+        if (Get-Command Read-StateLedger -ErrorAction SilentlyContinue) {
+            $ledgerObj = Read-StateLedger -BookDir $bDir
+            if ($ledgerObj) {
+                $sceneFreezeText = Format-SceneFreezeText -Ledger $ledgerObj
+                $activeCharCnt = 0
+                if ($ledgerObj.characters -is [System.Collections.IDictionary]) {
+                    foreach ($ck in $ledgerObj.characters.Keys) {
+                        $cv = $ledgerObj.characters[$ck]
+                        if ($cv -and ($null -eq $cv["active"] -or [bool]$cv["active"])) { $activeCharCnt++ }
+                    }
+                }
+                $fsCnt = if ($ledgerObj.foreshadows) { @($ledgerObj.foreshadows).Count } else { 0 }
+                $ledgerSummary = [ordered]@{
+                    last_chapter_num   = [int]$ledgerObj.last_chapter_num
+                    last_chapter_title = [string]$ledgerObj.last_chapter_title
+                    active_characters  = $activeCharCnt
+                    active_foreshadows = $fsCnt
+                    dirty              = [bool]$ledgerObj.ledger_dirty
+                    outline_conflicts  = if ($ledgerObj.next_hook -and $ledgerObj.next_hook["outline_conflicts"]) { @($ledgerObj.next_hook["outline_conflicts"]) } else { @() }
+                }
+            }
+        }
+        if (Get-Command Get-StyleCooldownSummary -ErrorAction SilentlyContinue) {
+            $cooldownSummary = Get-StyleCooldownSummary -BookDir $bDir
+        }
+    } catch {}
+
     return [ordered]@{
         id                          = $id
         archived                    = [bool]$loc.Archived
@@ -897,10 +1136,16 @@ function Get-ProjectDetail {
         bible                       = Read-TextSafe (Join-Path $bDir "00_设定圣经.md")
         outline                     = Read-TextSafe (Join-Path $bDir "01_全书总纲与分卷计划.md")
         tracker                     = $trackerTxt
-        outline_template              = (Get-BookOutlineTemplate -BookDir $bDir)
-        has_custom_outline_template   = [bool]$hasCustomTpl
-        character_template            = (Get-BookCharacterTemplate -BookDir $bDir)
-        has_custom_character_template = [bool]$hasCustomCharTpl
+        has_ledger                    = ($null -ne $ledgerObj)
+        state_ledger                  = $ledgerObj
+        ledger_summary                = $ledgerSummary
+        scene_freeze_text             = $sceneFreezeText
+        style_cooldown_summary        = $cooldownSummary
+        templates                     = $allTemplates
+        outline_template              = $allTemplates["outline_key"].content
+        has_custom_outline_template   = [bool]$allTemplates["outline_key"].has_custom
+        character_template            = $allTemplates["character"].content
+        has_custom_character_template = [bool]$allTemplates["character"].has_custom
         characters                    = @(Read-JsonDir (Join-Path $bDir "characters"))
         volumes                     = $volumes
         chapter_count               = $allChapters.Count
@@ -1067,9 +1312,16 @@ function Build-WorldbuildContext {
         $blocks += "--- 【磁盘实况】《01_全书总纲与分卷计划.md》 ---`n$($detail.outline)"
         $docHits += "总纲"
     }
+    if ($vInfo.Volume -and $vInfo.Volume.volume_plan -and ([string]$vInfo.Volume.volume_plan).Trim()) {
+        $blocks += "--- 【磁盘实况】当前卷《$($vInfo.Name)》独立卷纲（_volume_plan.md · 本卷发展脉络与伏笔规划池） ---`n$(([string]$vInfo.Volume.volume_plan).Trim())"
+        $docHits += "卷纲"
+    }
     if ($detail.tracker -and $detail.tracker.Trim()) {
         $blocks += "--- 【磁盘实况】《02_记忆与状态追踪表.md》 ---`n$($detail.tracker)"
         $docHits += "追踪表"
+    }
+    if ($detail.scene_freeze_text) {
+        $blocks += "--- 【磁盘实况】最新章末物理定格（时间/地点/衣着体态/心情余温） ---`n$($detail.scene_freeze_text)"
     }
     # Cold archive (recent tail up to 3500 chars if non-empty)
     $coldArchPath = Join-Path $bDir "03_历程与已回收伏笔归档.md"
@@ -1085,21 +1337,30 @@ function Build-WorldbuildContext {
     }
     if ($docHits.Count -gt 0) { $summaryTags += ($docHits -join "+") }
 
-    # 2. Per-book custom templates (always align Q&A suggestions with the user's own schema)
+    # 2. Per-book 5-template system (ALWAYS give Q&A Agent full template awareness so it can read, co-design & output strictly by template!)
     $tplHits = @()
-    if ($detail.has_custom_outline_template -or $Focus -eq "vol_outline" -or ($latestUserMsg -match '细纲|章纲|模板')) {
-        if ($detail.outline_template -and $detail.outline_template.Trim()) {
-            $blocks += "--- 本书【逐章细纲模板】（共创/改写章纲时必须对齐此格式） ---`n$($detail.outline_template.Trim())"
-            $tplHits += "章纲模板"
+    $allTpls = if ($detail.templates) { $detail.templates } else { Get-AllBookTemplates -BookDir $bDir }
+    $tplMountOrder = switch ($Focus) {
+        "template"    { @("bible", "volume_plan", "outline_key", "outline_trans", "character") }
+        "bible"       { @("bible", "character") }
+        "volume_plan" { @("volume_plan", "outline_key") }
+        "chap_key"    { @("outline_key", "character") }
+        "chap_trans"  { @("outline_trans", "volume_plan") }
+        "vol_outline" { @("volume_plan", "outline_key", "outline_trans") }
+        default       { @("volume_plan", "outline_key", "outline_trans", "character") }
+    }
+    if ($latestUserMsg -match '模板|格式|栏目|字段') {
+        $tplMountOrder = @("bible", "volume_plan", "outline_key", "outline_trans", "character")
+    }
+    foreach ($tk in $tplMountOrder) {
+        if ($allTpls.Contains($tk) -and $allTpls[$tk].content) {
+            $tObj = $allTpls[$tk]
+            $customTag = if ($tObj.has_custom) { "本书已定制" } else { "默认标准" }
+            $blocks += "--- 本书【$($tObj.label)】（$customTag · 产出对应内容时必须严格对齐此模板栏目） ---`n$($tObj.content.Trim())"
+            $tplHits += $tObj.label
         }
     }
-    if ($detail.has_custom_character_template -or ($latestUserMsg -match '角色卡|人设|模板|人物')) {
-        if ($detail.character_template -and $detail.character_template.Trim()) {
-            $blocks += "--- 本书【角色卡模板】（共创/调整角色卡时必须对齐此格式） ---`n$($detail.character_template.Trim())"
-            $tplHits += "角色卡模板"
-        }
-    }
-    if ($tplHits.Count -gt 0) { $summaryTags += ($tplHits -join "/") }
+    if ($tplHits.Count -gt 0) { $summaryTags += ("模板(" + $tplHits.Count + ")") }
 
     # 3. All volumes' chapter outline directory overview
     $allVols = @($detail.volumes)
@@ -1304,10 +1565,17 @@ function Write-SseEvent {
 
 function Format-WebExceptionDetail {
     param($Exception)
-    $baseMsg = $Exception.Message
-    if ($Exception -is [System.Net.WebException] -and $Exception.Response) {
+    $baseMsg = if ($Exception) { $Exception.Message } else { "未知网络错误" }
+    $webEx = $null
+    if ($Exception -is [System.Net.WebException]) {
+        $webEx = $Exception
+    } elseif ($Exception -and $Exception.InnerException -is [System.Net.WebException]) {
+        $webEx = $Exception.InnerException
+    }
+    if ($webEx -and $webEx.Response) {
+        $resp = $null
         try {
-            $resp = [System.Net.HttpWebResponse]$Exception.Response
+            $resp = [System.Net.HttpWebResponse]$webEx.Response
             $code = [int]$resp.StatusCode
             $errStream = $resp.GetResponseStream()
             if ($errStream) {
@@ -1331,9 +1599,13 @@ function Format-WebExceptionDetail {
                     return "HTTP $code - $snippet"
                 }
             }
-            return "HTTP $code - $baseMsg"
-        } catch {}
+            return "HTTP $code - $($webEx.Message)"
+        } catch {
+        } finally {
+            if ($resp) { try { $resp.Close() } catch {} }
+        }
     }
+    if ($webEx -and $webEx.Message) { return $webEx.Message }
     return $baseMsg
 }
 
@@ -1350,7 +1622,9 @@ function Invoke-LLMChatStream {
         $OutStream = $null,
         [int]$MaxTokens = 0,
         [string]$TaskId = "",
-        [int]$Attempt = 1
+        [int]$Attempt = 1,
+        [double]$PresencePenalty = 0,
+        [double]$FrequencyPenalty = 0
     )
     if ($RequiresKey -and -not $ApiKey) {
         throw "未检测到平台 [$Provider] 的 API Key，请在 .env/.tmp 中配置或在「高级」栏临时填入 Key。"
@@ -1360,6 +1634,7 @@ function Invoke-LLMChatStream {
     }
 
     try {
+        [System.Net.ServicePointManager]::DefaultConnectionLimit = 64
         [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12 -bor 12288
     } catch {
         [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
@@ -1407,6 +1682,15 @@ function Invoke-LLMChatStream {
         stream      = $true
         messages    = $cleanMsgs
     }
+    $sentPenalty = $false
+    if ($PresencePenalty -gt 0 -and $PresencePenalty -le 2.0) {
+        $payload.presence_penalty = [Math]::Round($PresencePenalty, 3)
+        $sentPenalty = $true
+    }
+    if ($FrequencyPenalty -gt 0 -and $FrequencyPenalty -le 2.0) {
+        $payload.frequency_penalty = [Math]::Round($FrequencyPenalty, 3)
+        $sentPenalty = $true
+    }
     if ($isVenice) {
         $payload.venice_parameters = @{ enable_thinking = [bool]$thinkingOn }
         if (-not $thinkingOn) { $payload.reasoning_effort = "none" }
@@ -1429,7 +1713,12 @@ function Invoke-LLMChatStream {
     try {
         $httpResp = $httpReq.GetResponse()
     } catch {
-        throw (Format-WebExceptionDetail $_.Exception)
+        $detailErr = Format-WebExceptionDetail $_.Exception
+        if ($sentPenalty -and ($detailErr -match 'HTTP 400|HTTP 422')) {
+            Write-ServerLog "WARN" "上游 [$Provider/$Model] 不兼容 penalty 参数，自动降级移除 penalty 重试一次: $detailErr"
+            return Invoke-LLMChatStream -Messages $Messages -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage $Stage -OutStream $OutStream -MaxTokens $MaxTokens -TaskId $TaskId -Attempt $Attempt -PresencePenalty 0 -FrequencyPenalty 0
+        }
+        throw $detailErr
     }
 
     if ($TaskId) {
@@ -1563,13 +1852,15 @@ function Invoke-LLMStream {
         $OutStream = $null,
         [int]$MaxTokens = 0,
         [string]$TaskId = "",
-        [int]$Attempt = 1
+        [int]$Attempt = 1,
+        [double]$PresencePenalty = 0,
+        [double]$FrequencyPenalty = 0
     )
     $msgs = @(
         @{ role = "system"; content = $System },
         @{ role = "user"; content = $User }
     )
-    return Invoke-LLMChatStream -Messages $msgs -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage $Stage -OutStream $OutStream -MaxTokens $MaxTokens -TaskId $TaskId -Attempt $Attempt
+    return Invoke-LLMChatStream -Messages $msgs -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage $Stage -OutStream $OutStream -MaxTokens $MaxTokens -TaskId $TaskId -Attempt $Attempt -PresencePenalty $PresencePenalty -FrequencyPenalty $FrequencyPenalty
 }
 
 function Invoke-LLMOnce {
@@ -1741,47 +2032,50 @@ function Find-PreChapterTrackerSnapshot {
     return $null
 }
 
-function Parse-TrackerSyncExtras {
-    param([string]$RawText)
-    $clean = Clean-MarkdownFence (Strip-ThinkTags $RawText)
-    $archiveLine = ""
-    $charUpdates = @()
+function Merge-CharacterStageFields {
+    param([string]$OldStage, [string]$NewStage)
+    $oldClean = if ($OldStage) { $OldStage.Trim() } else { "" }
+    $newClean = if ($NewStage) { $NewStage.Trim() } else { "" }
+    if (-not $oldClean) { return $newClean }
+    if (-not $newClean) { return $oldClean }
 
-    $mainTracker = $clean
-    if ($mainTracker -match '(?s)<<<ARCHIVE_LINE>>>(.*?)(?=<<<CHAR_UPDATES>>>|\z)') {
-        $archiveLine = ($Matches[1] -replace '[\r\n]+', ' ').Trim()
-    }
-    if ($mainTracker -match '(?s)<<<CHAR_UPDATES>>>(.*?)\z') {
-        $cuRaw = $Matches[1].Trim()
-        if ($cuRaw -and $cuRaw -notmatch '^(无|无变化|none|\[\])$') {
-            $itemMatches = [regex]::Matches($cuRaw, '(?s)<<<CHAR_ITEM>>>(.*?)<<<END_CHAR_ITEM>>>')
-            foreach ($m in $itemMatches) {
-                $blk = $m.Groups[1].Value
-                $act = (Extract-TagBlock $blk "ACTION").ToLower()
-                $cid = Sanitize-Id (Extract-TagBlock $blk "ID")
-                $cname = Extract-TagBlock $blk "NAME"
-                $crole = Extract-TagBlock $blk "ROLE"
-                $ctier = (Extract-TagBlock $blk "TIER").ToLower()
-                $cstage = Extract-TagBlock $blk "STAGE"
-                $ccontent = Extract-TagBlock $blk "CONTENT"
-                if (-not $cname -and -not $cid) { continue }
-                if ($act -eq "create" -and $ccontent) {
-                    $tierVal = if ($ctier -eq "core") { "core" } else { "minor" }
-                    $charUpdates += [ordered]@{ action = "create"; id = $cid; name = $cname; role = $(if ($crole) { $crole } else { "配角" }); tier = $tierVal; content = $ccontent }
-                } elseif ($act -eq "update_stage" -and $cstage) {
-                    $charUpdates += [ordered]@{ action = "update_stage"; id = $cid; name = $cname; stage = $cstage }
-                }
+    # Parse bulleted key:value lines (* 字段名：值) so omitted custom template fields are 100% preserved!
+    $parseFields = {
+        param([string]$Txt)
+        $ordered = [ordered]@{}
+        $rawLines = @()
+        foreach ($ln in ($Txt -split "`r?`n")) {
+            $t = $ln.Trim()
+            if (-not $t) { continue }
+            if ($t -match '^[-*•]\s*(?:\*\*)?([^：:]{1,36}?)(?:\*\*)?\s*[：:]\s*(.*)$') {
+                $k = $Matches[1].Trim()
+                $v = $Matches[2].Trim()
+                $ordered[$k] = $v
+            } else {
+                $rawLines += $t
             }
         }
+        return @{ fields = $ordered; raw = $rawLines }
     }
-    # Strip trailing marker sections from the clean Markdown tracker
-    $mainTracker = ($mainTracker -replace '(?s)\s*<<<ARCHIVE_LINE>>>.*\z', '').Trim()
-    $mainTracker = ($mainTracker -replace '(?s)\s*<<<CHAR_UPDATES>>>.*\z', '').Trim()
-    return @{
-        tracker      = $mainTracker
-        archive_line = $archiveLine
-        char_updates = $charUpdates
+    $oldP = & $parseFields $oldClean
+    $newP = & $parseFields $newClean
+    if ($oldP.fields.Count -eq 0 -or $newP.fields.Count -eq 0) {
+        return $newClean
     }
+    $merged = [ordered]@{}
+    foreach ($k in $oldP.fields.Keys) { $merged[$k] = $oldP.fields[$k] }
+    foreach ($nk in $newP.fields.Keys) {
+        $nv = $newP.fields[$nk]
+        if (-not [string]::IsNullOrWhiteSpace($nv)) {
+            $merged[$nk] = $nv
+        }
+    }
+    $outLines = @()
+    foreach ($mk in $merged.Keys) {
+        $outLines += "* ${mk}：$($merged[$mk])"
+    }
+    foreach ($rl in $newP.raw) { $outLines += $rl }
+    return ($outLines -join "`n")
 }
 
 function Apply-CharacterSyncUpdates {
@@ -1832,14 +2126,16 @@ function Apply-CharacterSyncUpdates {
             $existing += $obj
             $applied += "新建角色卡：$($obj.name)"
         } elseif ($act -eq "update_stage" -and $match) {
-            $stageTxt = (([string]$u.stage).Trim() -replace '^(?:【当前阶段状态】\s*)+', '').Trim()
+            $stageTxt = (([string]$u.stage).Trim() -replace '^(?:【当前阶段状态】[^\r\n]*\r?\n*)+', '').Trim()
             if (-not $stageTxt) { continue }
             $oldContent = [string]$match.content
-            $safeStage = $stageTxt -replace '\$', '$$'
+            $oldStageSection = Extract-CharacterStageSection $oldContent
+            $mergedStageTxt = Merge-CharacterStageFields -OldStage $oldStageSection -NewStage $stageTxt
+            $safeStage = $mergedStageTxt -replace '\$', '$$'
             if ($oldContent -match '(?s)【当前阶段状态】.*') {
                 $newContent = ($oldContent -replace '(?s)【当前阶段状态】.*', "【当前阶段状态】`n$safeStage").Trim()
             } else {
-                $newContent = ($oldContent.Trim() + "`n`n【当前阶段状态】`n$stageTxt")
+                $newContent = ($oldContent.Trim() + "`n`n【当前阶段状态】`n$mergedStageTxt")
             }
             $obj = [ordered]@{
                 id           = [string]$match.id
@@ -1966,6 +2262,1237 @@ function Restore-CharacterStagesFromSnapshot {
         }
     }
     return @{ restored = $restored; archived_auto = $archivedAuto }
+}
+
+# ==============================================================================
+# PHASE 1: ATOMIC STATE LEDGER (Single Source of Truth for Dynamic Story State)
+# ==============================================================================
+
+function ConvertTo-OrderedData {
+    param($Obj)
+    if ($null -eq $Obj) { return $null }
+    if ($Obj -is [string] -or $Obj -is [ValueType]) { return $Obj }
+    if ($Obj -is [System.Collections.IDictionary]) {
+        $ht = [ordered]@{}
+        foreach ($k in $Obj.Keys) {
+            $ht[[string]$k] = ConvertTo-OrderedData $Obj[$k]
+        }
+        return $ht
+    }
+    if ($Obj -is [System.Collections.IEnumerable]) {
+        $list = New-Object System.Collections.ArrayList
+        foreach ($item in $Obj) {
+            [void]$list.Add((ConvertTo-OrderedData $item))
+        }
+        return ,([object[]]$list.ToArray())
+    }
+    if ($Obj -is [PSCustomObject]) {
+        $ht = [ordered]@{}
+        foreach ($prop in $Obj.PSObject.Properties) {
+            $ht[[string]$prop.Name] = ConvertTo-OrderedData $prop.Value
+        }
+        return $ht
+    }
+    return $Obj
+}
+
+function Parse-LLMJsonSafe {
+    param([string]$RawText)
+    if ([string]::IsNullOrWhiteSpace($RawText)) { return $null }
+    $clean = Clean-MarkdownFence (Strip-ThinkTags $RawText)
+    $clean = $clean.Trim()
+    # Try direct parse first
+    if ($clean.StartsWith("{") -and $clean.EndsWith("}")) {
+        try {
+            $parsed = $clean | ConvertFrom-Json
+            if ($null -ne $parsed) { return (ConvertTo-OrderedData $parsed) }
+        } catch {}
+    }
+    # Scan for outermost balanced JSON object respecting string escapes
+    $startIdx = $clean.IndexOf('{')
+    if ($startIdx -lt 0) { return $null }
+    $depth = 0
+    $inStr = $false
+    $escaped = $false
+    $endIdx = -1
+    for ($i = $startIdx; $i -lt $clean.Length; $i++) {
+        $ch = $clean[$i]
+        if ($inStr) {
+            if ($escaped) {
+                $escaped = $false
+            } elseif ($ch -eq '\') {
+                $escaped = $true
+            } elseif ($ch -eq '"') {
+                $inStr = $false
+            }
+        } else {
+            if ($ch -eq '"') {
+                $inStr = $true
+            } elseif ($ch -eq '{') {
+                $depth++
+            } elseif ($ch -eq '}') {
+                $depth--
+                if ($depth -eq 0) {
+                    $endIdx = $i
+                    break
+                }
+            }
+        }
+    }
+    if ($endIdx -gt $startIdx) {
+        $slice = $clean.Substring($startIdx, $endIdx - $startIdx + 1)
+        try {
+            $parsed = $slice | ConvertFrom-Json
+            if ($null -ne $parsed) { return (ConvertTo-OrderedData $parsed) }
+        } catch {}
+    }
+    return $null
+}
+
+function New-EmptyStateLedger {
+    param([string]$VolumeName = "")
+    return [ordered]@{
+        version            = 1
+        ledger_dirty       = $false
+        last_chapter_num   = 0
+        last_chapter_title = ""
+        progress           = [ordered]@{
+            volume        = $VolumeName
+            timeline      = ""
+            main_conflict = ""
+        }
+        scene_freeze       = [ordered]@{
+            exact_time         = ""
+            exact_location     = ""
+            present_characters = @()
+            physical_state     = ""
+            environment        = ""
+            last_beat_hook     = ""
+        }
+        characters         = [ordered]@{}
+        foreshadows        = @()
+        next_hook          = [ordered]@{
+            next_chapter_title = ""
+            focus              = ""
+            outline_conflicts  = @()
+        }
+    }
+}
+
+function Normalize-StateLedger {
+    param($RawLedger, [string]$VolumeName = "")
+    $base = New-EmptyStateLedger -VolumeName $VolumeName
+    if ($null -eq $RawLedger) { return $base }
+    $src = ConvertTo-OrderedData $RawLedger
+    if (-not ($src -is [System.Collections.IDictionary])) { return $base }
+
+    if ($src.Contains("version") -and $src["version"]) { $base["version"] = [int]$src["version"] }
+    if ($src.Contains("ledger_dirty")) { $base["ledger_dirty"] = [bool]$src["ledger_dirty"] }
+    if ($src.Contains("last_chapter_num") -and $null -ne $src["last_chapter_num"]) { $base["last_chapter_num"] = [int]$src["last_chapter_num"] }
+    if ($src.Contains("last_chapter_title") -and $null -ne $src["last_chapter_title"]) { $base["last_chapter_title"] = [string]$src["last_chapter_title"] }
+
+    if ($src.Contains("progress") -and ($src["progress"] -is [System.Collections.IDictionary])) {
+        $p = $src["progress"]
+        foreach ($k in @("volume", "timeline", "main_conflict")) {
+            if ($p.Contains($k) -and $null -ne $p[$k]) { $base["progress"][$k] = ([string]$p[$k]).Trim() }
+        }
+    }
+    if (-not $base["progress"]["volume"] -and $VolumeName) { $base["progress"]["volume"] = $VolumeName }
+
+    if ($src.Contains("scene_freeze") -and ($src["scene_freeze"] -is [System.Collections.IDictionary])) {
+        $sf = $src["scene_freeze"]
+        foreach ($k in @("exact_time", "exact_location", "physical_state", "environment", "last_beat_hook")) {
+            if ($sf.Contains($k) -and $null -ne $sf[$k]) { $base["scene_freeze"][$k] = ([string]$sf[$k]).Trim() }
+        }
+        if ($sf.Contains("present_characters") -and $null -ne $sf["present_characters"]) {
+            $pc = @()
+            foreach ($x in @($sf["present_characters"])) {
+                $xs = ([string]$x).Trim()
+                if ($xs -and ($pc -notcontains $xs)) { $pc += $xs }
+            }
+            $base["scene_freeze"]["present_characters"] = @($pc)
+        }
+    }
+
+    if ($src.Contains("characters") -and ($src["characters"] -is [System.Collections.IDictionary])) {
+        $charsOut = [ordered]@{}
+        foreach ($ck in $src["characters"].Keys) {
+            $cv = $src["characters"][$ck]
+            if (-not ($cv -is [System.Collections.IDictionary])) { continue }
+            $cid = Sanitize-Id ([string]$ck)
+            if (-not $cid) { continue }
+            $rels = [ordered]@{}
+            if ($cv.Contains("relationships") -and ($cv["relationships"] -is [System.Collections.IDictionary])) {
+                foreach ($rk in $cv["relationships"].Keys) {
+                    $rv = ([string]$cv["relationships"][$rk]).Trim()
+                    if ($rk -and $rv) { $rels[([string]$rk).Trim()] = $rv }
+                }
+            }
+            $itemsArr = @()
+            if ($cv.Contains("items") -and $null -ne $cv["items"]) {
+                foreach ($it in @($cv["items"])) { $s = ([string]$it).Trim(); if ($s -and ($itemsArr -notcontains $s)) { $itemsArr += $s } }
+            }
+            $markersArr = @()
+            if ($cv.Contains("physical_markers") -and $null -ne $cv["physical_markers"]) {
+                foreach ($it in @($cv["physical_markers"])) { $s = ([string]$it).Trim(); if ($s -and ($markersArr -notcontains $s)) { $markersArr += $s } }
+            }
+            if ($cv.Contains("injuries") -and $null -ne $cv["injuries"]) {
+                foreach ($it in @($cv["injuries"])) { $s = ([string]$it).Trim(); if ($s -and ($markersArr -notcontains $s)) { $markersArr += $s } }
+            }
+            $secArr = @()
+            if ($cv.Contains("secrets_or_knowledge") -and $null -ne $cv["secrets_or_knowledge"]) {
+                foreach ($it in @($cv["secrets_or_knowledge"])) { $s = ([string]$it).Trim(); if ($s -and ($secArr -notcontains $s)) { $secArr += $s } }
+            }
+            $charsOut[$cid] = [ordered]@{
+                name                 = if ($cv.Contains("name") -and $cv["name"]) { ([string]$cv["name"]).Trim() } else { $cid }
+                active               = if ($cv.Contains("active") -and $null -ne $cv["active"]) { [bool]$cv["active"] } else { $true }
+                location             = if ($cv.Contains("location") -and $null -ne $cv["location"]) { ([string]$cv["location"]).Trim() } else { "" }
+                attire               = if ($cv.Contains("attire") -and $null -ne $cv["attire"]) { ([string]$cv["attire"]).Trim() } else { "" }
+                mood_residual        = if ($cv.Contains("mood_residual") -and $null -ne $cv["mood_residual"]) { ([string]$cv["mood_residual"]).Trim() } else { "" }
+                intimacy_boundary    = if ($cv.Contains("intimacy_boundary") -and $null -ne $cv["intimacy_boundary"]) { ([string]$cv["intimacy_boundary"]).Trim() } else { "" }
+                status_tag           = if ($cv.Contains("status_tag") -and $null -ne $cv["status_tag"]) { ([string]$cv["status_tag"]).Trim() } else { "" }
+                relationships        = $rels
+                items                = @($itemsArr)
+                physical_markers     = @($markersArr)
+                secrets_or_knowledge = @($secArr)
+            }
+        }
+        $base["characters"] = $charsOut
+    }
+
+    if ($src.Contains("foreshadows") -and $null -ne $src["foreshadows"]) {
+        $fsOut = @()
+        foreach ($f in @($src["foreshadows"])) {
+            if (-not ($f -is [System.Collections.IDictionary])) { continue }
+            $fid = if ($f.Contains("id") -and $f["id"]) { ([string]$f["id"]).Trim() } else { "" }
+            $fcont = if ($f.Contains("content") -and $f["content"]) { ([string]$f["content"]).Trim() } else { "" }
+            if (-not $fid -and -not $fcont) { continue }
+            $fsOut += [ordered]@{
+                id                = $fid
+                content           = $fcont
+                planted_chapter   = if ($f.Contains("planted_chapter") -and $null -ne $f["planted_chapter"]) { [string]$f["planted_chapter"] } else { "-" }
+                status            = if ($f.Contains("status") -and $f["status"]) { ([string]$f["status"]).Trim() } else { "待推进" }
+                trigger_condition = if ($f.Contains("trigger_condition") -and $f["trigger_condition"]) { ([string]$f["trigger_condition"]).Trim() } else { "" }
+            }
+        }
+        $base["foreshadows"] = @($fsOut)
+    }
+
+    if ($src.Contains("next_hook") -and ($src["next_hook"] -is [System.Collections.IDictionary])) {
+        $nh = $src["next_hook"]
+        if ($nh.Contains("next_chapter_title") -and $null -ne $nh["next_chapter_title"]) { $base["next_hook"]["next_chapter_title"] = ([string]$nh["next_chapter_title"]).Trim() }
+        if ($nh.Contains("focus") -and $null -ne $nh["focus"]) { $base["next_hook"]["focus"] = ([string]$nh["focus"]).Trim() }
+        if ($nh.Contains("outline_conflicts") -and $null -ne $nh["outline_conflicts"]) {
+            $oc = @()
+            foreach ($x in @($nh["outline_conflicts"])) { $s = ([string]$x).Trim(); if ($s) { $oc += $s } }
+            $base["next_hook"]["outline_conflicts"] = @($oc)
+        }
+    }
+
+    return $base
+}
+
+function Read-StateLedger {
+    param([string]$BookDir)
+    if (-not $BookDir) { return $null }
+    $p = Join-Path $BookDir "state_ledger.json"
+    if (-not (Test-Path $p -PathType Leaf)) { return $null }
+    try {
+        $raw = Read-TextSafe $p
+        if ([string]::IsNullOrWhiteSpace($raw)) { return $null }
+        $parsed = $raw | ConvertFrom-Json
+        if ($null -eq $parsed) { return $null }
+        return (Normalize-StateLedger -RawLedger $parsed)
+    } catch {
+        Write-ServerLog "WARN" "读取 state_ledger.json 失败 ($p): $($_.Exception.Message)"
+        return $null
+    }
+}
+
+function Write-StateLedger {
+    param([string]$BookDir, $Ledger)
+    if (-not $BookDir -or $null -eq $Ledger) { return }
+    $norm = Normalize-StateLedger -RawLedger $Ledger
+    $p = Join-Path $BookDir "state_ledger.json"
+    $json = ConvertTo-Json -InputObject $norm -Depth 10
+    Write-TextSafe $p $json
+}
+
+function Save-StateLedgerSnapshot {
+    param([string]$BookDir, [string]$TagSuffix)
+    if (-not $BookDir) { return }
+    $src = Join-Path $BookDir "state_ledger.json"
+    if (-not (Test-Path $src -PathType Leaf)) { return }
+    $bakDir = Join-Path $BookDir "_backups"
+    if (-not (Test-Path $bakDir)) { New-Item -ItemType Directory -Path $bakDir -Force | Out-Null }
+    $snapFile = Join-Path $bakDir ("ledger_" + (Get-Date -Format "yyyyMMdd_HHmmss_fff") + $TagSuffix + ".json")
+    Write-TextSafe $snapFile (Read-TextSafe $src)
+    $allBaks = @(Get-ChildItem -Path $bakDir -Filter "ledger_*.json" -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
+    $chapBaks = @($allBaks | Where-Object { $_.Name -match '__before_第' })
+    $otherBaks = @($allBaks | Where-Object { $_.Name -notmatch '__before_第' })
+    foreach ($ob in ($chapBaks | Select-Object -Skip 300)) { Remove-Item $ob.FullName -Force -ErrorAction SilentlyContinue }
+    foreach ($ob in ($otherBaks | Select-Object -Skip 12)) { Remove-Item $ob.FullName -Force -ErrorAction SilentlyContinue }
+}
+
+function Find-PreChapterLedgerSnapshot {
+    param([string]$BookDir, [int]$ChapterNum)
+    if (-not $BookDir -or $ChapterNum -le 0) { return $null }
+    $bakDir = Join-Path $BookDir "_backups"
+    if (-not (Test-Path $bakDir)) { return $null }
+    $p3 = ("before_第{0:D3}章" -f $ChapterNum)
+    $pRaw = ("before_第{0}章" -f $ChapterNum)
+    $candidates = @(Get-ChildItem -Path $bakDir -Filter "ledger_*.json" -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
+    foreach ($f in $candidates) {
+        if ($f.Name -match [regex]::Escape($p3) -or $f.Name -match ([regex]::Escape($pRaw) + '($|[^0-9])')) {
+            return $f
+        }
+    }
+    return $null
+}
+
+function Get-PreviousChapterTailForChapter {
+    param(
+        [string]$BookDir,
+        $Detail,
+        [int]$CurrentChapterNum = 0,
+        [int]$MaxChars = 800
+    )
+    if (-not $BookDir -or -not $Detail) { return @{ name = ""; tail = "" } }
+    $allChaps = @()
+    foreach ($v in @($Detail.volumes)) {
+        foreach ($c in @($v.chapters)) {
+            $allChaps += $c
+        }
+    }
+    if ($allChaps.Count -eq 0) { return @{ name = ""; tail = "" } }
+    $sorted = @($allChaps | Sort-Object @{ Expression = { if ([int]$_.chapter_num -gt 0) { [int]$_.chapter_num } else { 999999 } } }, rel_path)
+    $prevChap = $null
+    if ($CurrentChapterNum -gt 0) {
+        $prevChap = @($sorted | Where-Object { [int]$_.chapter_num -gt 0 -and [int]$_.chapter_num -lt $CurrentChapterNum } | Select-Object -Last 1)
+        if ($prevChap.Count -gt 0) { $prevChap = $prevChap[0] } else { $prevChap = $null }
+    } else {
+        $prevChap = $sorted[$sorted.Count - 1]
+    }
+    if (-not $prevChap) { return @{ name = ""; tail = "" } }
+    $p = Join-Path $BookDir ("chapters\" + $prevChap.rel_path)
+    if (-not (Test-Path $p -PathType Leaf)) { return @{ name = ""; tail = "" } }
+    $full = Read-TextSafe $p
+    $tail = if ($full.Length -gt $MaxChars) { $full.Substring($full.Length - $MaxChars) } else { $full }
+    return @{ name = [string]$prevChap.rel_path; tail = $tail }
+}
+
+function Format-SceneFreezeText {
+    param($Ledger)
+    if ($null -eq $Ledger) { return "" }
+    $norm = Normalize-StateLedger -RawLedger $Ledger
+    $sf = $norm["scene_freeze"]
+    $parts = @()
+    if ($sf["exact_time"]) { $parts += "* **定格时刻**：$($sf['exact_time'])" }
+    if ($sf["exact_location"]) { $parts += "* **定格地点**：$($sf['exact_location'])" }
+    if ($sf["present_characters"] -and @($sf["present_characters"]).Count -gt 0) {
+        $parts += "* **在场人员**：$(@($sf['present_characters']) -join '、')"
+    }
+    if ($sf["physical_state"]) { $parts += "* **人物体态/持有物/伤势**：$($sf['physical_state'])" }
+    if ($sf["environment"]) { $parts += "* **环境与氛围**：$($sf['environment'])" }
+    if ($sf["last_beat_hook"]) { $parts += "* **上章末瞬间定格**：$($sf['last_beat_hook'])" }
+    return ($parts -join "`n")
+}
+
+function Format-LedgerContinuityAnchors {
+    param($Ledger)
+    if ($null -eq $Ledger) { return "" }
+    $L = Normalize-StateLedger -RawLedger $Ledger
+    $rows = @()
+    foreach ($ck in $L["characters"].Keys) {
+        $c = $L["characters"][$ck]
+        if (-not $c -or ($null -ne $c["active"] -and -not [bool]$c["active"])) { continue }
+        $seg = @()
+        if ($c["location"]) { $seg += "位置：$($c['location'])" }
+        if ($c["attire"]) { $seg += "穿着：$($c['attire'])" }
+        if ($c["mood_residual"]) { $seg += "心情余温：$($c['mood_residual'])" }
+        if ($c["intimacy_boundary"]) { $seg += "亲密边界：$($c['intimacy_boundary'])" }
+        if ($c["physical_markers"] -and @($c["physical_markers"]).Count -gt 0) { $seg += "伤势/留痕/生理态：" + (@($c["physical_markers"]) -join "、") }
+        if ($seg.Count -gt 0) {
+            $rows += "- **$($c['name'])**：" + ($seg -join "｜")
+        }
+    }
+    return ($rows -join "`n")
+}
+
+function Escape-MdTableCell {
+    param([string]$Text)
+    if (-not $Text) { return "-" }
+    $s = ($Text -replace '[\r\n]+', '；').Trim()
+    $s = $s -replace '\|', '／'
+    if (-not $s) { return "-" }
+    return $s
+}
+
+function Render-TrackerMarkdownFromLedger {
+    param($Ledger, [string]$BookTitle = "")
+    $L = Normalize-StateLedger -RawLedger $Ledger
+    $titlePart = if ($BookTitle) { "$BookTitle · " } else { "" }
+    $lines = New-Object System.Collections.ArrayList
+    [void]$lines.Add("# 02_记忆与状态追踪表（${titlePart}热态滚动表 · 账本自动渲染）")
+    [void]$lines.Add("")
+    [void]$lines.Add("## 1. 当前进度与局面")
+    $volStr = if ($L["progress"]["volume"]) { $L["progress"]["volume"] } else { "当前卷" }
+    $chapProg = if ([int]$L["last_chapter_num"] -gt 0) {
+        "已落地至第$('{0:D3}' -f [int]$L['last_chapter_num'])章" + $(if ($L["last_chapter_title"]) { "（$($L['last_chapter_title'])）" } else { "" })
+    } else {
+        "尚未开篇"
+    }
+    [void]$lines.Add("* **当前卷 / 进度**：$volStr · $chapProg")
+    [void]$lines.Add("* **当前时间**：$(if ($L['progress']['timeline']) { $L['progress']['timeline'] } else { '待明确' })")
+    [void]$lines.Add("* **当前主矛盾**：$(if ($L['progress']['main_conflict']) { $L['progress']['main_conflict'] } else { '待推进' })")
+    [void]$lines.Add("")
+
+    [void]$lines.Add("## 2. 活跃角色当前态")
+    [void]$lines.Add("| 角色 | 位置与穿着仪容 | 心情余温与亲密/关系水位 | 持有物/痕迹与生理态/隐秘 |")
+    [void]$lines.Add("| :--- | :--- | :--- | :--- |")
+    $charRowCount = 0
+    foreach ($ck in $L["characters"].Keys) {
+        $c = $L["characters"][$ck]
+        if (-not $c -or ($null -ne $c["active"] -and -not [bool]$c["active"])) { continue }
+        $charRowCount++
+        $nameCol = "**" + (Escape-MdTableCell ([string]$c["name"])) + "**"
+        $locParts = @()
+        if ($c["location"]) { $locParts += "位置：" + [string]$c["location"] }
+        if ($c["attire"]) { $locParts += "穿着：" + [string]$c["attire"] }
+        $locCol = Escape-MdTableCell ($locParts -join "；")
+
+        $relParts = @()
+        if ($c["mood_residual"]) { $relParts += "心情余温：" + [string]$c["mood_residual"] }
+        if ($c["intimacy_boundary"]) { $relParts += "亲密边界：" + [string]$c["intimacy_boundary"] }
+        if ($c["status_tag"]) { $relParts += [string]$c["status_tag"] }
+        if ($c["relationships"] -is [System.Collections.IDictionary]) {
+            foreach ($rk in $c["relationships"].Keys) {
+                $relParts += "对${rk}：$($c['relationships'][$rk])"
+            }
+        }
+        $relCol = Escape-MdTableCell ($relParts -join "；")
+
+        $detailParts = @()
+        if ($c["items"] -and @($c["items"]).Count -gt 0) { $detailParts += "持有：" + (@($c["items"]) -join "、") }
+        if ($c["physical_markers"] -and @($c["physical_markers"]).Count -gt 0) { $detailParts += "伤势/留痕：" + (@($c["physical_markers"]) -join "、") }
+        if ($c["secrets_or_knowledge"] -and @($c["secrets_or_knowledge"]).Count -gt 0) { $detailParts += "认知/隐秘：" + (@($c["secrets_or_knowledge"]) -join "；") }
+        $detailCol = Escape-MdTableCell ($detailParts -join "；")
+        [void]$lines.Add("| $nameCol | $locCol | $relCol | $detailCol |")
+    }
+    if ($charRowCount -eq 0) {
+        [void]$lines.Add("| （暂无活跃角色） | - | - | - |")
+    }
+    [void]$lines.Add("")
+
+    [void]$lines.Add("## 3. 活跃伏笔账本（仅保留未回收）")
+    [void]$lines.Add("| ID | 伏笔内容 | 埋设章 | 进度 | 触发/回收条件 |")
+    [void]$lines.Add("| :--- | :--- | :--- | :--- | :--- |")
+    $fsArr = @($L["foreshadows"])
+    if ($fsArr.Count -gt 0) {
+        foreach ($f in $fsArr) {
+            $fid = Escape-MdTableCell ([string]$f["id"])
+            $fc = Escape-MdTableCell ([string]$f["content"])
+            $fp = Escape-MdTableCell ([string]$f["planted_chapter"])
+            $fst = Escape-MdTableCell ([string]$f["status"])
+            $ftr = Escape-MdTableCell ([string]$f["trigger_condition"])
+            [void]$lines.Add("| $fid | $fc | $fp | $fst | $ftr |")
+        }
+    } else {
+        [void]$lines.Add("| - | （当前无待回收伏笔） | - | - | - |")
+    }
+    [void]$lines.Add("")
+
+    [void]$lines.Add("## 4. 上章定格与下章衔接")
+    $sf = $L["scene_freeze"]
+    $physChunks = @()
+    if ($sf["exact_time"]) { $physChunks += "时间：$($sf['exact_time'])" }
+    if ($sf["exact_location"]) { $physChunks += "地点：$($sf['exact_location'])" }
+    if ($sf["present_characters"] -and @($sf["present_characters"]).Count -gt 0) { $physChunks += "在场：" + (@($sf["present_characters"]) -join "、") }
+    if ($sf["physical_state"]) { $physChunks += "状态：$($sf['physical_state'])" }
+    if ($sf["environment"]) { $physChunks += "环境：$($sf['environment'])" }
+    if ($physChunks.Count -gt 0) {
+        [void]$lines.Add("* **上章物理定格**：" + ($physChunks -join "｜"))
+    }
+    [void]$lines.Add("* **上章收尾定格**：$(if ($sf['last_beat_hook']) { $sf['last_beat_hook'] } else { '尚未开篇' })")
+    $nhTitle = if ($L["next_hook"]["next_chapter_title"]) { "（《$($L['next_hook']['next_chapter_title'])》）" } else { "" }
+    $nhFocus = if ($L["next_hook"]["focus"]) { $L["next_hook"]["focus"] } else { "按下一章独立细纲推进核心冲突" }
+    [void]$lines.Add("* **下章推进焦点${nhTitle}**：$nhFocus")
+    $conflicts = @($L["next_hook"]["outline_conflicts"])
+    if ($conflicts.Count -gt 0) {
+        [void]$lines.Add("* **⚠️ 下章细纲校准提醒**：" + ($conflicts -join "；"))
+    }
+
+    return (($lines -join "`n").TrimEnd() + "`n")
+}
+
+function Remove-FuzzyItemsFromList {
+    param([array]$SourceList, [array]$ToRemove)
+    $out = @()
+    $remClean = @()
+    foreach ($r in @($ToRemove)) {
+        $rs = ([string]$r).Trim()
+        if ($rs) { $remClean += $rs }
+    }
+    foreach ($it in @($SourceList)) {
+        $s = ([string]$it).Trim()
+        if (-not $s) { continue }
+        $drop = $false
+        foreach ($rc in $remClean) {
+            if ($s -eq $rc -or ($rc.Length -ge 2 -and $s.Contains($rc)) -or ($s.Length -ge 2 -and $rc.Contains($s))) {
+                $drop = $true
+                break
+            }
+        }
+        if (-not $drop) { $out += $s }
+    }
+    return ,$out
+}
+
+function Add-UniqueItemsToList {
+    param([array]$SourceList, [array]$ToAdd)
+    $out = @()
+    foreach ($it in @($SourceList)) {
+        $s = ([string]$it).Trim()
+        if ($s -and ($out -notcontains $s)) { $out += $s }
+    }
+    foreach ($a in @($ToAdd)) {
+        $as = ([string]$a).Trim()
+        if (-not $as -or $as -match '^(无|无伤|无变化|none)$') { continue }
+        $dup = $false
+        foreach ($ex in $out) {
+            if ($ex -eq $as) { $dup = $true; break }
+        }
+        if (-not $dup) { $out += $as }
+    }
+    return ,$out
+}
+
+function Merge-StateLedgerPatch {
+    param(
+        $BaseLedger,
+        $Patch,
+        [int]$ChapterNum = 0,
+        [string]$ChapterTitle = "",
+        [string]$VolumeName = ""
+    )
+    # Deep-clone base ledger cleanly
+    $baseNorm = Normalize-StateLedger -RawLedger $BaseLedger -VolumeName $VolumeName
+    $clonedJson = ConvertTo-Json -InputObject $baseNorm -Depth 10
+    $L = Normalize-StateLedger -RawLedger ($clonedJson | ConvertFrom-Json) -VolumeName $VolumeName
+    $P = ConvertTo-OrderedData $Patch
+
+    $summary = @()
+    $resolvedIds = @()
+    $L["ledger_dirty"] = $false
+    if ($ChapterNum -gt 0) { $L["last_chapter_num"] = $ChapterNum }
+    if ($ChapterTitle) { $L["last_chapter_title"] = $ChapterTitle }
+    if ($VolumeName) { $L["progress"]["volume"] = $VolumeName }
+
+    if (-not ($P -is [System.Collections.IDictionary])) {
+        return @{ ledger = $L; summary = @("无增量变更"); resolved_foreshadows = @() }
+    }
+
+    # 1. Progress
+    if ($P.Contains("progress") -and ($P["progress"] -is [System.Collections.IDictionary])) {
+        $pp = $P["progress"]
+        if ($pp.Contains("timeline") -and ([string]$pp["timeline"]).Trim()) {
+            $L["progress"]["timeline"] = ([string]$pp["timeline"]).Trim()
+        }
+        if ($pp.Contains("main_conflict") -and ([string]$pp["main_conflict"]).Trim()) {
+            $L["progress"]["main_conflict"] = ([string]$pp["main_conflict"]).Trim()
+        }
+        if ($pp.Contains("volume") -and ([string]$pp["volume"]).Trim()) {
+            $L["progress"]["volume"] = ([string]$pp["volume"]).Trim()
+        }
+    }
+
+    # 2. Scene Freeze (physical snapshot at chapter end)
+    if ($P.Contains("scene_freeze") -and ($P["scene_freeze"] -is [System.Collections.IDictionary])) {
+        $psf = $P["scene_freeze"]
+        foreach ($fk in @("exact_time", "exact_location", "physical_state", "environment", "last_beat_hook")) {
+            if ($psf.Contains($fk) -and ([string]$psf[$fk]).Trim()) {
+                $L["scene_freeze"][$fk] = ([string]$psf[$fk]).Trim()
+            }
+        }
+        if ($psf.Contains("present_characters") -and $null -ne $psf["present_characters"]) {
+            $pc = @()
+            foreach ($x in @($psf["present_characters"])) {
+                $xs = ([string]$x).Trim()
+                if ($xs -and ($pc -notcontains $xs)) { $pc += $xs }
+            }
+            if ($pc.Count -gt 0) { $L["scene_freeze"]["present_characters"] = @($pc) }
+        }
+        $summary += "物理定格已更新"
+    }
+
+    # 3. Character Deltas (field-preserving atomic patch; untouched characters stay 100% intact)
+    $charTouchCount = 0
+    $itemAddLog = @()
+    $injAddLog = @()
+    if ($P.Contains("character_deltas") -and $null -ne $P["character_deltas"]) {
+        foreach ($delta in @($P["character_deltas"])) {
+            if (-not ($delta -is [System.Collections.IDictionary])) { continue }
+            $dId = if ($delta.Contains("id") -and $delta["id"]) { Sanitize-Id ([string]$delta["id"]) } else { "" }
+            $dName = if ($delta.Contains("name") -and $delta["name"]) { ([string]$delta["name"]).Trim() } else { "" }
+            $dBase = Get-CharacterBaseName $dName
+            if (-not $dId -and -not $dName) { continue }
+
+            # Match existing character key by exact ID or base name to prevent duplicates
+            $targetKey = ""
+            if ($dId -and $L["characters"].Contains($dId)) {
+                $targetKey = $dId
+            } elseif ($dBase) {
+                foreach ($ek in $L["characters"].Keys) {
+                    $eBase = Get-CharacterBaseName ([string]$L["characters"][$ek]["name"])
+                    if ($eBase -and $eBase -eq $dBase) { $targetKey = $ek; break }
+                }
+            }
+            if (-not $targetKey) {
+                $targetKey = if ($dId) { $dId } else { Sanitize-Id ("char_" + $dName) }
+                if (-not $targetKey) { $targetKey = "char_" + [Guid]::NewGuid().ToString("N").Substring(0, 6) }
+                $L["characters"][$targetKey] = [ordered]@{
+                    name                 = if ($dName) { $dName } else { $targetKey }
+                    active               = $true
+                    location             = ""
+                    attire               = ""
+                    mood_residual        = ""
+                    intimacy_boundary    = ""
+                    status_tag           = ""
+                    relationships        = [ordered]@{}
+                    items                = @()
+                    physical_markers     = @()
+                    secrets_or_knowledge = @()
+                }
+            }
+            $cur = $L["characters"][$targetKey]
+            $charTouchCount++
+
+            if ($dName) { $cur["name"] = $dName }
+            if ($delta.Contains("active") -and $null -ne $delta["active"]) { $cur["active"] = [bool]$delta["active"] }
+            if ($delta.Contains("location") -and ([string]$delta["location"]).Trim()) { $cur["location"] = ([string]$delta["location"]).Trim() }
+            if ($delta.Contains("attire") -and ([string]$delta["attire"]).Trim()) { $cur["attire"] = ([string]$delta["attire"]).Trim() }
+            if ($delta.Contains("mood_residual") -and ([string]$delta["mood_residual"]).Trim()) { $cur["mood_residual"] = ([string]$delta["mood_residual"]).Trim() }
+            if ($delta.Contains("intimacy_boundary") -and ([string]$delta["intimacy_boundary"]).Trim()) { $cur["intimacy_boundary"] = ([string]$delta["intimacy_boundary"]).Trim() }
+            if ($delta.Contains("status_tag") -and ([string]$delta["status_tag"]).Trim()) { $cur["status_tag"] = ([string]$delta["status_tag"]).Trim() }
+
+            if ($delta.Contains("relationships_update") -and ($delta["relationships_update"] -is [System.Collections.IDictionary])) {
+                foreach ($rk in $delta["relationships_update"].Keys) {
+                    $rv = ([string]$delta["relationships_update"][$rk]).Trim()
+                    if ($rk -and $rv) { $cur["relationships"][([string]$rk).Trim()] = $rv }
+                }
+            }
+            if ($delta.Contains("items_remove") -and $null -ne $delta["items_remove"]) {
+                $cur["items"] = Remove-FuzzyItemsFromList -SourceList @($cur["items"]) -ToRemove @($delta["items_remove"])
+            }
+            if ($delta.Contains("items_add") -and $null -ne $delta["items_add"]) {
+                $addIt = @($delta["items_add"] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -and $_ -notmatch '^(无|none)$' })
+                if ($addIt.Count -gt 0) { $itemAddLog += $addIt }
+                $cur["items"] = Add-UniqueItemsToList -SourceList @($cur["items"]) -ToAdd $addIt
+            }
+            # Accept both v2 physical_markers_* and legacy injuries_* cleanly
+            $remMarkers = @()
+            if ($delta.Contains("physical_markers_remove") -and $null -ne $delta["physical_markers_remove"]) { $remMarkers += @($delta["physical_markers_remove"]) }
+            if ($delta.Contains("injuries_remove") -and $null -ne $delta["injuries_remove"]) { $remMarkers += @($delta["injuries_remove"]) }
+            if ($remMarkers.Count -gt 0) {
+                $cur["physical_markers"] = Remove-FuzzyItemsFromList -SourceList @($cur["physical_markers"]) -ToRemove $remMarkers
+            }
+            $addMarkersRaw = @()
+            if ($delta.Contains("physical_markers_add") -and $null -ne $delta["physical_markers_add"]) { $addMarkersRaw += @($delta["physical_markers_add"]) }
+            if ($delta.Contains("injuries_add") -and $null -ne $delta["injuries_add"]) { $addMarkersRaw += @($delta["injuries_add"]) }
+            if ($addMarkersRaw.Count -gt 0) {
+                $addInj = @($addMarkersRaw | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -and $_ -notmatch '^(无|无伤|无痕迹|none)$' })
+                if ($addInj.Count -gt 0) { $injAddLog += $addInj }
+                $cur["physical_markers"] = Add-UniqueItemsToList -SourceList @($cur["physical_markers"]) -ToAdd $addInj
+            }
+            if ($delta.Contains("secrets_remove") -and $null -ne $delta["secrets_remove"]) {
+                $cur["secrets_or_knowledge"] = Remove-FuzzyItemsFromList -SourceList @($cur["secrets_or_knowledge"]) -ToRemove @($delta["secrets_remove"])
+            }
+            if ($delta.Contains("secrets_add") -and $null -ne $delta["secrets_add"]) {
+                $cur["secrets_or_knowledge"] = Add-UniqueItemsToList -SourceList @($cur["secrets_or_knowledge"]) -ToAdd @($delta["secrets_add"])
+            }
+        }
+    }
+    if ($charTouchCount -gt 0) { $summary += "角色状态增量: ${charTouchCount}人" }
+    if ($itemAddLog.Count -gt 0) { $summary += "+物品: $(($itemAddLog | Select-Object -First 3) -join '、')" }
+    if ($injAddLog.Count -gt 0) { $summary += "+伤势: $(($injAddLog | Select-Object -First 3) -join '、')" }
+
+    # 4. Foreshadow Ops (add / update / resolve; untouched foreshadows stay 100% intact)
+    $fsList = New-Object System.Collections.ArrayList
+    foreach ($exF in @($L["foreshadows"])) { [void]$fsList.Add($exF) }
+    $fsAddCnt = 0; $fsUpdCnt = 0
+    if ($P.Contains("foreshadow_ops") -and $null -ne $P["foreshadow_ops"]) {
+        foreach ($opObj in @($P["foreshadow_ops"])) {
+            if (-not ($opObj -is [System.Collections.IDictionary])) { continue }
+            $op = if ($opObj.Contains("op")) { ([string]$opObj["op"]).Trim().ToLower() } else { "" }
+            $fid = if ($opObj.Contains("id") -and $opObj["id"]) { ([string]$opObj["id"]).Trim().ToUpper() } else { "" }
+            $fcont = if ($opObj.Contains("content") -and $opObj["content"]) { ([string]$opObj["content"]).Trim() } else { "" }
+            $fstat = if ($opObj.Contains("status") -and $opObj["status"]) { ([string]$opObj["status"]).Trim() } else { "" }
+            $ftrig = if ($opObj.Contains("trigger_condition") -and $opObj["trigger_condition"]) { ([string]$opObj["trigger_condition"]).Trim() } else { "" }
+
+            if ($op -eq "resolve") {
+                $removedIdx = -1
+                for ($i = 0; $i -lt $fsList.Count; $i++) {
+                    $ef = $fsList[$i]
+                    $matchById = ($fid -and ([string]$ef["id"]).ToUpper() -eq $fid)
+                    $matchByText = (-not $fid -and $fcont -and ([string]$ef["content"]).Contains($fcont))
+                    if ($matchById -or $matchByText) { $removedIdx = $i; break }
+                }
+                if ($removedIdx -ge 0) {
+                    $rid = [string]$fsList[$removedIdx]["id"]
+                    $resolvedIds += $(if ($rid) { $rid } else { $fid })
+                    $fsList.RemoveAt($removedIdx)
+                }
+            } elseif ($op -eq "update") {
+                $foundIdx = -1
+                for ($i = 0; $i -lt $fsList.Count; $i++) {
+                    $ef = $fsList[$i]
+                    if ($fid -and ([string]$ef["id"]).ToUpper() -eq $fid) { $foundIdx = $i; break }
+                    if (-not $fid -and $fcont -and ([string]$ef["content"]).Contains($fcont)) { $foundIdx = $i; break }
+                }
+                if ($foundIdx -ge 0) {
+                    if ($fcont) { $fsList[$foundIdx]["content"] = $fcont }
+                    if ($fstat) { $fsList[$foundIdx]["status"] = $fstat }
+                    if ($ftrig) { $fsList[$foundIdx]["trigger_condition"] = $ftrig }
+                    $fsUpdCnt++
+                }
+            } elseif ($op -eq "add" -and $fcont) {
+                # Deduplicate by existing ID or near-identical content
+                $dupIdx = -1
+                for ($i = 0; $i -lt $fsList.Count; $i++) {
+                    if (($fid -and ([string]$fsList[$i]["id"]).ToUpper() -eq $fid) -or ([string]$fsList[$i]["content"]) -eq $fcont) {
+                        $dupIdx = $i; break
+                    }
+                }
+                if ($dupIdx -ge 0) {
+                    if ($fstat) { $fsList[$dupIdx]["status"] = $fstat }
+                    if ($ftrig) { $fsList[$dupIdx]["trigger_condition"] = $ftrig }
+                    $fsUpdCnt++
+                } else {
+                    if (-not $fid) {
+                        $maxNum = 0
+                        foreach ($ef in $fsList) {
+                            if (([string]$ef["id"]) -match '^F0*(\d+)$') {
+                                $n = [int]$Matches[1]
+                                if ($n -gt $maxNum) { $maxNum = $n }
+                            }
+                        }
+                        $fid = ("F{0:D2}" -f ($maxNum + 1))
+                    }
+                    $plantedStr = if ($ChapterNum -gt 0) { "第$('{0:D3}' -f $ChapterNum)章" } else { "-" }
+                    [void]$fsList.Add([ordered]@{
+                        id                = $fid
+                        content           = $fcont
+                        planted_chapter   = $plantedStr
+                        status            = if ($fstat) { $fstat } else { "新埋设" }
+                        trigger_condition = $ftrig
+                    })
+                    $fsAddCnt++
+                }
+            }
+        }
+    }
+    $L["foreshadows"] = @($fsList.ToArray())
+    if ($fsAddCnt -gt 0) { $summary += "+新伏笔: ${fsAddCnt}条" }
+    if ($fsUpdCnt -gt 0) { $summary += "推进伏笔: ${fsUpdCnt}条" }
+    if ($resolvedIds.Count -gt 0) { $summary += "回收伏笔: $($resolvedIds -join '、')" }
+
+    return @{
+        ledger               = $L
+        summary              = @($summary)
+        resolved_foreshadows = @($resolvedIds)
+    }
+}
+
+function Convert-TrackerMarkdownToLedgerViaLLM {
+    param(
+        [string]$TrackerMd,
+        $Characters,
+        [string]$VolumeName = "",
+        [int]$LastChapNum = 0,
+        [string]$LastChapTitle = "",
+        $Llm,
+        [string]$TaskId = ""
+    )
+    if ([string]::IsNullOrWhiteSpace($TrackerMd) -or $TrackerMd.Length -lt 40) {
+        $empty = New-EmptyStateLedger -VolumeName $VolumeName
+        $empty["last_chapter_num"] = $LastChapNum
+        $empty["last_chapter_title"] = $LastChapTitle
+        return $empty
+    }
+    $charRef = @()
+    foreach ($c in @($Characters)) {
+        if ($c -and $c.id) { $charRef += "- id=$($c.id) | name=$($c.name)" }
+    }
+    $sys = "你是小说状态数据结构化转换器。请把下方旧版 Markdown《02_记忆与状态追踪表》无损转为严格 JSON（只输出纯 JSON 对象，严禁任何解释或代码块围栏），完整保留所有角色的穿着仪容、心情余温、亲密边界、物品、伤势与留痕、位置、关系、隐秘与全部未回收伏笔！`n" +
+           "目标 JSON Schema：`n" +
+           '{"version":2,"last_chapter_num":0,"last_chapter_title":"","progress":{"volume":"","timeline":"","main_conflict":""},"scene_freeze":{"exact_time":"","exact_location":"","present_characters":[],"physical_state":"","environment":"","last_beat_hook":""},"characters":{"角色id":{"name":"","active":true,"location":"","attire":"","mood_residual":"","intimacy_boundary":"","status_tag":"","relationships":{"对方名":"关系描述"},"items":[],"physical_markers":[],"secrets_or_knowledge":[]}},"foreshadows":[{"id":"F01","content":"","planted_chapter":"","status":"","trigger_condition":""}],"next_hook":{"next_chapter_title":"","focus":"","outline_conflicts":[]}}'
+    $usr = "=== 已有角色卡 ID 映射参考 ===`n$(if ($charRef.Count -gt 0) { $charRef -join "`n" } else { '（无）' })`n`n=== 待转换的旧版追踪表 ===`n$TrackerMd"
+    $raw = Invoke-LLMOnce -System $sys -User $usr -Model $Llm.Model -Temp 0.1 -ApiBase $Llm.Cfg.ApiBase -ApiKey $Llm.Cfg.ApiKey -RequiresKey $Llm.Cfg.RequiresKey -Provider $Llm.Provider -MaxTokens 4096 -TaskId $TaskId
+    $parsed = Parse-LLMJsonSafe $raw
+    if ($null -eq $parsed) {
+        $fallback = New-EmptyStateLedger -VolumeName $VolumeName
+        $fallback["last_chapter_num"] = $LastChapNum
+        $fallback["last_chapter_title"] = $LastChapTitle
+        return $fallback
+    }
+    $norm = Normalize-StateLedger -RawLedger $parsed -VolumeName $VolumeName
+    if ($LastChapNum -gt 0 -and [int]$norm["last_chapter_num"] -le 0) { $norm["last_chapter_num"] = $LastChapNum }
+    if ($LastChapTitle -and -not $norm["last_chapter_title"]) { $norm["last_chapter_title"] = $LastChapTitle }
+    $norm["ledger_dirty"] = $false
+    return $norm
+}
+
+function Invoke-ChapterFactPatchViaLLM {
+    param(
+        $BaseLedger,
+        [string]$ChapterTitle,
+        [string]$ChapterContent,
+        $Characters,
+        [string]$CharTemplate,
+        [string]$AuditReport = "",
+        [bool]$ForRebuild = $false,
+        $Llm,
+        [string]$TaskId = ""
+    )
+    # Build compact character ID reference for matching & long-term stage transitions
+    $charRefLines = @()
+    foreach ($ch in @($Characters)) {
+        if (-not $ch -or -not $ch.id) { continue }
+        $isCore = ([string]$ch.tier).ToLower() -ne "minor"
+        $bName = Get-CharacterBaseName ([string]$ch.name)
+        $mentioned = ($bName -and $bName.Length -ge 2 -and $ChapterContent.Contains($bName))
+        if ($isCore -or $mentioned) {
+            $tTag = if ($isCore) { "core" } else { "minor" }
+            $curStage = Extract-CharacterStageSection ([string]$ch.content)
+            $stageShort = if ($curStage) { ($curStage -replace '[\r\n]+', ' / ').Trim() } else { "（暂无）" }
+            if ($stageShort.Length -gt 240) { $stageShort = $stageShort.Substring(0, 240) + "..." }
+            $charRefLines += "- id=$($ch.id) | name=$($ch.name) | role=$($ch.role) | tier=$tTag | 现有长期阶段：$stageShort"
+        }
+    }
+    $charsRefTxt = if ($charRefLines.Count -gt 0) { ($charRefLines | Select-Object -First 40) -join "`n" } else { "（暂无角色卡）" }
+    $baseLedgerJson = ConvertTo-Json -InputObject (Normalize-StateLedger -RawLedger $BaseLedger) -Depth 10
+
+    $rebuildExtra = if ($ForRebuild) {
+        "`n- 'contradictions': 若本章正文与【旧状态账本】中已有事实出现硬冲突/吃书（如已毁物品复现、伤势凭空消失、位置瞬移），逐条列出；无冲突则返回空数组 []。"
+    } else { "" }
+
+    $sys = "你是小说事实记账员（增量 JSON Patch 模式）。职责：仅依据【本章最终正文】已实际写出的事实，输出一份紧凑的增量 JSON 补丁，交由后端代码合并到 state_ledger.json 中。`n" +
+           "【核心铁律】`n" +
+           "1. 100% 忠于【本章最终正文】实际发生的事实，绝不脑补未写情节；未出场的角色、未变化的穿着/亲密边界/物品/伤势/伏笔，后端会自动 100% 原样保留，你在补丁里**无需重复抄写未变项**！`n" +
+           "2. scene_freeze 必须精确记录本章**最后一个画面**的时间、地点、在场人、穿着体态与物品伤势、环境氛围与定格钩子（供下一章无缝衔接）；`n" +
+           "3. character_deltas 仅列本章出场或状态发生真实变化的角色：`n" +
+           "   - attire：仅当本章发生换装、披衣、解扣、淋湿、衣着凌乱或整理时更新（未变勿填，自动继承）；`n" +
+           "   - mood_residual：记录该角色在本章结束时的真实心情余温与心理距离（供下一章开篇精准承接）；`n" +
+           "   - intimacy_boundary：仅当本章在称呼、肢体边界、亲密程度或心理防线上有实质推进/变化时更新（明确写清已到哪一步与未越过底线）；`n" +
+           "   - physical_markers_add / physical_markers_remove：记录新增外伤、短期留痕、疲惫/微醺/发烧等生理态，以及随时间跨度自然消退或痊愈的旧痕迹；items/secrets 同理用 *_add 与 *_remove；`n" +
+           "4. foreshadow_ops 支持 add（新埋）、update（推进，须填已有 id）、resolve（本章已明确揭晓回收，须填已有 id）；未涉及的旧伏笔不要输出；`n" +
+           "5. char_updates **极度克制**：仅当发生长期不可逆阶段跃迁（身份曝光、亲密关系跨大阶突破、公开/私下称呼永久改变、永久外形/印记变化）或有姓名且有实质戏份的新角色首次登场时才输出；单场穿着、瞬时情绪余温、短期留痕与小物品归账本管理，**严禁**写入 char_updates！执行 update_stage 时按『* 字段名：新值』只写变化字段或完整模板字段，后端会自动保留所有未变自定义字段。`n" +
+           "6. 顺便提取 used_imagery：本章最显眼的 2~5 个比喻/意象词根（如『生锈铁器』『电流窜过』『冰水浇头』），供后续去重冷却使用。$rebuildExtra`n" +
+           "7. 只输出一个严格合法的 JSON 对象（严禁代码块围栏、严禁任何额外说明文字）：`n" +
+           '{"progress":{"timeline":"","main_conflict":""},"scene_freeze":{"exact_time":"","exact_location":"","present_characters":[],"physical_state":"","environment":"","last_beat_hook":""},"character_deltas":[{"id":"","name":"","active":true,"location":"","attire":"","mood_residual":"","intimacy_boundary":"","status_tag":"","relationships_update":{},"items_add":[],"items_remove":[],"physical_markers_add":[],"physical_markers_remove":[],"secrets_add":[],"secrets_remove":[]}],"foreshadow_ops":[{"op":"add|update|resolve","id":"","content":"","status":"","trigger_condition":""}],"archive_line":"第XXX章《标题》：关键进展简述；已回收伏笔：无或Fxx","used_imagery":[],"char_updates":[{"action":"update_stage|create","id":"","name":"","role":"","tier":"core|minor","stage":"","content":""}]' + $(if ($ForRebuild) { ',"contradictions":[]' } else { '' }) + '}' +
+           "`n`n=== 本书角色卡模板（仅在 char_updates.action=create 时使用） ===`n$CharTemplate"
+    if ($AuditReport) {
+        $sys += "`n`n【脏记忆清洗】：结合下方审查报告，对旧账本里被指出属于吃书错误的状态，通过 *_remove / 覆盖字段一并纠正。"
+    }
+
+    $usrParts = @(
+        "=== 已有角色卡 ID 映射与长期阶段状态 ===`n$charsRefTxt",
+        "=== 本章前旧状态账本（state_ledger.json，未变化项无需重复输出） ===`n$baseLedgerJson"
+    )
+    if ($AuditReport) { $usrParts += "=== 本章防吃书审查报告 ===`n$AuditReport" }
+    $usrParts += "=== 本章最终正文【$ChapterTitle】（唯一事实依据） ===`n$ChapterContent"
+    $usr = $usrParts -join "`n`n"
+
+    $raw = Invoke-LLMOnce -System $sys -User $usr -Model $Llm.Model -Temp 0.15 -ApiBase $Llm.Cfg.ApiBase -ApiKey $Llm.Cfg.ApiKey -RequiresKey $Llm.Cfg.RequiresKey -Provider $Llm.Provider -MaxTokens 3072 -TaskId $TaskId
+    $parsed = Parse-LLMJsonSafe $raw
+    if ($null -eq $parsed) {
+        Write-ServerLog "WARN" "Step 5a JSON 解析失败，自动执行一次严格 JSON 修复重试..."
+        $retrySys = $sys + "`n`n【严格提醒】上一次输出未能通过 JSON 解析，本次必须以 { 开头、以 } 结尾，使用标准双引号，不得包含任何解释文字或尾随逗号！"
+        $raw2 = Invoke-LLMOnce -System $retrySys -User $usr -Model $Llm.Model -Temp 0.1 -ApiBase $Llm.Cfg.ApiBase -ApiKey $Llm.Cfg.ApiKey -RequiresKey $Llm.Cfg.RequiresKey -Provider $Llm.Provider -MaxTokens 3072 -TaskId $TaskId
+        $parsed = Parse-LLMJsonSafe $raw2
+    }
+    if ($null -eq $parsed) {
+        throw "状态记账模型返回内容无法解析为合法 JSON，请重试或手动编辑追踪表。"
+    }
+    return $parsed
+}
+
+function Invoke-NextHookPreviewViaLLM {
+    param(
+        $UpdatedLedger,
+        $NextOutlineObj,
+        $Llm,
+        [string]$TaskId = ""
+    )
+    if ($null -eq $NextOutlineObj -or -not $NextOutlineObj.content) { return $null }
+    $norm = Normalize-StateLedger -RawLedger $UpdatedLedger
+    $compactState = [ordered]@{
+        last_chapter_title = $norm["last_chapter_title"]
+        progress           = $norm["progress"]
+        scene_freeze       = $norm["scene_freeze"]
+        active_characters  = [ordered]@{}
+        foreshadows        = @($norm["foreshadows"])
+    }
+    foreach ($ck in $norm["characters"].Keys) {
+        $cv = $norm["characters"][$ck]
+        if ($cv -and ($null -eq $cv["active"] -or [bool]$cv["active"])) {
+            $compactState["active_characters"][$ck] = $cv
+        }
+    }
+    $stateJson = ConvertTo-Json -InputObject $compactState -Depth 8
+
+    $sys = "你是长篇连载章节衔接预演员。请拿【刚更新的最新状态账本（已落盘现实）】对照【下一章待写独立细纲】，输出严格 JSON（无代码块、无解释）：`n" +
+           '{"next_chapter_title":"下一章标题","focus":"60~100字下章推进焦点（承接最新物理定格并指向下一章核心推进增量）","outline_conflicts":["若下一章预设细纲与最新状态账本存在具体冲突，如位置/时间/物品/伤势/人际信息差对不上，逐条简明列出供导演卡校准；无冲突则返回空数组 []"]}'
+    $usr = "=== 最新状态账本（已发生现实） ===`n$stateJson`n`n=== 下一章待写独立细纲《$($NextOutlineObj.title)》 ===`n$($NextOutlineObj.content)"
+    try {
+        $raw = Invoke-LLMOnce -System $sys -User $usr -Model $Llm.Model -Temp 0.2 -ApiBase $Llm.Cfg.ApiBase -ApiKey $Llm.Cfg.ApiKey -RequiresKey $Llm.Cfg.RequiresKey -Provider $Llm.Provider -MaxTokens 800 -TaskId $TaskId
+        $parsed = Parse-LLMJsonSafe $raw
+        if ($null -ne $parsed -and ($parsed -is [System.Collections.IDictionary])) {
+            return $parsed
+        }
+    } catch {
+        Write-ServerLog "WARN" "Step 5b 下章衔接预演失败（已安全忽略）: $($_.Exception.Message)"
+    }
+    return $null
+}
+
+function Parse-SegmentedSceneCard {
+    param([string]$CardText)
+    if ([string]::IsNullOrWhiteSpace($CardText)) {
+        return [ordered]@{ global_brief = ""; segments = @() }
+    }
+    $lines = $CardText -split "`r?`n"
+    $globalLines = New-Object System.Collections.ArrayList
+    $segments = New-Object System.Collections.ArrayList
+    $curSeg = $null
+
+    foreach ($ln in $lines) {
+        if ($ln -match '^\s*(?:#{1,4}\s*)?(?:\*\*)?【\s*第\s*([0-9一二三四五六七八九十]+)\s*段(?:\s*[｜|：:\-]\s*([^】]+))?\s*】(?:\*\*)?\s*(.*)$') {
+            if ($null -ne $curSeg) {
+                $curSeg["body"] = (($curSeg["_lines"] -join "`n").Trim())
+                [void]$curSeg.Remove("_lines")
+                [void]$segments.Add($curSeg)
+            }
+            $rawIdx = $Matches[1]
+            $segIdx = if ($rawIdx -match '^\d+$') { [int]$rawIdx } else { Convert-ChineseNumToInt $rawIdx }
+            if ($segIdx -le 0) { $segIdx = $segments.Count + 1 }
+            $metaRaw = if ($Matches[2]) { $Matches[2].Trim() } else { "" }
+            $trailTxt = if ($Matches[3]) { $Matches[3].Trim() } else { "" }
+            $metaParts = @($metaRaw -split '[｜|]' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            $roleTxt = if ($metaParts.Count -ge 1) { $metaParts[0] } else { "推进段" }
+            $wordRange = "450~600字"
+            $mBudget = 1
+            foreach ($mp in $metaParts) {
+                if ($mp -match '\d+\s*[~～\-至]\s*\d+\s*字|约\s*\d+\s*字') { $wordRange = $mp }
+                if ($mp -match '比喻\s*[≤<=]\s*(\d+)') { $mBudget = [int]$Matches[1] }
+            }
+            $headerDisp = "第${segIdx}段" + $(if ($metaRaw) { "｜$metaRaw" } else { "" })
+            $segLines = New-Object System.Collections.ArrayList
+            if ($trailTxt) { [void]$segLines.Add($trailTxt) }
+            $curSeg = [ordered]@{
+                index           = $segIdx
+                header          = $headerDisp
+                role            = $roleTxt
+                word_range      = $wordRange
+                metaphor_budget = $mBudget
+                body            = ""
+                _lines          = $segLines
+            }
+            continue
+        }
+        if ($null -eq $curSeg) {
+            [void]$globalLines.Add($ln)
+        } else {
+            [void]$curSeg["_lines"].Add($ln)
+        }
+    }
+    if ($null -ne $curSeg) {
+        $curSeg["body"] = (($curSeg["_lines"] -join "`n").Trim())
+        [void]$curSeg.Remove("_lines")
+        [void]$segments.Add($curSeg)
+    }
+
+    return [ordered]@{
+        global_brief = (($globalLines -join "`n").Trim())
+        segments     = @($segments.ToArray())
+    }
+}
+
+# ==============================================================================
+# PHASE 3: DYNAMIC STYLE COOLDOWN LEDGER (Metaphors / Micro-Tics / Hot Phrases)
+# ==============================================================================
+
+function Read-StyleCooldown {
+    param([string]$BookDir, [int]$DefaultWindow = 3)
+    $empty = [ordered]@{
+        version         = 1
+        window_chapters = [Math]::Max(1, [Math]::Min(10, $DefaultWindow))
+        records         = @()
+    }
+    if (-not $BookDir) { return $empty }
+    $p = Join-Path $BookDir "style_cooldown.json"
+    if (-not (Test-Path $p -PathType Leaf)) { return $empty }
+    try {
+        $raw = Read-TextSafe $p
+        if ([string]::IsNullOrWhiteSpace($raw)) { return $empty }
+        $parsed = ConvertTo-OrderedData ($raw | ConvertFrom-Json)
+        if (-not ($parsed -is [System.Collections.IDictionary])) { return $empty }
+        $win = if ($parsed.Contains("window_chapters") -and [int]$parsed["window_chapters"] -gt 0) { [int]$parsed["window_chapters"] } else { $DefaultWindow }
+        $recs = @()
+        if ($parsed.Contains("records") -and $null -ne $parsed["records"]) {
+            foreach ($r in @($parsed["records"])) {
+                if (-not ($r -is [System.Collections.IDictionary])) { continue }
+                $cn = if ($r.Contains("chapter_num") -and $null -ne $r["chapter_num"]) { [int]$r["chapter_num"] } else { 0 }
+                if ($cn -le 0) { continue }
+                $mr = @(); if ($r.Contains("metaphor_roots") -and $null -ne $r["metaphor_roots"]) { $mr = @($r["metaphor_roots"] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) }
+                $mt = @(); if ($r.Contains("micro_tics") -and $null -ne $r["micro_tics"]) { $mt = @($r["micro_tics"] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) }
+                $hp = @(); if ($r.Contains("hot_phrases") -and $null -ne $r["hot_phrases"]) { $hp = @($r["hot_phrases"] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) }
+                $recs += [ordered]@{
+                    chapter_num    = $cn
+                    metaphor_roots = @($mr)
+                    micro_tics     = @($mt)
+                    hot_phrases    = @($hp)
+                }
+            }
+        }
+        return [ordered]@{
+            version         = 1
+            window_chapters = [Math]::Max(1, [Math]::Min(10, $win))
+            records         = @($recs | Sort-Object { [int]$_["chapter_num"] })
+        }
+    } catch {
+        Write-ServerLog "WARN" "读取 style_cooldown.json 失败 ($p): $($_.Exception.Message)"
+        return $empty
+    }
+}
+
+function Write-StyleCooldown {
+    param([string]$BookDir, $CooldownObj)
+    if (-not $BookDir -or $null -eq $CooldownObj) { return }
+    $p = Join-Path $BookDir "style_cooldown.json"
+    $json = ConvertTo-Json -InputObject $CooldownObj -Depth 8
+    Write-TextSafe $p $json
+}
+
+function Extract-StyleCooldownItemsFromText {
+    param([string]$Text)
+    $metaphors = New-Object System.Collections.ArrayList
+    $tics = New-Object System.Collections.ArrayList
+    $hotPhrases = New-Object System.Collections.ArrayList
+    if ([string]::IsNullOrWhiteSpace($Text)) {
+        return [ordered]@{ metaphor_roots = @(); micro_tics = @(); hot_phrases = @() }
+    }
+
+    # Strip chapter heading line
+    $body = ($Text -replace '^\s*#[^\r\n]*\r?\n*', '').Trim()
+
+    # 1. Deterministic simile / metaphor vehicle extractor
+    $stopMetaphors = @("什么", "这样", "那样", "之前", "刚才", "平时", "往常", "一样", "一般", "似的", "一个", "一种", "一片", "有人", "没人", "空气", "自己", "他们", "我们", "你们", "这个", "那个", "现在", "当初", "从前", "今天", "昨天")
+    $simMatches = [regex]::Matches($body, '(?:就像|好似|仿佛|宛如|如同|犹如|像是|像)(?:一[道把根团股片颗只枚条层阵块柄口阵])?([\u4e00-\u9fa5]{2,9})(?:一样|一般|似的|般)?')
+    foreach ($m in $simMatches) {
+        $cand = ([string]$m.Groups[1].Value).Trim()
+        # Trim common leading particles
+        $cand = ($cand -replace '^(?:被|把|在|从|着|了|的|是|有|要|能|会|也|都|还|很|太)', '').Trim()
+        if ($cand.Length -lt 2) { continue }
+        if ($cand.Length -gt 7) { $cand = $cand.Substring(0, 7) }
+        $isStop = $false
+        foreach ($sw in $stopMetaphors) {
+            if ($cand -eq $sw -or $cand.StartsWith($sw)) { $isStop = $true; break }
+        }
+        if (-not $isStop -and -not $metaphors.Contains($cand)) {
+            [void]$metaphors.Add($cand)
+            if ($metaphors.Count -ge 14) { break }
+        }
+    }
+
+    # 2. Curated high-frequency RP/novel micro-tic & cliché scanner
+    $ticPatterns = @(
+        @{ tag = "喉结滚动/微动"; pat = '喉结[\u4e00-\u9fa5]{0,3}' },
+        @{ tag = "指节泛白/收紧"; pat = '指节[\u4e00-\u9fa5]{0,3}' },
+        @{ tag = "瞳孔骤缩/一缩"; pat = '瞳孔[\u4e00-\u9fa5]{0,3}' },
+        @{ tag = "呼吸一滞"; pat = '呼吸(?:猛地|骤然|微微)?一滞' },
+        @{ tag = "嘴角勾起"; pat = '嘴角(?:微微|缓缓)?勾起' },
+        @{ tag = "眼底闪过"; pat = '眼底(?:骤然|微微)?闪过' },
+        @{ tag = "空气凝固"; pat = '空气(?:仿佛|陡然|几乎)?凝固' },
+        @{ tag = "不带一丝温度"; pat = '不带一丝温度|毫无温度' },
+        @{ tag = "微微一顿"; pat = '(?:身形|脚步|动作|话音)?微微一顿' },
+        @{ tag = "令人窒息"; pat = '令人窒息|让人窒息' },
+        @{ tag = "电流/过电感"; pat = '电流(?:般|一样|似的)?|过电(?:般|似的)?' },
+        @{ tag = "冰水/冷水浇头"; pat = '(?:冰|冷)水(?:从头)?浇' },
+        @{ tag = "生锈/钝刀意象"; pat = '生锈的|钝刀|刀锋般|如刀刃' },
+        @{ tag = "脊背发凉/窜凉"; pat = '脊背(?:发凉|一凉|窜|泛起)' },
+        @{ tag = "青筋暴起/微跳"; pat = '青筋(?:暴起|微跳|凸起|浮现)' },
+        @{ tag = "牙关紧咬"; pat = '(?:咬紧)?牙关' },
+        @{ tag = "心头一紧/一沉"; pat = '心头(?:猛地|骤然)?一[紧沉颤]' },
+        @{ tag = "浑身一僵"; pat = '(?:浑身|脊背|身体)一僵' },
+        @{ tag = "唇角微扬"; pat = '唇角(?:微扬|轻挑|一勾)' },
+        @{ tag = "目光/视线如刃"; pat = '(?:目光|视线|眼神)(?:如刃|如刀|像刀)' }
+    )
+    foreach ($tp in $ticPatterns) {
+        $hits = [regex]::Matches($body, $tp.pat)
+        if ($hits.Count -ge 1 -and -not $tics.Contains($tp.tag)) {
+            [void]$tics.Add($tp.tag)
+        }
+    }
+
+    # 3. Repeated 4-char narrative phrases inside non-dialogue narration (>= 2 occurrences)
+    $narrationOnly = [regex]::Replace($body, '[“「][^”」]*[”」]', ' ')
+    $chunks = [regex]::Split($narrationOnly, '[^\u4e00-\u9fa5]+')
+    $freq = @{}
+    foreach ($ck in $chunks) {
+        if ($ck.Length -lt 4) { continue }
+        for ($i = 0; $i -le ($ck.Length - 4); $i++) {
+            $gram = $ck.Substring($i, 4)
+            if ($gram -match '(?:的是|了一|一个|没有|知道|什么|自己|已经|但是|可是|因为|所以|看着|听到|说道|问道|摇了|点了|笑了|看了|声音|时候|地方|东西|表情|目光|眼神)') { continue }
+            if ($freq.ContainsKey($gram)) { $freq[$gram] = $freq[$gram] + 1 } else { $freq[$gram] = 1 }
+        }
+    }
+    $topRepeated = @($freq.GetEnumerator() | Where-Object { $_.Value -ge 2 } | Sort-Object Value -Descending | Select-Object -First 8)
+    foreach ($tr in $topRepeated) {
+        $g = [string]$tr.Key
+        $overlap = $false
+        foreach ($ex in $hotPhrases) {
+            if ($ex.Contains($g) -or $g.Contains($ex)) { $overlap = $true; break }
+        }
+        if (-not $overlap) { [void]$hotPhrases.Add($g) }
+    }
+
+    return [ordered]@{
+        metaphor_roots = @($metaphors.ToArray())
+        micro_tics     = @($tics.ToArray())
+        hot_phrases    = @($hotPhrases.ToArray())
+    }
+}
+
+function Update-StyleCooldownForChapter {
+    param(
+        [string]$BookDir,
+        [int]$ChapterNum,
+        [string]$ChapterText = "",
+        [array]$AiImagery = @(),
+        [int]$WindowChapters = 3
+    )
+    if (-not $BookDir -or $ChapterNum -le 0) { return }
+    $cd = Read-StyleCooldown -BookDir $BookDir -DefaultWindow $WindowChapters
+    if ($WindowChapters -gt 0) { $cd["window_chapters"] = [Math]::Max(1, [Math]::Min(10, $WindowChapters)) }
+
+    $extracted = if ($ChapterText) { Extract-StyleCooldownItemsFromText -Text $ChapterText } else { [ordered]@{ metaphor_roots = @(); micro_tics = @(); hot_phrases = @() } }
+    $records = New-Object System.Collections.ArrayList
+    $existingRec = $null
+    foreach ($r in @($cd["records"])) {
+        if ([int]$r["chapter_num"] -eq $ChapterNum) {
+            $existingRec = $r
+        } else {
+            [void]$records.Add($r)
+        }
+    }
+
+    $mr = @()
+    $mt = @()
+    $hp = @()
+    if ($existingRec) {
+        $mr = @($existingRec["metaphor_roots"])
+        $mt = @($existingRec["micro_tics"])
+        $hp = @($existingRec["hot_phrases"])
+    }
+    # Merge AI-extracted imagery first (highest semantic precision), then regex metaphors
+    $aiClean = @($AiImagery | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -and $_.Length -ge 2 -and $_ -notmatch '^(无|none)$' })
+    $mr = Add-UniqueItemsToList -SourceList $aiClean -ToAdd $mr
+    $mr = Add-UniqueItemsToList -SourceList $mr -ToAdd @($extracted["metaphor_roots"])
+    $mt = Add-UniqueItemsToList -SourceList $mt -ToAdd @($extracted["micro_tics"])
+    $hp = Add-UniqueItemsToList -SourceList $hp -ToAdd @($extracted["hot_phrases"])
+
+    $newRec = [ordered]@{
+        chapter_num    = $ChapterNum
+        metaphor_roots = @($mr | Select-Object -First 16)
+        micro_tics     = @($mt | Select-Object -First 14)
+        hot_phrases    = @($hp | Select-Object -First 10)
+    }
+    [void]$records.Add($newRec)
+    $sorted = @($records.ToArray() | Sort-Object { [int]$_["chapter_num"] })
+    $keepMax = [Math]::Max(15, [int]$cd["window_chapters"] * 3)
+    if ($sorted.Count -gt $keepMax) {
+        $sorted = @($sorted | Select-Object -Last $keepMax)
+    }
+    $cd["records"] = @($sorted)
+    Write-StyleCooldown -BookDir $BookDir -CooldownObj $cd
+}
+
+function Trim-StyleCooldownFromChapter {
+    param([string]$BookDir, [int]$FromChapterNum)
+    if (-not $BookDir -or $FromChapterNum -le 0) { return }
+    $p = Join-Path $BookDir "style_cooldown.json"
+    if (-not (Test-Path $p -PathType Leaf)) { return }
+    $cd = Read-StyleCooldown -BookDir $BookDir
+    $kept = @($cd["records"] | Where-Object { [int]$_["chapter_num"] -lt $FromChapterNum })
+    $cd["records"] = @($kept)
+    Write-StyleCooldown -BookDir $BookDir -CooldownObj $cd
+}
+
+function Get-ActiveCooldownTerms {
+    param(
+        [string]$BookDir,
+        [string]$CurrentChapterSoFar = "",
+        [array]$ExtraTerms = @(),
+        [int]$WindowChapters = 3,
+        [int]$MaxTerms = 18
+    )
+    $result = New-Object System.Collections.ArrayList
+    $addTerm = {
+        param([string]$t)
+        $ts = $t.Trim()
+        if ($ts -and $ts.Length -ge 2 -and -not $result.Contains($ts) -and $result.Count -lt $MaxTerms) {
+            [void]$result.Add($ts)
+        }
+    }
+
+    # Priority 1: Current chapter already-written segments' AI imagery & regex hits (prevents intra-chapter repeat!)
+    foreach ($et in @($ExtraTerms)) {
+        if ($et) { & $addTerm ([string]$et) }
+    }
+    if ($CurrentChapterSoFar) {
+        $curEx = Extract-StyleCooldownItemsFromText -Text $CurrentChapterSoFar
+        foreach ($m in @($curEx["metaphor_roots"])) { & $addTerm ([string]$m) }
+        foreach ($t in @($curEx["micro_tics"])) { & $addTerm ([string]$t) }
+        foreach ($h in @($curEx["hot_phrases"])) { & $addTerm ([string]$h) }
+    }
+
+    # Priority 2: Recent WindowChapters from style_cooldown.json (newest first; repeated tics prioritized)
+    if ($BookDir) {
+        $cd = Read-StyleCooldown -BookDir $BookDir -DefaultWindow $WindowChapters
+        $effWin = if ($WindowChapters -gt 0) { $WindowChapters } else { [int]$cd["window_chapters"] }
+        $recent = @($cd["records"] | Sort-Object { [int]$_["chapter_num"] } -Descending | Select-Object -First $effWin)
+        $ticCounts = @{}
+        foreach ($r in $recent) {
+            foreach ($t in @($r["micro_tics"])) {
+                $ts = ([string]$t).Trim()
+                if ($ts) { $ticCounts[$ts] = if ($ticCounts.ContainsKey($ts)) { $ticCounts[$ts] + 1 } else { 1 } }
+            }
+        }
+        foreach ($kv in ($ticCounts.GetEnumerator() | Where-Object { $_.Value -ge 2 } | Sort-Object Value -Descending)) {
+            & $addTerm ([string]$kv.Key)
+        }
+        foreach ($r in $recent) {
+            foreach ($m in @($r["metaphor_roots"])) { & $addTerm ([string]$m) }
+        }
+        foreach ($r in $recent) {
+            foreach ($t in @($r["micro_tics"])) { & $addTerm ([string]$t) }
+            foreach ($h in @($r["hot_phrases"])) { & $addTerm ([string]$h) }
+        }
+    }
+    return @($result.ToArray())
+}
+
+function Get-StyleCooldownSummary {
+    param([string]$BookDir, [int]$WindowChapters = 3)
+    $cd = Read-StyleCooldown -BookDir $BookDir -DefaultWindow $WindowChapters
+    $terms = @(Get-ActiveCooldownTerms -BookDir $BookDir -WindowChapters ([int]$cd["window_chapters"]) -MaxTerms 18)
+    return [ordered]@{
+        window_chapters    = [int]$cd["window_chapters"]
+        record_count       = @($cd["records"]).Count
+        active_terms_count = $terms.Count
+        top_terms          = @($terms | Select-Object -First 12)
+    }
 }
 
 function Format-WorldbuildTranscript {
@@ -2364,10 +3891,11 @@ function Invoke-HttpRequest {
                         if ($cleanTag.Length -gt 36) { $cleanTag = $cleanTag.Substring(0, 36) }
                         if ($cleanTag) { $tagSuffix = "__" + $cleanTag }
                     }
-                    # Always snapshot character stages right BEFORE applying a chapter's updates (supports lossless rewind!)
+                    # Always snapshot character stages & state_ledger right BEFORE applying a chapter's updates (supports lossless rewind!)
                     if ($tagSuffix -match '^__before_第') {
                         try { Save-CharacterStageSnapshot -BookDir $bDir -TagSuffix $tagSuffix } catch {}
                     }
+                    try { Save-StateLedgerSnapshot -BookDir $bDir -TagSuffix $tagSuffix } catch {}
                     if (Test-Path $docPath) {
                         $prevDoc = Read-TextSafe $docPath
                         if ($prevDoc -and $prevDoc -ne $newDocContent) {
@@ -2389,12 +3917,35 @@ function Invoke-HttpRequest {
                 Write-TextSafe $docPath $newDocContent
                 $charApplied = @()
                 if ($docKey -eq "tracker") {
+                    # Persist atomic state_ledger.json when provided; otherwise mark existing ledger dirty so manual MD edits are never overwritten
+                    if ($null -ne $body.proposed_ledger) {
+                        try {
+                            $normLedger = Normalize-StateLedger -RawLedger $body.proposed_ledger
+                            $normLedger["ledger_dirty"] = $false
+                            Write-StateLedger -BookDir $bDir -Ledger $normLedger
+                        } catch {
+                            Write-ServerLog "WARN" "写入 state_ledger.json 失败: $($_.Exception.Message)"
+                        }
+                    } else {
+                        try {
+                            $exLedger = Read-StateLedger -BookDir $bDir
+                            if ($null -ne $exLedger) {
+                                $exLedger["ledger_dirty"] = $true
+                                Write-StateLedger -BookDir $bDir -Ledger $exLedger
+                            }
+                        } catch {}
+                    }
                     $syncedNum = if ($body.synced_chapter_num -and [int]$body.synced_chapter_num -gt 0) { [int]$body.synced_chapter_num } else { 0 }
                     if ($syncedNum -le 0 -and $body.backup_tag) {
                         $syncedNum = Get-ChapterNumberFromText ([string]$body.backup_tag)
                     }
                     if ($syncedNum -gt 0) {
                         Update-BookMetaSyncedChapter -BookDir $bDir -SyncedChapNum $syncedNum -SyncedFilename ([string]$body.backup_tag)
+                    }
+                    if ($body.used_imagery -and $syncedNum -gt 0 -and (Get-Command Update-StyleCooldownForChapter -ErrorAction SilentlyContinue)) {
+                        try {
+                            Update-StyleCooldownForChapter -BookDir $bDir -ChapterNum $syncedNum -ChapterText "" -AiImagery @($body.used_imagery)
+                        } catch {}
                     }
                     $archLine = if ($body.archive_line) { ([string]$body.archive_line).Trim() } else { "" }
                     if ($archLine) {
@@ -2413,7 +3964,7 @@ function Invoke-HttpRequest {
                 continue
             }
 
-            # Rebuild hot memory tracker & cold archive from a specified chapter onward (handles rewritten old chapters, gap fills, or missed syncs)
+            # Rebuild hot memory ledger, tracker, cooldown & cold archive from a specified chapter onward (lossless per-chapter JSON Patch replay!)
             if ($method -eq "POST" -and $path -eq "/api/projects/rebuild_memory_from") {
                 $body = Read-RequestJson $req
                 $llm = Resolve-LLMRequest $body
@@ -2428,120 +3979,117 @@ function Invoke-HttpRequest {
                 if (-not $vInfo.Volume) { throw "未找到有效分卷" }
                 $volName = $vInfo.Name
                 $fromNum = if ($body.from_chapter_num -and [int]$body.from_chapter_num -gt 0) { [int]$body.from_chapter_num } else { 1 }
+                $bookTitle = if ($detail.meta -and $detail.meta.title) { [string]$detail.meta.title } else { $bookId }
 
                 $targetChaps = @($vInfo.Volume.chapters | Where-Object { $_.chapter_num -ge $fromNum } | Sort-Object chapter_num)
                 if ($targetChaps.Count -eq 0) { throw "在分卷【$volName】中未找到第 $fromNum 章及之后的已存正文。" }
 
-                # Locate clean pre-chapter snapshot for $fromNum (if available)
+                # Locate clean pre-chapter snapshot (prefer ledger snapshot, fallback to tracker markdown snapshot)
+                $ledgerSnap = Find-PreChapterLedgerSnapshot -BookDir $bDir -ChapterNum $fromNum
                 $snapFile = Find-PreChapterTrackerSnapshot -BookDir $bDir -ChapterNum $fromNum
-                $runningTracker = if ($snapFile) { Read-TextSafe $snapFile.FullName } else { "" }
-                $usedSnapName = if ($snapFile) { $snapFile.Name } else { "无对应快照（从设定圣经+选定章起重建）" }
+                $runningLedger = $null
+                $usedSnapName = ""
+                if ($ledgerSnap) {
+                    try {
+                        $runningLedger = Normalize-StateLedger -RawLedger ((Read-TextSafe $ledgerSnap.FullName) | ConvertFrom-Json) -VolumeName $volName
+                        $usedSnapName = $ledgerSnap.Name
+                    } catch {}
+                }
+                if ($null -eq $runningLedger) {
+                    if ($snapFile) {
+                        $usedSnapName = $snapFile.Name
+                        $runningLedger = Convert-TrackerMarkdownToLedgerViaLLM -TrackerMd (Read-TextSafe $snapFile.FullName) -Characters $detail.characters -VolumeName $volName -LastChapNum ([Math]::Max(0, $fromNum - 1)) -Llm $llm -TaskId ([string]$body.task_id)
+                    } else {
+                        $usedSnapName = "无对应快照（从空白账本+选定章起原子重建）"
+                        $runningLedger = New-EmptyStateLedger -VolumeName $volName
+                    }
+                }
 
-                # Backup current tracker before overwriting
+                # Backup current tracker & ledger before overwriting
                 $curTrackerPath = Join-Path $bDir "02_记忆与状态追踪表.md"
                 if (Test-Path $curTrackerPath) {
                     $bakDir = Join-Path $bDir "_backups"
                     if (-not (Test-Path $bakDir)) { New-Item -ItemType Directory -Path $bakDir -Force | Out-Null }
                     Write-TextSafe (Join-Path $bakDir ("tracker_" + (Get-Date -Format "yyyyMMdd_HHmmss_fff") + "__before_rebuild.md")) (Read-TextSafe $curTrackerPath)
                 }
+                try { Save-StateLedgerSnapshot -BookDir $bDir -TagSuffix "__before_rebuild" } catch {}
+                if (Get-Command Trim-StyleCooldownFromChapter -ErrorAction SilentlyContinue) {
+                    try { Trim-StyleCooldownFromChapter -BookDir $bDir -FromChapterNum $fromNum } catch {}
+                }
 
-                # Replay chapters in chunks of up to 6 chapters (fast & lossless on DeepSeek 1M ctx)
-                $batchSize = 6
                 $allArchiveLines = @()
                 $allImpacts = @()
                 $rebuildCharApplied = @()
                 $charTplRebuild = Get-BookCharacterTemplate -BookDir $bDir
-                $orderedRebuildChars = @(
-                    @($detail.characters | Where-Object { $_ -and $_.id -and ([string]$_.tier).ToLower() -ne "minor" }) +
-                    @($detail.characters | Where-Object { $_ -and $_.id -and ([string]$_.tier).ToLower() -eq "minor" })
-                ) | Select-Object -First 40
-                $rebuildCharsSummary = @()
-                foreach ($rc in $orderedRebuildChars) {
-                    $rTier = if (([string]$rc.tier).ToLower() -eq "minor") { "minor" } else { "core" }
-                    $rStage = Extract-CharacterStageSection ([string]$rc.content)
-                    if ($rStage) {
-                        $indentedStage = (($rStage -split "`r?`n") | ForEach-Object { "  $_" }) -join "`n"
-                        $rebuildCharsSummary += "- id=$($rc.id) | name=$($rc.name) | role=$($rc.role) | tier=$rTier`n  现有【当前阶段状态】：`n$indentedStage"
-                    } else {
-                        $rebuildCharsSummary += "- id=$($rc.id) | name=$($rc.name) | role=$($rc.role) | tier=$rTier`n  现有【当前阶段状态】：（暂无）"
-                    }
-                }
-                $rebuildCharsList = $rebuildCharsSummary -join "`n"
                 $totalCount = $targetChaps.Count
-                for ($offset = 0; $offset -lt $totalCount; $offset += $batchSize) {
-                    $endIdx = [Math]::Min($offset + $batchSize - 1, $totalCount - 1)
-                    $chunk = @($targetChaps[$offset..$endIdx])
-                    $isLastChunk = ($endIdx -eq ($totalCount - 1))
-                    $lastInChunk = $chunk[$chunk.Count - 1]
-                    $coNext = $null
-                    if ($isLastChunk) {
-                        $coCtx = Get-ActiveChapterOutlineContext -Detail $detail -VolumeName $volName -ChapterNum ([int]$lastInChunk.chapter_num)
-                        $coNext = $coCtx.Next
+
+                for ($ci = 0; $ci -lt $totalCount; $ci++) {
+                    $ch = $targetChaps[$ci]
+                    $cPath = Join-Path $bDir ("chapters\" + $ch.rel_path)
+                    $cTxt = Read-TextSafe $cPath
+                    $cTitle = ($ch.filename -replace '\.md$', '')
+                    $cNum = [int]$ch.chapter_num
+
+                    if ([string]$body.task_id) {
+                        Update-LiveTaskProgress -TaskId ([string]$body.task_id) -Status "running" -Stage "🔄 原子重放第 $($ci + 1)/$totalCount 章（$cTitle）..." -Chars 0 -ThinkChars 0 -Preview "" -Attempt 1
                     }
+                    $curChars = @(Read-JsonDir (Join-Path $bDir "characters"))
+                    $patch = Invoke-ChapterFactPatchViaLLM -BaseLedger $runningLedger -ChapterTitle $cTitle -ChapterContent $cTxt -Characters $curChars -CharTemplate $charTplRebuild -AuditReport "" -ForRebuild $true -Llm $llm -TaskId ([string]$body.task_id)
+                    $mergeRes = Merge-StateLedgerPatch -BaseLedger $runningLedger -Patch $patch -ChapterNum $cNum -ChapterTitle $cTitle -VolumeName $volName
+                    $runningLedger = $mergeRes.ledger
 
-                    $chapBlocks = @()
-                    foreach ($ch in $chunk) {
-                        $cPath = Join-Path $bDir ("chapters\" + $ch.rel_path)
-                        $cTxt = Read-TextSafe $cPath
-                        $chapBlocks += "=== 正文：$($ch.filename) ===`n$cTxt"
+                    if ($patch.Contains("archive_line") -and ([string]$patch["archive_line"]).Trim()) {
+                        $allArchiveLines += ([string]$patch["archive_line"]).Trim()
                     }
-
-                    $charRebuildSpec = if ($isLastChunk) {
-                        "`n<<<CHAR_UPDATES>>>`n（对照最新正文与下方已有角色卡的现有【当前阶段状态】，若角色发生阶段跃迁、身份/关系水位变化、外形/成长/标志饰物变化、不可逆身体状态/印记变化或核心诉求转向需要校准，或出现了有戏份的新配角，按如下格式输出；无变化写『无』。执行 update_stage 时必须严格保留原【当前阶段状态】与本书模板的全部子字段结构：只更新发生变化的字段，未变化字段如身高/三围/已有印记等必须原样继承，严禁漏删旧字段或合并成散文：）`n<<<CHAR_ITEM>>>`n<<<ACTION>>>update_stage 或 create`n<<<ID>>>已有id或新英文id`n<<<NAME>>>角色名`n<<<ROLE>>>定位(create必填)`n<<<TIER>>>core或minor`n<<<STAGE>>>更新后的完整【当前阶段状态】字段内容(update_stage必填，保留全部字段、原样继承未变项、覆盖变化项，无需重复写『【当前阶段状态】』标题)`n<<<CONTENT>>>按本书角色卡模板填写(create必填)`n<<<END_CHAR_ITEM>>>`n`n=== 本书角色卡模板 ===`n$charTplRebuild"
-                    } else { "" }
-
-                    $sys = "你是小说连载记忆重建与连续性核查管理员。作者可能刚重写了其中某章、补写了漏章或需要补同步记忆。请基于【起始干净追踪表】与下方按时间顺序排列的【最新磁盘正文】，顺序重算出一份紧凑准确的【热态记忆追踪表】（800~1800字防膨胀）。`n" +
-                           "输出格式（严禁代码块或多余寒暄）：`n" +
-                           "先输出完整 Markdown 四节热态追踪表：`n" +
-                           "- ## 1. 当前进度与局面（≤150字，覆盖更新到本批最新章）`n" +
-                           "- ## 2. 活跃角色当前态（表：角色 | 当前位置/身份 | 关系水位与心态 | 持有物/伤势/隐秘）`n" +
-                           "- ## 3. 活跃伏笔账本（表：ID | 伏笔内容 | 埋设章 | 进度 | 触发/回收条件；已回收直接删除）`n" +
-                           "- ## 4. 上章定格与下章衔接（上章收尾定格 / 下章推进焦点）`n" +
-                           "然后在末尾附标记：`n" +
-                           "<<<ARCHIVE_LINES>>>`n（每章一行冷归档摘要，格式：第XXX章《标题》：关键进展；已回收伏笔：Fxx）`n" +
-                           "<<<IMPACT_REPORT>>>`n（若这批章节之间出现前后矛盾/因重写前章导致后续章节吃书，逐条简明列出；若连贯无冲突则写『无冲突』）$charRebuildSpec"
-
-                    $usrParts = @()
-                    if ($detail.bible) { $usrParts += "=== 设定圣经 ===`n$($detail.bible)" }
-                    if ($isLastChunk -and $rebuildCharsList) { $usrParts += "=== 已有角色卡与现有【当前阶段状态】（增量更新基准） ===`n$rebuildCharsList" }
-                    if ($runningTracker.Trim()) { $usrParts += "=== 起始干净记忆追踪表 ===`n$runningTracker" }
-                    if ($coNext) { $usrParts += "=== 下一章待写细纲《$($coNext.title)》（供第4节下章衔接参考） ===`n$($coNext.content)" }
-                    $usrParts += ($chapBlocks -join "`n`n")
-
-                    $rawRebuild = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.2 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id)
-                    $cleanOut = Clean-MarkdownFence (Strip-ThinkTags $rawRebuild)
-
-                    $archChunk = ""
-                    $impChunk = ""
-                    if ($cleanOut -match '(?s)<<<ARCHIVE_LINES>>>(.*?)(?=<<<IMPACT_REPORT>>>|<<<CHAR_UPDATES>>>|\z)') {
-                        $archChunk = $Matches[1].Trim()
-                    }
-                    if ($cleanOut -match '(?s)<<<IMPACT_REPORT>>>(.*?)(?=<<<CHAR_UPDATES>>>|\z)') {
-                        $impChunk = $Matches[1].Trim()
-                    }
-                    if ($isLastChunk -and $cleanOut -match '(?s)<<<CHAR_UPDATES>>>(.*?)\z') {
-                        $parsedCu = Parse-TrackerSyncExtras ("placeholder`n<<<CHAR_UPDATES>>>`n" + $Matches[1])
-                        if ($parsedCu.char_updates -and $parsedCu.char_updates.Count -gt 0) {
-                            try { $rebuildCharApplied = @(Apply-CharacterSyncUpdates -BookDir $bDir -Updates $parsedCu.char_updates) } catch {}
+                    if ($patch.Contains("contradictions") -and $null -ne $patch["contradictions"]) {
+                        foreach ($cd in @($patch["contradictions"])) {
+                            $cds = ([string]$cd).Trim()
+                            if ($cds -and $cds -notmatch '^(无|无冲突|无问题|none)$') {
+                                $allImpacts += "[$cTitle] $cds"
+                            }
                         }
                     }
-                    $runningTracker = (($cleanOut -replace '(?s)\s*<<<ARCHIVE_LINES>>>.*\z', '') -replace '(?s)\s*<<<IMPACT_REPORT>>>.*\z', '' -replace '(?s)\s*<<<CHAR_UPDATES>>>.*\z', '').Trim()
-
-                    if ($archChunk) {
-                        foreach ($al in ($archChunk -split "`r?`n")) {
-                            $t = ($al -replace '^[-*]\s*', '').Trim()
-                            if ($t) { $allArchiveLines += $t }
+                    if ($patch.Contains("char_updates") -and $null -ne $patch["char_updates"]) {
+                        $cuArr = @()
+                        foreach ($cu in @($patch["char_updates"])) {
+                            if (-not ($cu -is [System.Collections.IDictionary])) { continue }
+                            $act = if ($cu.Contains("action")) { ([string]$cu["action"]).Trim().ToLower() } else { "" }
+                            $cid = if ($cu.Contains("id") -and $cu["id"]) { Sanitize-Id ([string]$cu["id"]) } else { "" }
+                            $cname = if ($cu.Contains("name") -and $cu["name"]) { ([string]$cu["name"]).Trim() } else { "" }
+                            if (-not $cname -and -not $cid) { continue }
+                            if ($act -eq "create" -and $cu.Contains("content") -and ([string]$cu["content"]).Trim()) {
+                                $cuArr += [ordered]@{ action = "create"; id = $cid; name = $cname; role = $(if ($cu.Contains("role") -and $cu["role"]) { [string]$cu["role"] } else { "配角" }); tier = $(if ($cu.Contains("tier") -and ([string]$cu["tier"]).ToLower() -eq "core") { "core" } else { "minor" }); content = ([string]$cu["content"]).Trim() }
+                            } elseif ($act -eq "update_stage" -and $cu.Contains("stage") -and ([string]$cu["stage"]).Trim()) {
+                                $cuArr += [ordered]@{ action = "update_stage"; id = $cid; name = $cname; stage = ([string]$cu["stage"]).Trim() }
+                            }
+                        }
+                        if ($cuArr.Count -gt 0) {
+                            try { $rebuildCharApplied += @(Apply-CharacterSyncUpdates -BookDir $bDir -Updates $cuArr) } catch {}
                         }
                     }
-                    if ($impChunk -and $impChunk -notmatch '^(无|无冲突|无问题|暂无)$') {
-                        $allImpacts += $impChunk
+                    if (Get-Command Update-StyleCooldownForChapter -ErrorAction SilentlyContinue) {
+                        $aiImgs = if ($patch.Contains("used_imagery") -and $null -ne $patch["used_imagery"]) { @($patch["used_imagery"]) } else { @() }
+                        try { Update-StyleCooldownForChapter -BookDir $bDir -ChapterNum $cNum -ChapterText $cTxt -AiImagery $aiImgs } catch {}
                     }
                 }
 
-                if (-not $runningTracker -or $runningTracker.Length -lt 100) {
-                    throw "重算记忆表返回内容异常过短，已保留原追踪表未覆盖。"
+                # Step 5b on final chapter for next_hook preview
+                $finalChap = $targetChaps[$targetChaps.Count - 1]
+                $coCtxEnd = Get-ActiveChapterOutlineContext -Detail $detail -VolumeName $volName -ChapterNum ([int]$finalChap.chapter_num)
+                if ($coCtxEnd.Next) {
+                    $nhEnd = Invoke-NextHookPreviewViaLLM -UpdatedLedger $runningLedger -NextOutlineObj $coCtxEnd.Next -Llm $llm -TaskId ([string]$body.task_id)
+                    if ($nhEnd) {
+                        $runningLedger["next_hook"]["next_chapter_title"] = if ($nhEnd.Contains("next_chapter_title") -and $nhEnd["next_chapter_title"]) { ([string]$nhEnd["next_chapter_title"]).Trim() } else { [string]$coCtxEnd.Next.title }
+                        if ($nhEnd.Contains("focus") -and $nhEnd["focus"]) { $runningLedger["next_hook"]["focus"] = ([string]$nhEnd["focus"]).Trim() }
+                        if ($nhEnd.Contains("outline_conflicts") -and $null -ne $nhEnd["outline_conflicts"]) {
+                            $runningLedger["next_hook"]["outline_conflicts"] = @($nhEnd["outline_conflicts"] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -and $_ -notmatch '^(无|无冲突|none)$' })
+                        }
+                    }
                 }
-                Write-TextSafe $curTrackerPath ($runningTracker + "`n")
+
+                $runningTracker = Render-TrackerMarkdownFromLedger -Ledger $runningLedger -BookTitle $bookTitle
+                Write-StateLedger -BookDir $bDir -Ledger $runningLedger
+                Write-TextSafe $curTrackerPath $runningTracker
 
                 # Replace cold archive lines >= fromNum cleanly
                 Trim-ColdArchiveFromChapter -BookDir $bDir -FromChapterNum $fromNum
@@ -2553,7 +4101,6 @@ function Invoke-HttpRequest {
                     Write-TextSafe $archPath ($archBase + $addLines + "`n")
                 }
 
-                $finalChap = $targetChaps[$targetChaps.Count - 1]
                 Update-BookMetaSyncedChapter -BookDir $bDir -SyncedChapNum ([int]$finalChap.chapter_num) -SyncedFilename $finalChap.filename
 
                 Send-Response $req $res 200 "application/json" (@{
@@ -2563,9 +4110,10 @@ function Invoke-HttpRequest {
                     replayed_count       = $targetChaps.Count
                     used_snapshot        = $usedSnapName
                     tracker              = $runningTracker
-                    impact_report        = if ($allImpacts.Count -gt 0) { ($allImpacts -join "`n`n") } else { "无冲突" }
+                    ledger               = $runningLedger
+                    impact_report        = if ($allImpacts.Count -gt 0) { ($allImpacts -join "`n") } else { "无冲突" }
                     char_updates_applied = $rebuildCharApplied
-                } | ConvertTo-Json -Depth 5)
+                } | ConvertTo-Json -Depth 10)
                 continue
             }
 
@@ -2614,6 +4162,28 @@ function Invoke-HttpRequest {
                     Write-TextSafe $curTrackerPath $snapTxt
                     $restoredName = $snapFile.Name
                 }
+                # Synchronously snapshot & restore state_ledger.json (or mark dirty/remove if rewinding to pre-ledger era)
+                try {
+                    Save-StateLedgerSnapshot -BookDir $bDir -TagSuffix "__before_rewind"
+                    $ledgerSnap = Find-PreChapterLedgerSnapshot -BookDir $bDir -ChapterNum $targetNum
+                    $curLedgerPath = Join-Path $bDir "state_ledger.json"
+                    if ($ledgerSnap) {
+                        Write-TextSafe $curLedgerPath (Read-TextSafe $ledgerSnap.FullName)
+                    } elseif (Test-Path $curLedgerPath -PathType Leaf) {
+                        if ($targetNum -le 1) {
+                            Remove-Item $curLedgerPath -Force -ErrorAction SilentlyContinue
+                        } else {
+                            $oldL = Read-StateLedger -BookDir $bDir
+                            if ($oldL) {
+                                $oldL["ledger_dirty"] = $true
+                                Write-StateLedger -BookDir $bDir -Ledger $oldL
+                            }
+                        }
+                    }
+                    if (Get-Command Trim-StyleCooldownFromChapter -ErrorAction SilentlyContinue) {
+                        Trim-StyleCooldownFromChapter -BookDir $bDir -FromChapterNum $targetNum
+                    }
+                } catch {}
                 # Lossless character stage rollback: backup current chars, restore only 【当前阶段状态】 (preserving manual 【恒定底座】 edits), archive auto-created post-rewind NPCs
                 Save-CharacterStageSnapshot -BookDir $bDir -TagSuffix "__before_rewind"
                 $charSnap = Find-PreChapterCharSnapshot -BookDir $bDir -ChapterNum $targetNum
@@ -2797,114 +4367,117 @@ function Invoke-HttpRequest {
                 continue
             }
 
-            # Save or reset per-book custom Chapter Outline Template (_outline_template.md)
-            if ($method -eq "POST" -and $path -eq "/api/projects/save_outline_template") {
+            # V3 Unified 5-Template Save/Reset Endpoint (bible / volume_plan / outline_key / outline_trans / character)
+            if ($method -eq "POST" -and $path -eq "/api/projects/templates/save") {
                 $body = Read-RequestJson $req
                 $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
                 if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
-                $tplPath = Join-Path $loc.Dir "_outline_template.md"
-                $rawTpl = if ($null -ne $body.content) { ([string]$body.content).Trim() } else { "" }
-                if (-not $rawTpl) {
-                    if (Test-Path $tplPath -PathType Leaf) { Remove-Item $tplPath -Force -ErrorAction SilentlyContinue }
-                    Send-Response $req $res 200 "application/json" (@{
-                        ok               = $true
-                        has_custom       = $false
-                        outline_template = (Get-DefaultChapterOutlineTemplate)
-                    } | ConvertTo-Json -Depth 4)
-                    continue
-                }
-                Write-TextSafe $tplPath ($rawTpl + "`n")
+                $kind = ([string]$body.kind).Trim().ToLower()
+                $rawTpl = if ($null -ne $body.content) { [string]$body.content } else { "" }
+                $savedInfo = Save-BookTemplateFile -BookDir $loc.Dir -Kind $kind -RawContent $rawTpl
                 Send-Response $req $res 200 "application/json" (@{
-                    ok               = $true
-                    has_custom       = $true
-                    outline_template = ($rawTpl + "`n")
+                    ok        = $true
+                    template  = $savedInfo
+                    templates = (Get-AllBookTemplates -BookDir $loc.Dir)
+                } | ConvertTo-Json -Depth 6)
+                continue
+            }
+
+            # V3 Unified 5-Template AI Extract / Design Endpoint (supports sample OR Q&A conversation!)
+            if ($method -eq "POST" -and $path -eq "/api/projects/templates/ai_extract") {
+                $body = Read-RequestJson $req
+                $llm = Resolve-LLMRequest $body
+                $kind = if ($body.kind) { ([string]$body.kind).Trim().ToLower() } else { "outline_key" }
+                $sourceMode = if ($body.source_mode -eq "conversation") { "conversation" } else { "sample" }
+                $sampleContent = if ($body.sample_content) { ([string]$body.sample_content).Trim() } else { "" }
+                if (-not $sampleContent -and $body.messages) { $sampleContent = Format-WorldbuildTranscript $body.messages }
+                if (-not $sampleContent) { throw "请提供范例内容或对话记录，AI 才能为你设计/提取模板！" }
+                $curTpl = ""
+                if ($body.book_id) {
+                    try {
+                        $locCur = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                        $curTpl = (Get-BookTemplateInfo -BookDir $locCur.Dir -Kind $kind).content
+                    } catch {}
+                }
+                $cleanTpl = Invoke-ExtractBookTemplateViaLLM -Kind $kind -SourceContent $sampleContent -SourceMode $sourceMode -CurrentTemplate $curTpl -Llm $llm -TaskId ([string]$body.task_id)
+                $didSave = $false
+                if ([bool]$body.auto_save -and $body.book_id) {
+                    $locSave = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                    if (-not $locSave.Archived) {
+                        [void](Save-BookTemplateFile -BookDir $locSave.Dir -Kind $kind -RawContent $cleanTpl)
+                        $didSave = $true
+                    }
+                }
+                Send-Response $req $res 200 "application/json" (@{
+                    ok           = $true
+                    kind         = $kind
+                    old_content  = $curTpl
+                    template     = $cleanTpl
+                    saved        = $didSave
+                } | ConvertTo-Json -Depth 5)
+                continue
+            }
+
+            # Legacy thin wrappers for backward compatibility (zero duplicated logic)
+            if ($method -eq "POST" -and ($path -eq "/api/projects/save_outline_template" -or $path -eq "/api/projects/save_character_template")) {
+                $body = Read-RequestJson $req
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                $k = if ($path -eq "/api/projects/save_character_template") { "character" } else { "outline_key" }
+                $info = Save-BookTemplateFile -BookDir $loc.Dir -Kind $k -RawContent $(if ($null -ne $body.content) { [string]$body.content } else { "" })
+                Send-Response $req $res 200 "application/json" (@{
+                    ok                 = $true
+                    has_custom         = [bool]$info.has_custom
+                    outline_template   = if ($k -eq "outline_key") { $info.content } else { $null }
+                    character_template = if ($k -eq "character") { $info.content } else { $null }
                 } | ConvertTo-Json -Depth 4)
                 continue
             }
 
-            # AI auto-extract reusable Chapter Outline Template from user-provided sample chapter outline(s)
-            if ($method -eq "POST" -and $path -eq "/api/projects/extract_outline_template") {
+            if ($method -eq "POST" -and ($path -eq "/api/projects/extract_outline_template" -or $path -eq "/api/projects/extract_character_template")) {
                 $body = Read-RequestJson $req
                 $llm = Resolve-LLMRequest $body
+                $k = if ($path -eq "/api/projects/extract_character_template") { "character" } else { "outline_key" }
                 $sampleContent = if ($body.sample_content) { ([string]$body.sample_content).Trim() } else { "" }
-                if (-not $sampleContent) { throw "请先粘贴或提供一段范例章纲内容，AI 才能为你自动提取章纲模板！" }
-
-                $sys = "你是专业的小说写作工作流与提示词架构师。作者会提供一篇（或多篇）他们最满意的【章纲范例】，请你精准分析其结构骨架、栏目标签、描写颗粒度与排版习惯，反推提炼出一份【可直接复用的通用章纲模板】！`n【提取模板铁律】`n1. 100% 忠实保留原范例的全部栏目标签与顺序（例如原范例用了『【场景】』『【在场人】』『【动作序列】』『【动作→心理（白话）】』『【官能动作（排死）】』『【收尾钩】』『【伏笔】』等标签，必须原字保留这些标签，严禁擅自改名、合并或缩减成笼统的四段式！）；`n2. 完整保留原范例的排版形式与颗粒度（例如逐拍换行/编号列表、`动作 → 白话心理` 箭头映射、`动作1→动作2→...` 动作链、尺度/场景硬边界声明等）；`n3. 剥离范例中的具体人名与一次性情节，替换为清晰可执行的『[填写要求：...]』占位说明，让后续 AI 套用该模板生成任何新章细纲时都能精确复刻范例的节奏、口吻与密度；`n4. 若原范例缺少承接上章的锚点，可在最顶部轻轻补充一行可选的『【承接】...』，其余严格以范例为准；`n5. 首行统一用 `# 第XXX章 · 章节名`（或贴合范例的标题样式），只输出纯模板 Markdown 正文，严禁包裹代码块围栏或附加任何解释说明。"
-                $usr = "=== 作者提供的范例章纲内容 ===`n$sampleContent"
-                $rawTpl = Invoke-LLMOnce -System $sys -User $usr -Model $llm.Model -Temp 0.25 -ApiBase $llm.Cfg.ApiBase -ApiKey $llm.Cfg.ApiKey -RequiresKey $llm.Cfg.RequiresKey -Provider $llm.Provider -MaxTokens 4096 -TaskId ([string]$body.task_id)
-                $cleanTpl = (Clean-MarkdownFence (Strip-ThinkTags $rawTpl)).Trim() + "`n"
-
+                if (-not $sampleContent) { throw "请先粘贴范例内容，AI 才能为你自动提取模板！" }
+                $cleanTpl = Invoke-ExtractBookTemplateViaLLM -Kind $k -SourceContent $sampleContent -SourceMode "sample" -Llm $llm -TaskId ([string]$body.task_id)
                 $didSave = $false
                 if ([bool]$body.auto_save -and $body.book_id) {
                     $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
                     if (-not $loc.Archived) {
-                        Write-TextSafe (Join-Path $loc.Dir "_outline_template.md") $cleanTpl
-                        $didSave = $true
-                    }
-                }
-                Send-Response $req $res 200 "application/json" (@{
-                    ok       = $true
-                    template = $cleanTpl
-                    saved    = $didSave
-                } | ConvertTo-Json -Depth 4)
-                continue
-            }
-
-            # Save or reset per-book custom Character Card Template (_character_template.md)
-            if ($method -eq "POST" -and $path -eq "/api/projects/save_character_template") {
-                $body = Read-RequestJson $req
-                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
-                if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
-                $tplPath = Join-Path $loc.Dir "_character_template.md"
-                $rawTpl = if ($null -ne $body.content) { ([string]$body.content).Trim() } else { "" }
-                if (-not $rawTpl) {
-                    if (Test-Path $tplPath -PathType Leaf) { Remove-Item $tplPath -Force -ErrorAction SilentlyContinue }
-                    Send-Response $req $res 200 "application/json" (@{
-                        ok                 = $true
-                        has_custom         = $false
-                        character_template = (Get-DefaultCharacterTemplate)
-                    } | ConvertTo-Json -Depth 4)
-                    continue
-                }
-                Write-TextSafe $tplPath ($rawTpl + "`n")
-                Send-Response $req $res 200 "application/json" (@{
-                    ok                 = $true
-                    has_custom         = $true
-                    character_template = ($rawTpl + "`n")
-                } | ConvertTo-Json -Depth 4)
-                continue
-            }
-
-            # AI auto-extract reusable per-book Character Card Template from an author's sample card
-            if ($method -eq "POST" -and $path -eq "/api/projects/extract_character_template") {
-                $body = Read-RequestJson $req
-                $llm = Resolve-LLMRequest $body
-                $sampleContent = if ($body.sample_content) { ([string]$body.sample_content).Trim() } else { "" }
-                if (-not $sampleContent) { throw "请先粘贴一段角色卡范例，AI 才能为你自动提取角色卡模板！" }
-
-                $sys = "你是小说设定架构师。作者会提供一张满意的【角色卡范例】，请精准分析其栏目标签、分层结构与描写颗粒度，反推提炼出一份【可直接复用的通用角色卡模板】！`n" +
-                       "要求：`n" +
-                       "1. 100% 保留原范例的全部栏目标签与顺序（严禁删改、合并或省略作者专门设计的特殊栏目）；`n" +
-                       "2. 保留【恒定底座】与【当前阶段状态】的动静分离结构（若原范例未带【当前阶段状态】，可在末尾补一行简洁的『【当前阶段状态】』以兼容记忆同步）；`n" +
-                       "3. 将范例中的具体人物信息剥离，替换为清晰的『[填写要求：...]』占位说明；`n" +
-                       "4. 只输出纯模板正文，不加代码块围栏或多余解释。"
-                $usr = "=== 作者提供的角色卡范例 ===`n$sampleContent"
-                $rawTpl = Invoke-LLMOnce -System $sys -User $usr -Model $llm.Model -Temp 0.25 -ApiBase $llm.Cfg.ApiBase -ApiKey $llm.Cfg.ApiKey -RequiresKey $llm.Cfg.RequiresKey -Provider $llm.Provider -MaxTokens 2048 -TaskId ([string]$body.task_id)
-                $cleanTpl = (Clean-MarkdownFence (Strip-ThinkTags $rawTpl)).Trim() + "`n"
-
-                $didSave = $false
-                if ($body.book_id -and [bool]$body.auto_save) {
-                    $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
-                    if (-not $loc.Archived) {
-                        Write-TextSafe (Join-Path $loc.Dir "_character_template.md") $cleanTpl
+                        [void](Save-BookTemplateFile -BookDir $loc.Dir -Kind $k -RawContent $cleanTpl)
                         $didSave = $true
                     }
                 }
                 Send-Response $req $res 200 "application/json" (@{
                     ok                 = $true
+                    template           = $cleanTpl
                     character_template = $cleanTpl
                     saved              = $didSave
                 } | ConvertTo-Json -Depth 4)
+                continue
+            }
+
+            # V3 Independent Volume Plan Save (_volume_plan.md)
+            if ($method -eq "POST" -and $path -eq "/api/projects/save_volume_plan") {
+                $body = Read-RequestJson $req
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                $volResolved = Resolve-SafeVolumeDir -BookDir $loc.Dir -Volume ([string]$body.volume) -CreateIfMissing $true
+                $vpPath = Join-Path $volResolved.Dir "_volume_plan.md"
+                $newContent = if ($null -ne $body.content) { ([string]$body.content).TrimEnd() + "`n" } else { "" }
+                if (Test-Path $vpPath -PathType Leaf) {
+                    $prevVp = Read-TextSafe $vpPath
+                    if ($prevVp -and $prevVp -ne $newContent) {
+                        try {
+                            $bakDir = Join-Path $loc.Dir "_backups"
+                            if (-not (Test-Path $bakDir)) { New-Item -ItemType Directory -Path $bakDir -Force | Out-Null }
+                            Write-TextSafe (Join-Path $bakDir ("volplan_" + (Get-Date -Format "yyyyMMdd_HHmmss") + "__" + (Sanitize-Id $volResolved.Name) + ".md")) $prevVp
+                        } catch {}
+                    }
+                }
+                Write-TextSafe $vpPath $newContent
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; volume = $volResolved.Name; chars = $newContent.Length } | ConvertTo-Json -Depth 4)
                 continue
             }
 
@@ -3169,6 +4742,9 @@ function Invoke-HttpRequest {
                     "=== 本书《01_全书总纲与分卷计划》（锚定本卷《$vName》走向） ===`n$($detail.outline)",
                     "=== 本书当前《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
                 )
+                if ($vInfo.Volume -and $vInfo.Volume.volume_plan -and ([string]$vInfo.Volume.volume_plan).Trim()) {
+                    $usrParts += "=== 当前卷《$vName》独立战略卷纲（发展脉络与伏笔池，请严格对齐） ===`n$(([string]$vInfo.Volume.volume_plan).Trim())"
+                }
                 if ($prevContext) { $usrParts += "=== 紧邻的前序章纲（只读顺接参考，严禁重新输出） ===`n$prevContext" }
                 if ($inRangeContext) { $usrParts += "=== 目标范围内【现有章纲】（请保留原有精细细节并增量升级，切勿稀释！） ===`n$inRangeContext" }
                 if ($nextNeighborCo) { $usrParts += "=== 紧邻的后续章纲《$($nextNeighborCo.title)》（只读防抢跑边界，严禁重新输出） ===`n$($nextNeighborCo.content)" }
@@ -3229,13 +4805,17 @@ function Invoke-HttpRequest {
                 $sceneHintTxt = (@($oldContent, $(if ($prevCo) { $prevCo.content } else { "" }), $(if ($nextCo) { $nextCo.content } else { "" }), [string]$body.idea) -join "`n")
                 $charsTxt = Get-CharactersContextText -CharacterIds $body.character_ids -BookId $bookId -SceneText $sceneHintTxt -IncludeAllIfUnfiltered $true
 
-                $sys = "你是小说单章策划师。结合设定圣经、全书总纲、角色卡、记忆追踪表与相邻章纲，为分卷【$vName】的【$chapPrefix】撰写或精修一份高密度【单章细纲】。" + "`n" +
-                       "要求：`n1. 首行输出 `# $chapPrefix · 4~8字章节标题`（勿写待定/自动续写）；`n2. 严格按下方模板填写全部栏目，重点落死【信息差与意图】【伏笔调度】【反OOC禁区】【关键动作链】【本章不可逆变化】；`n3. 顺接追踪表的上章定格，并严守与下一章的边界不抢跑；若存在旧版细纲，按作者意见修改并保留有效细节；`n4. 只输出纯 Markdown 正文，不加代码块或寒暄。`n`n=== 本书章纲模板 ===`n$outlineTpl"
+                $sys = "你是小说单章策划师。结合设定圣经、全书总纲、当前卷独立卷纲、角色卡、记忆追踪表与相邻章纲，为分卷【$vName】的【$chapPrefix】撰写或精修一份高密度【单章细纲】。" + "`n" +
+                       "要求：`n1. 首行输出『# $chapPrefix · 4~8字章节标题』（勿写待定/自动续写）；`n2. 严格按下方模板填写全部栏目，重点落死【信息差与意图】【伏笔调度】【反OOC禁区】【关键动作链】【本章不可逆变化】；`n3. 顺接追踪表的上章定格，并严守与下一章的边界不抢跑；若存在旧版细纲，按作者意见修改并保留有效细节；`n4. 只输出纯 Markdown 正文，不加代码块或寒暄。`n`n=== 本书章纲模板 ===`n$outlineTpl"
+                $vInfoSingle = Get-VolumeOutlineText -Detail $detail -VolumeName $vName
                 $usrParts = @(
                     "=== 设定圣经 ===`n$($detail.bible)",
                     "=== 全书总纲 ===`n$($detail.outline)",
                     "=== 记忆与状态追踪表 ===`n$($detail.tracker)"
                 )
+                if ($vInfoSingle.Volume -and $vInfoSingle.Volume.volume_plan -and ([string]$vInfoSingle.Volume.volume_plan).Trim()) {
+                    $usrParts += "=== 当前卷《$vName》独立战略卷纲（发展脉络与伏笔池） ===`n$(([string]$vInfoSingle.Volume.volume_plan).Trim())"
+                }
                 if ($charsTxt) { $usrParts += "=== 相关角色卡（底座性格不可违背） ===`n$charsTxt" }
                 if ($prevCo) { $usrParts += "=== 上一章细纲（$($prevCo.title)） ===`n$($prevCo.content)" }
                 if ($oldContent) { $usrParts += "=== 本章现有旧版章纲 ===`n$oldContent" }
@@ -3343,6 +4923,15 @@ function Invoke-HttpRequest {
                     continue
                 }
                 Write-TextSafe $target ([string]$body.content)
+                # Phase 3: Automatically harvest metaphors, micro-tics & repeated phrases into style_cooldown.json
+                try {
+                    $savedChapNum = Get-ChapterNumberFromText $fnClean
+                    if ($savedChapNum -gt 0) {
+                        $cdWin = if ($body.cooldown_window -and [int]$body.cooldown_window -gt 0) { [int]$body.cooldown_window } else { 3 }
+                        $aiImgs = if ($body.ai_imagery) { @($body.ai_imagery) } else { @() }
+                        Update-StyleCooldownForChapter -BookDir $bDir -ChapterNum $savedChapNum -ChapterText ([string]$body.content) -AiImagery $aiImgs -WindowChapters $cdWin
+                    }
+                } catch {}
                 Send-Response $req $res 200 "application/json" (@{ ok = $true; exists = $exists; saved = $true; rel_path = "$vName/$fnClean"; filename = $fnClean } | ConvertTo-Json)
                 continue
             }
@@ -3433,7 +5022,7 @@ function Invoke-HttpRequest {
                 continue
             }
 
-            # AI Assistant: Auto-generate Scene Director Card from Bible + Current Chapter Outline + Memory Tracker
+            # AI Assistant: Auto-generate Scene Director Card (supports Segmented Beat Director + Pre-Chapter Fact Calibration + Whole-Chapter fallback)
             if ($method -eq "POST" -and $path -eq "/api/projects/gen_scene_card") {
                 $body = Read-RequestJson $req
                 $llm = Resolve-LLMRequest $body
@@ -3443,29 +5032,101 @@ function Invoke-HttpRequest {
                 $mountOutline     = if ($null -ne $body.mount_outline)     { [bool]$body.mount_outline }     else { $true }
                 $mountChapOutline = if ($null -ne $body.mount_vol_outline) { [bool]$body.mount_vol_outline } else { $true }
                 $mountTracker     = if ($null -ne $body.mount_tracker)     { [bool]$body.mount_tracker }     else { $true }
-                $mountPrev        = if ($null -ne $body.mount_prev)        { [bool]$body.mount_prev }        else { $false }
+                $writingMode      = if ($body.writing_mode -and ([string]$body.writing_mode).Trim().ToLower() -eq "whole") { "whole" } else { "segmented" }
+                $segCount         = if ($body.segment_count -and [int]$body.segment_count -ge 3 -and [int]$body.segment_count -le 5) { [int]$body.segment_count } else { 4 }
 
-                $detail = Get-ProjectDetail -BookId ([string]$body.book_id)
+                $bookId = [string]$body.book_id
+                $loc = Resolve-BookDir -BookId $bookId -PreferArchived $false
+                $detail = Get-ProjectDetail -BookId $bookId
                 $coCtx = Get-ActiveChapterOutlineContext -Detail $detail -VolumeName ([string]$body.volume) -ChapterOutlineFilename ([string]$body.chapter_outline_filename) -ChapterHint ([string]$body.chapter_hint) -ChapterNum ([int]($(if ($body.chapter_num) { $body.chapter_num } else { 0 })))
                 $sceneMatchSrc = (@($(if ($coCtx.Current) { $coCtx.Current.content } else { "" }), [string]$body.idea) -join "`n")
-                $charsTxt = Get-CharactersContextText -CharacterIds $body.character_ids -BookId ([string]$body.book_id) -SceneText $sceneMatchSrc -IncludeAllIfUnfiltered $true
+                $charsTxt = Get-CharactersContextText -CharacterIds $body.character_ids -BookId $bookId -SceneText $sceneMatchSrc -IncludeAllIfUnfiltered $true
+                $ledgerObj = Read-StateLedger -BookDir $loc.Dir
+                $sceneFreezeTxt = if ($ledgerObj) { Format-SceneFreezeText -Ledger $ledgerObj } else { "" }
+                $continuityAnchors = if ($ledgerObj) { Format-LedgerContinuityAnchors -Ledger $ledgerObj } else { "" }
+                $vInfoCard = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
+                $volPlanTxt = if ($vInfoCard.Volume -and $vInfoCard.Volume.volume_plan) { ([string]$vInfoCard.Volume.volume_plan).Trim() } else { "" }
 
-                $sys = "你是小说分场执行导演。职责是把【本章细纲】与【记忆追踪表】消化成一份可直接喂给正文模型执行的【场景导演卡】（正文模型将以本卡为唯一行动蓝图，因此必须逻辑自洽、细节落地、不丢细纲约束）。`n" +
-                       "规则：`n" +
-                       "1. 首行严格输出 `【本章标题】：4~8字精炼标题`（无『第X章』前缀，不写待定/自动续写）；`n" +
-                       "2. 忠于【本章细纲】的排死动作链、信息差与反OOC禁区，顺接《记忆追踪表》上章定格，严禁越界写下一章；`n" +
-                       "3. 按以下紧凑结构输出（不写小说正文）：`n" +
-                       "   - **【因果与伏笔自检】**（3~4行简明核对：各人进场信息差/动机是否自洽；从追踪表第3节确认本章埋/推/收哪条伏笔ID；出场角色反OOC红线）`n" +
-                       "   - **【开场衔接与氛围】**（时间/地点/上章余波承接）`n" +
-                       "   - **【执行分镜 4~6 拍】**（逐拍标明：具体动作与环境细节 → 潜台词/白话心理 → 情绪或局势推进，确保因果连贯、篇幅配比清晰）`n" +
-                       "   - **【收尾定格与硬边界】**（精确到最后画面/台词钩子、目标字数1800~2500字，明确标注在此定格不可抢跑）。"
+                # Detect chapter weight (key vs trans) & choose Fidelity Calibration vs Auto-Expand Director Mode
+                $chapWeight = if ($coCtx.Current -and $coCtx.Current.weight) { [string]$coCtx.Current.weight } elseif ($coCtx.Current) { Detect-ChapterOutlineWeight ([string]$coCtx.Current.content) } else { "trans" }
+                $reqDirMode = if ($body.director_mode) { ([string]$body.director_mode).Trim().ToLower() } else { "auto" }
+                $coAlreadySegmented = ($null -ne $coCtx.Current) -and (@((Parse-SegmentedSceneCard -CardText ([string]$coCtx.Current.content)).segments).Count -ge 2)
+                $directorMode = if ($reqDirMode -in @("fidelity", "expand")) {
+                    $reqDirMode
+                } elseif ($chapWeight -eq "key" -and ($coAlreadySegmented -or ($coCtx.Current -and ([string]$coCtx.Current.content).Trim().Length -ge 40))) {
+                    "fidelity"
+                } else {
+                    "expand"
+                }
+
+                $ledgerConflicts = @()
+                if ($ledgerObj -and $ledgerObj["next_hook"] -and $ledgerObj["next_hook"]["outline_conflicts"]) {
+                    $ledgerConflicts = @($ledgerObj["next_hook"]["outline_conflicts"])
+                }
+                if ($body.outline_conflicts) {
+                    foreach ($oc in @($body.outline_conflicts)) {
+                        $ocs = ([string]$oc).Trim()
+                        if ($ocs -and ($ledgerConflicts -notcontains $ocs)) { $ledgerConflicts += $ocs }
+                    }
+                }
+
+                $dirTemp = 0.45
+                if ($writingMode -eq "segmented") {
+                    if ($directorMode -eq "fidelity") {
+                        $dirTemp = 0.20
+                        $sys = "你是【保真校准型】分段执行导演（面向作者精抠的 ⭐ 关键章纲）。职责：100% 忠实保留作者在本章细纲中锁定的心情轨迹、穿着变动、行为链、对话意图、情感表达通道与亲密边界，绝不擅自改写稀释作者原意，仅执行三项精密校准：`n" +
+                               "【核心铁律】`n" +
+                               "1. 首行严格输出：『【本章标题】：4~8字精炼标题』（无『第X章』前缀）；`n" +
+                               "2. 【章前事实校准】：比对【本章细纲】与【账本角色连续态（穿着/心情余温/亲密边界/留痕）+ 上章物理定格 + 上章尾800字】。无冲突则原样保留细纲；若有冲突，以已落盘正文与账本为绝对事实在开场做最小化缝合，并在顶部明示校准项；`n" +
+                               "3. 【保真组装分拍】：若原章纲已含『### 【第k段...】』分段，严格保持原段数与全部核心约束不删减；若未带标准标题格式，按其逻辑原汁原味规整为 $segCount 个标准分拍块：`n" +
+                               "   ### 【第1段｜铺垫承接｜450~550字｜比喻≤1】`n" +
+                               "   每段清晰列出：『* 心情承接与穿着』『* 核心行为链』『* 对话意图与潜台词（只锁意图/语气/禁说破，绝不替执笔模型编满全稿台词）』『* 情感表达通道与亲密边界』『* 段尾硬切停点』；`n" +
+                               "4. 整体结构：`n" +
+                               "   【本章标题】：...`n" +
+                               "   【章前事实校准与红线】（模式：保真校准｜事实校准结论；伏笔ID调度；穿着与情绪继承基准；反OOC与亲密底线）`n" +
+                               "   然后依次输出各分拍块（严禁写正文，严禁抢跑下章）。"
+                    } else {
+                        $dirTemp = 0.45
+                        $sys = "你是【自动扩拍型】分段执行导演（面向 〰️ 过渡章或轻量骨架细纲）。职责：严守细纲划定的三条底线（桥接目标、情绪水位区间、防抢跑硬边界），结合【当前卷纲】与【账本角色连续态（自动继承穿着、心情余温、亲密边界与留痕）】，将其扩写为恰好 $segCount 段可直接执行的【分段场景导演卡】（每段 450~600 字）。`n" +
+                               "【核心铁律】`n" +
+                               "1. 首行严格输出：『【本章标题】：4~8字精炼标题』（无『第X章』前缀）；`n" +
+                               "2. 【严守边界不抢跑】：过渡章绝不能擅自升温突破情绪水位上限、绝不能提前触发下一关键章事件或暴露底牌！穿着未声明换装则 100% 沿用上章账本穿着；`n" +
+                               "3. 严格拆分为恰好 $segCount 个执行分段，标题必须符合可机读格式：`n" +
+                               "   ### 【第1段｜铺垫承接｜450~550字｜比喻≤1】`n" +
+                               "   ### 【第2段｜推进过渡｜500~600字｜比喻≤1】`n" +
+                               "   （依此类推直至第 $segCount 段｜悬停收尾｜450~550字｜比喻≤1）`n" +
+                               "4. 每段必须写清 5 项（不写小说正文，对话只给意图/语气/潜台词，不替 Gemma 4 写死全稿台词）：`n" +
+                               "   * 心情承接与穿着：明确继承哪份情绪余温与穿着状态（零跳跃）`n" +
+                               "   * 核心行为链：本段不可跳过的具体动作与感官实景`n" +
+                               "   * 对话意图与潜台词：谁想试探/回避/达成什么及语气底色`n" +
+                               "   * 情感表达通道：情绪外显度与允许通道（禁廉价心理剖白与 OOC）`n" +
+                               "   * 段尾硬切停点：精确到停在哪个动作/台词瞬间（严禁段尾强行抒情总结）`n" +
+                               "5. 整体结构：`n" +
+                               "   【本章标题】：...`n" +
+                               "   【章前事实校准与红线】（模式：自动扩拍｜事实校准结论；伏笔ID；穿着与情绪继承基准；反OOC与防抢跑底线）`n" +
+                               "   然后依次输出第 1 段至第 $segCount 段分镜块。"
+                    }
+                } else {
+                    $sys = "你是小说分场执行导演。职责是把【本章细纲】与【记忆状态/穿着与情绪余温】消化成一份可直接喂给正文模型执行的【场景导演卡】。`n" +
+                           "规则：`n" +
+                           "1. 首行严格输出：『【本章标题】：4~8字精炼标题』（无『第X章』前缀）；`n" +
+                           "2. 【章前事实校准】：当【本章细纲】与《记忆追踪表》/上章物理定格/上章末尾冲突时，100%以已落盘正文和追踪表为绝对事实自动微调开场，严禁越界写下一章；`n" +
+                           "3. 按以下紧凑结构输出（不写小说正文，对话以意图与潜台词为主）：`n" +
+                           "   - **【章前事实校准与伏笔自检】**（事实校准、穿着与情绪承接基准、伏笔ID、反OOC与亲密红线）`n" +
+                           "   - **【开场衔接与氛围】**（时间/地点/上章余波承接）`n" +
+                           "   - **【执行分镜 4~6 拍】**（每拍含心情承接、穿着变动、行为链、对话意图与表达通道）`n" +
+                           "   - **【收尾定格与硬边界】**（精确到最后画面/台词钩子、目标字数1800~2500字，明确标注在此定格不可抢跑）。"
+                }
+
                 $usrParts = @()
                 if ($mountBible -and $detail.bible) { $usrParts += "=== 设定圣经 ===`n$($detail.bible)" }
-                if ($detail.outline) { $usrParts += "=== 全书总纲（宏观参考） ===`n$($detail.outline)" }
-                if ($charsTxt) { $usrParts += "=== 本章出场角色卡（恒定底座不可OOC；关系水位以追踪表为准） ===`n$charsTxt" }
+                if ($detail.outline) { $usrParts += "=== 全书轻总纲（宏观参考） ===`n$($detail.outline)" }
+                if ($volPlanTxt) { $usrParts += "=== 当前卷《$($vInfoCard.Name)》独立卷纲（阶段脉络与伏笔池） ===`n$volPlanTxt" }
+                if ($charsTxt) { $usrParts += "=== 本章出场角色卡（恒定底座与长期阶段里程碑；瞬时穿着与心情余温以账本为准） ===`n$charsTxt" }
                 if ($mountChapOutline) {
                     if ($coCtx.Current) {
-                        $usrParts += "=== 本章独立细纲《$($coCtx.Current.title)》 ===`n$($coCtx.Current.content)"
+                        $wLbl = if ($chapWeight -eq "key") { "⭐ 关键章" } else { "〰️ 过渡章" }
+                        $usrParts += "=== 本章独立细纲《$($coCtx.Current.title)》（$wLbl） ===`n$($coCtx.Current.content)"
                         if ($coCtx.Next) {
                             $usrParts += "=== 下一章防抢跑边界 ===`n下一章为《$($coCtx.Next.title)》，本章必须在其之前定格。"
                         }
@@ -3474,11 +5135,17 @@ function Invoke-HttpRequest {
                     }
                 }
                 if ($mountTracker -and $detail.tracker) { $usrParts += "=== 记忆与状态追踪表 ===`n$($detail.tracker)" }
-                if ($detail.last_chapter_tail) { $usrParts += "=== 上一章末尾片段（承接语气与动作余波） ===`n$($detail.last_chapter_tail)" }
+                if ($continuityAnchors) { $usrParts += "=== 账本角色连续态（跨章自动继承的穿着、心情余温、亲密边界与留痕） ===`n$continuityAnchors" }
+                if ($sceneFreezeTxt) { $usrParts += "=== 上章末物理定格锚点（绝对事实，开场必须承接） ===`n$sceneFreezeTxt" }
+                if ($ledgerConflicts.Count -gt 0) {
+                    $usrParts += "=== ⚠️ 系统预检出的下章细纲冲突提醒（请务必在本导演卡中校准化解） ===`n- " + ($ledgerConflicts -join "`n- ")
+                }
+                if ($detail.last_chapter_tail) { $usrParts += "=== 上一章末尾片段（最后 800 字，承接语气、站位与动作余波） ===`n$($detail.last_chapter_tail)" }
                 if ($body.idea -and ([string]$body.idea).Trim()) { $usrParts += "=== 作者补充意图 ===`n$([string]$body.idea)" }
                 $usr = $usrParts -join "`n`n"
-                $rawCard = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.45 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
+                $rawCard = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp $dirTemp -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 4096 -TaskId ([string]$body.task_id)
                 $card = Clean-MarkdownFence (Strip-ThinkTags $rawCard)
+                $parsedCard = Parse-SegmentedSceneCard -CardText $card
                 $coTitleFallback = if ($coCtx.Current) { [string]$coCtx.Current.title } else { "" }
                 $sugTitle = Extract-SuggestedTitleFromCard -CardText $card -FallbackSubtitle $coTitleFallback
                 $mountedCharNames = @()
@@ -3494,15 +5161,21 @@ function Invoke-HttpRequest {
                 }
                 Send-Response $req $res 200 "application/json" (@{
                     ok                    = $true
+                    writing_mode          = $writingMode
+                    director_mode         = $directorMode
+                    chapter_weight        = $chapWeight
                     scene_card            = $card
+                    global_brief          = $parsedCard.global_brief
+                    segments              = @($parsedCard.segments)
                     suggested_title       = $sugTitle
                     chapter_outline_title = $coTitleFallback
                     mounted_characters    = $mountedCharNames
-                } | ConvertTo-Json -Depth 4)
+                    outline_conflicts     = @($ledgerConflicts)
+                } | ConvertTo-Json -Depth 8)
                 continue
             }
 
-            # AI Assistant: Propose updated 02_记忆与状态追踪表.md after finishing a chapter (mounts ONLY current + next chapter outline!)
+            # AI Assistant: Atomic State Ledger Sync (Step 5a Pure Fact Patch -> Code Merge -> Step 5b Next Hook Preview -> Deterministic Render)
             if ($method -eq "POST" -and $path -eq "/api/projects/propose_tracker_sync") {
                 $body = Read-RequestJson $req
                 $llm = Resolve-LLMRequest $body
@@ -3510,18 +5183,38 @@ function Invoke-HttpRequest {
 
                 $bookId = [string]$body.book_id
                 $loc = Resolve-BookDir -BookId $bookId -PreferArchived $false
+                $bDir = $loc.Dir
                 $detail = Get-ProjectDetail -BookId $bookId
-                $coCtx = Get-ActiveChapterOutlineContext -Detail $detail -VolumeName ([string]$body.volume) -ChapterOutlineFilename ([string]$body.chapter_outline_filename) -ChapterHint ([string]$body.chapter_title)
+                $volName = if ($body.volume) { [string]$body.volume } else { "" }
+                $coCtx = Get-ActiveChapterOutlineContext -Detail $detail -VolumeName $volName -ChapterOutlineFilename ([string]$body.chapter_outline_filename) -ChapterHint ([string]$body.chapter_title)
+                if (-not $volName -and $coCtx.VolumeName) { $volName = [string]$coCtx.VolumeName }
                 $preferPreBackup = [bool]$body.prefer_pre_chapter_backup
                 $auditReport = if ($body.audit_report) { ([string]$body.audit_report).Trim() } else { "" }
+                $chapTitle = [string]$body.chapter_title
+                $chapContent = [string]$body.chapter_content
+                $chapNum = Get-ChapterNumberFromText $chapTitle
+                if ($chapNum -le 0 -and $coCtx.Current -and [int]$coCtx.Current.chapter_num -gt 0) { $chapNum = [int]$coCtx.Current.chapter_num }
+                $bookTitle = if ($detail.meta -and $detail.meta.title) { [string]$detail.meta.title } else { $bookId }
 
                 $baseTracker = [string]$detail.tracker
+                $baseLedger = $null
                 $usedPreBackup = $false
                 $preBackupName = ""
-                if ($preferPreBackup -and $body.chapter_title) {
-                    $bakDir = Join-Path $loc.Dir "_backups"
+
+                if ($preferPreBackup -and $chapTitle) {
+                    $bakDir = Join-Path $bDir "_backups"
+                    if ($chapNum -gt 0) {
+                        $lSnap = Find-PreChapterLedgerSnapshot -BookDir $bDir -ChapterNum $chapNum
+                        if ($lSnap) {
+                            try {
+                                $baseLedger = Normalize-StateLedger -RawLedger ((Read-TextSafe $lSnap.FullName) | ConvertFrom-Json) -VolumeName $volName
+                                $usedPreBackup = $true
+                                $preBackupName = $lSnap.Name
+                            } catch {}
+                        }
+                    }
                     if (Test-Path $bakDir) {
-                        $chapBase = (([string]$body.chapter_title) -replace '\.md$', '').Trim()
+                        $chapBase = ($chapTitle -replace '\.md$', '').Trim()
                         $exactTag = Sanitize-Id ("before_" + $chapBase)
                         if ($exactTag.Length -gt 36) { $exactTag = $exactTag.Substring(0, 36) }
                         $matchBak = @(Get-ChildItem -Path $bakDir -Filter ("tracker_*__" + $exactTag + ".md") -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1)
@@ -3533,78 +5226,109 @@ function Invoke-HttpRequest {
                             $candTxt = Read-TextSafe $matchBak[0].FullName
                             if ($candTxt.Trim()) {
                                 $baseTracker = $candTxt
-                                $usedPreBackup = $true
-                                $preBackupName = $matchBak[0].Name
+                                if (-not $usedPreBackup) {
+                                    $usedPreBackup = $true
+                                    $preBackupName = $matchBak[0].Name
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    $baseLedger = Read-StateLedger -BookDir $bDir
+                }
+
+                # Lazy-migrate legacy books OR re-align when author manually edited 02_记忆与状态追踪表.md
+                if ($null -eq $baseLedger -or [bool]$baseLedger["ledger_dirty"]) {
+                    $prevNum = if ($chapNum -gt 1) { $chapNum - 1 } else { 0 }
+                    $baseLedger = Convert-TrackerMarkdownToLedgerViaLLM -TrackerMd $baseTracker -Characters $detail.characters -VolumeName $volName -LastChapNum $prevNum -Llm $llm -TaskId ([string]$body.task_id)
+                }
+
+                # Step 5a: Pure Fact Accounting (strictly NO chapter outline or next outline passed -> zero outline contamination!)
+                $charTpl = Get-BookCharacterTemplate -BookDir $bDir
+                $patch = Invoke-ChapterFactPatchViaLLM -BaseLedger $baseLedger -ChapterTitle $chapTitle -ChapterContent $chapContent -Characters $detail.characters -CharTemplate $charTpl -AuditReport $auditReport -ForRebuild $false -Llm $llm -TaskId ([string]$body.task_id)
+                $mergeRes = Merge-StateLedgerPatch -BaseLedger $baseLedger -Patch $patch -ChapterNum $chapNum -ChapterTitle $chapTitle -VolumeName $volName
+                $mergedLedger = $mergeRes.ledger
+                $patchSummary = @($mergeRes.summary)
+
+                # Step 5b: Next-Chapter Handoff Preview (only if next chapter outline exists)
+                $outlineConflicts = @()
+                if ($coCtx.Next) {
+                    $nextHookRes = Invoke-NextHookPreviewViaLLM -UpdatedLedger $mergedLedger -NextOutlineObj $coCtx.Next -Llm $llm -TaskId ([string]$body.task_id)
+                    if ($nextHookRes) {
+                        $mergedLedger["next_hook"]["next_chapter_title"] = if ($nextHookRes.Contains("next_chapter_title") -and $nextHookRes["next_chapter_title"]) { ([string]$nextHookRes["next_chapter_title"]).Trim() } else { [string]$coCtx.Next.title }
+                        if ($nextHookRes.Contains("focus") -and $nextHookRes["focus"]) {
+                            $mergedLedger["next_hook"]["focus"] = ([string]$nextHookRes["focus"]).Trim()
+                        }
+                        if ($nextHookRes.Contains("outline_conflicts") -and $null -ne $nextHookRes["outline_conflicts"]) {
+                            $ocArr = @($nextHookRes["outline_conflicts"] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -and $_ -notmatch '^(无|无冲突|none)$' })
+                            $mergedLedger["next_hook"]["outline_conflicts"] = @($ocArr)
+                            $outlineConflicts = @($ocArr)
+                        } else {
+                            $mergedLedger["next_hook"]["outline_conflicts"] = @()
+                        }
+                    } else {
+                        $mergedLedger["next_hook"]["next_chapter_title"] = [string]$coCtx.Next.title
+                    }
+                } else {
+                    $mergedLedger["next_hook"]["next_chapter_title"] = ""
+                    $mergedLedger["next_hook"]["outline_conflicts"] = @()
+                }
+
+                # Render deterministic 4-section Markdown tracker from merged ledger
+                $proposedTracker = Render-TrackerMarkdownFromLedger -Ledger $mergedLedger -BookTitle $bookTitle
+
+                # Extract archive_line, used_imagery, and validated char_updates from Step 5a patch
+                $archiveLine = if ($patch.Contains("archive_line") -and $patch["archive_line"]) { ([string]$patch["archive_line"]).Trim() } else { "" }
+                $usedImagery = @()
+                if ($patch.Contains("used_imagery") -and $null -ne $patch["used_imagery"]) {
+                    foreach ($im in @($patch["used_imagery"])) {
+                        $ims = ([string]$im).Trim()
+                        if ($ims -and ($usedImagery -notcontains $ims)) { $usedImagery += $ims }
+                    }
+                }
+                $charUpdates = @()
+                if ($patch.Contains("char_updates") -and $null -ne $patch["char_updates"]) {
+                    foreach ($cu in @($patch["char_updates"])) {
+                        if (-not ($cu -is [System.Collections.IDictionary])) { continue }
+                        $act = if ($cu.Contains("action")) { ([string]$cu["action"]).Trim().ToLower() } else { "" }
+                        $cid = if ($cu.Contains("id") -and $cu["id"]) { Sanitize-Id ([string]$cu["id"]) } else { "" }
+                        $cname = if ($cu.Contains("name") -and $cu["name"]) { ([string]$cu["name"]).Trim() } else { "" }
+                        if (-not $cname -and -not $cid) { continue }
+                        if ($act -eq "create" -and $cu.Contains("content") -and ([string]$cu["content"]).Trim()) {
+                            $charUpdates += [ordered]@{
+                                action  = "create"
+                                id      = $cid
+                                name    = $cname
+                                role    = if ($cu.Contains("role") -and $cu["role"]) { ([string]$cu["role"]).Trim() } else { "配角" }
+                                tier    = if ($cu.Contains("tier") -and ([string]$cu["tier"]).ToLower() -eq "core") { "core" } else { "minor" }
+                                content = ([string]$cu["content"]).Trim()
+                            }
+                        } elseif ($act -eq "update_stage" -and $cu.Contains("stage") -and ([string]$cu["stage"]).Trim()) {
+                            $charUpdates += [ordered]@{
+                                action = "update_stage"
+                                id     = $cid
+                                name   = $cname
+                                stage  = ([string]$cu["stage"]).Trim()
                             }
                         }
                     }
                 }
 
-                $chapMatchBlob = ([string]$body.chapter_content) + "`n" + $(if ($coCtx.Current) { [string]$coCtx.Current.content } else { "" })
-                $existingCharsSummary = @()
-                foreach ($ch in @($detail.characters)) {
-                    if (-not $ch -or -not $ch.id) { continue }
-                    $isCore = ([string]$ch.tier).ToLower() -ne "minor"
-                    $bName = Get-CharacterBaseName ([string]$ch.name)
-                    $mentioned = ($bName -and $bName.Length -ge 2 -and $chapMatchBlob.Contains($bName))
-                    if ($isCore -or $mentioned) {
-                        $tTag = if ($isCore) { "core" } else { "minor" }
-                        $curStageTxt = Extract-CharacterStageSection ([string]$ch.content)
-                        if ($curStageTxt) {
-                            $indentedCurStage = (($curStageTxt -split "`r?`n") | ForEach-Object { "  $_" }) -join "`n"
-                            $existingCharsSummary += "- id=$($ch.id) | name=$($ch.name) | role=$($ch.role) | tier=$tTag`n  现有【当前阶段状态】：`n$indentedCurStage"
-                        } else {
-                            $existingCharsSummary += "- id=$($ch.id) | name=$($ch.name) | role=$($ch.role) | tier=$tTag`n  现有【当前阶段状态】：（暂无）"
-                        }
-                    }
-                }
-                $charsListTxt = if ($existingCharsSummary.Count -gt 0) { ($existingCharsSummary | Select-Object -First 40) -join "`n" } else { "（暂无角色卡）" }
-
-                $charTpl = Get-BookCharacterTemplate -BookDir $loc.Dir
-                $sys = "你是小说记忆状态管理员。职责是把最新章节正文发生的事实，压缩更新到固定体量的【热态记忆追踪表】（控制在 800~1800 字，即使连载上百章也不得膨胀堆积）。`n" +
-                       "核心原则：`n" +
-                       "1. 100%忠于正文已发生事实，不脑补未写情节；`n" +
-                       "2. 严格防膨胀（覆盖而非追加）：`n" +
-                       "   - ## 1. 当前进度与局面（≤150字，覆盖更新当前卷/章进度、当前时间与主矛盾，绝不记逐章流水账）`n" +
-                       "   - ## 2. 活跃角色当前态（Markdown表格：角色 | 当前位置/身份 | 关系水位与心态 | 持有物/伤势/隐秘；只保留当前活跃角色，长期退场或一次性路人移除）`n" +
-                       "   - ## 3. 活跃伏笔账本（Markdown表格：ID | 伏笔内容 | 埋设章 | 进度 | 触发/回收条件；仅保留未回收伏笔！本章已回收完结的伏笔直接从本表删除，绝不留存已回收行）`n" +
-                       "   - ## 4. 上章定格与下章衔接（≤180字，覆盖更新为两条：* **上章收尾定格**：60~100字纯事实画面与悬念；* **下章推进焦点**：对照下章细纲写60~100字待推进增量）`n" +
-                       "3. 在完整 Markdown 追踪表末尾，可附带以下两段机器解析标记（无额外解释，不加代码块）：`n" +
-                       "<<<ARCHIVE_LINE>>>`n" +
-                       "（单行冷归档摘要：如『第012章《标题》：关键进展简述；已回收伏笔：F02』）`n" +
-                       "<<<CHAR_UPDATES>>>`n" +
-                       "（仅当本章发生『角色阶段跃迁/身份曝光/关系水位质变/外形或成长变化/不可逆身体状态与印记变化/核心诉求转向』或『有姓名且有具体戏份的新角色首次登场』时才输出条目；单场临时换衣或常规微波动无需更新，一次性无名路人无需建卡，无变化写『无』！`n" +
-                       "★ 执行 update_stage 时铁律：严格对照下方该角色『现有【当前阶段状态】』与【本书角色卡模板】，完整保留全部子字段行——仅修改本章实际发生变化的字段，未变化的字段（如身高/三围/已有印记/常服风格等）必须原样继承保留，严禁漏删旧字段或揉成无结构散文！新建角色卡 CONTENT 严格套用本书角色卡模板；格式：）`n" +
-                       "<<<CHAR_ITEM>>>`n<<<ACTION>>>update_stage 或 create`n<<<ID>>>已有角色id或新英文下划线id`n<<<NAME>>>角色名`n<<<ROLE>>>定位（create必填）`n<<<TIER>>>core（常驻核心）或 minor（短时/阶段配角，create选填）`n<<<STAGE>>>更新后的完整【当前阶段状态】字段内容（update_stage必填，保留全部字段、原样继承未变项、仅改变化项，无需重复写『【当前阶段状态】』标题）`n<<<CONTENT>>>按本书角色卡模板填写的完整角色卡（create必填）`n<<<END_CHAR_ITEM>>>`n`n=== 本书角色卡模板（新建及字段对齐基准） ===`n$charTpl"
-                if ($auditReport) {
-                    $sys += "`n4. 【脏记忆清洗】：结合下方审查报告，一并清除旧表中混入的吃书错误状态，以圣经与修正后正文为准。"
-                }
-                $usrParts = @()
-                if ($detail.bible) { $usrParts += "=== 设定圣经 ===`n$($detail.bible)" }
-                $usrParts += "=== 当前已有角色卡与现有【当前阶段状态】（避免重复建卡，更新时原样继承未变化字段） ===`n$charsListTxt"
-                if ($coCtx.Current) {
-                    $usrParts += "=== 本章细纲《$($coCtx.Current.title)》 ===`n$($coCtx.Current.content)"
-                    if ($coCtx.Next) {
-                        $usrParts += "=== 下一章细纲《$($coCtx.Next.title)》 ===`n$($coCtx.Next.content)"
-                    }
-                } elseif ($coCtx.LegacyVolumeOutline) {
-                    $usrParts += "=== 当前卷《$($coCtx.VolumeName)》细纲 ===`n$($coCtx.LegacyVolumeOutline)"
-                }
-                if ($auditReport) { $usrParts += "=== 本章防吃书审查报告 ===`n$auditReport" }
-                $baseLabel = if ($usedPreBackup) { "=== 本章前干净追踪表快照 ===" } else { "=== 旧版追踪表 ===" }
-                $usrParts += "$baseLabel`n$baseTracker"
-                $usrParts += "=== 最新章节正文【$([string]$body.chapter_title)】 ===`n$([string]$body.chapter_content)"
-                $rawProposed = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.2 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
-                $parsedSync = Parse-TrackerSyncExtras $rawProposed
                 Send-Response $req $res 200 "application/json" (@{
-                    ok               = $true
-                    old_tracker      = $detail.tracker
-                    used_pre_backup  = $usedPreBackup
-                    pre_backup_name  = $preBackupName
-                    proposed_tracker = $parsedSync.tracker
-                    archive_line     = $parsedSync.archive_line
-                    char_updates     = $parsedSync.char_updates
-                } | ConvertTo-Json -Depth 6)
+                    ok                = $true
+                    old_tracker       = $detail.tracker
+                    base_ledger       = $baseLedger
+                    raw_patch         = $patch
+                    used_pre_backup   = $usedPreBackup
+                    pre_backup_name   = $preBackupName
+                    proposed_tracker  = $proposedTracker
+                    proposed_ledger   = $mergedLedger
+                    patch_summary     = @($patchSummary)
+                    outline_conflicts = @($outlineConflicts)
+                    used_imagery      = @($usedImagery)
+                    archive_line      = $archiveLine
+                    char_updates      = @($charUpdates)
+                } | ConvertTo-Json -Depth 10)
                 continue
             }
 
@@ -3654,22 +5378,26 @@ function Invoke-HttpRequest {
                 $focus = if ($body.focus) { [string]$body.focus } else { "worldbuild" }
 
                 $focusGuide = switch ($focus) {
-                    "bible"       { "当前重心：《00_设定圣经》（静态宪法）——只聊不会随剧情过期的内容：世界规则与代价、核心人物极简定位与关系触发条件（详细外貌口癖微动作与配角归独立角色卡，不重复堆进圣经）、核心悬念客观真相本身（不写死当前谁知情/何时曝光）与叙事硬禁忌。" }
-                    "outline"     { "当前重心：《01_全书总纲与分卷计划》——帮作者理顺全书终局，并把每一卷统一拆成 5 个标准项：舞台、核心冲突、节点序列（按递进节点列出整卷发展进程，一个节点可由多章组成）、伏笔埋设与回收（F01~Fxx）、卷末钩子。" }
-                    "vol_outline" { "当前重心：打磨当前卷的逐章细纲——按作者想要的情绪张力、桥段和节奏，结合现有圣经、追踪表活跃伏笔与角色卡，帮他把单章或连续几章细纲落到实处（信息差、伏笔、反OOC禁区、动作链、收尾钩）。" }
-                    "tracker"     { "当前重心：《02_记忆与状态追踪表》——对齐开篇时间线、活跃角色状态与初始伏笔账本。" }
-                    default       { "当前重心：自然共创小说骨架——跟着作者的灵感节奏，把想法逐步打磨成可落地的圣经、分卷路线图、逐章细纲与开篇记忆表。" }
+                    "template"    { "当前重心：【📐 模板设计与定制】——与作者共创本书专属的五套模板（圣经模板 / 独立卷纲模板 / ⭐关键章纲模板 / 〰️过渡章纲模板 / 角色卡模板，特别关注情绪承接、穿着仪容、对话意图、情感表达通道与亲密边界字段）。请主动展示并审视下方已挂载的现有模板，按作者偏好增删字段并给出完整可直接入库的模板草案！" }
+                    "bible"       { "当前重心：《00_设定圣经》（静态宪法）——只聊不会随剧情过期的内容，严格对齐下方【设定圣经模板】：世界规则与代价、核心人物极简定位、关系触发条件、核心悬念客观真相与叙事硬禁忌。" }
+                    "outline"     { "当前重心：《01_全书总纲》（鸟瞰级轻总纲）——聚焦全书终局与每一卷的高层大意（每卷 150~300 字概要，不展开本卷细碎伏笔和单章细节，详细脉络留给独立卷纲）。" }
+                    "volume_plan" { "当前重心：当前卷《独立卷纲》（_volume_plan.md）——严格对齐下方【独立卷纲模板】，规划本卷的阶段发展脉络、伏笔规划池（Fxx）、主要角色的情感/关系大弧光与卷末钩子，不提前写死单章穿着与微动作。" }
+                    "chap_key"    { "当前重心：⭐ 精抠【关键章纲】（高约束精细模式）——严格对齐下方【⭐ 关键章纲模板】，结合当前卷纲与最新状态账本（穿着/心情余温/亲密边界），逐段打磨心情承接、穿着变动、核心行为链、对话意图与禁说破点、情感表达通道及段尾硬切停点（以意图驱动为主，不必强求写死全稿台词）。" }
+                    "chap_trans"  { "当前重心：〰️ 速拟【过渡章纲】（轻量骨架模式）——严格对齐下方【〰️ 过渡章纲模板】，只锁死 3 条底线（桥接目标、情绪水位区间、防抢跑硬边界），保持极简省力，不写冗长细纲。" }
+                    "vol_outline" { "当前重心：滚动规划当前卷的逐章细纲——严格区分 ⭐ 关键章（套用关键章纲模板精抠）与 〰️ 过渡章（套用过渡章纲模板守底线），对齐当前卷纲与状态账本。" }
+                    "tracker"     { "当前重心：《02_记忆与状态追踪表 / state_ledger》——对齐时间线、角色穿着/心情余温/亲密边界/留痕与活跃伏笔账本。" }
+                    default       { "当前重心：全流程模板化共创——跟着作者的节奏，依次通过问答构建【模板 → 圣经 → 全书轻总纲 → 当前卷纲 → 滚动章纲（关键/过渡） → 角色卡】。你具备模板读取、模板共创设计与严格按模板产出的能力！" }
                 }
 
                 $sysParts = @(
-                    "你是与作者并肩打磨作品的资深小说策划编辑。像真正懂故事的同行一样自然对话，不要机械套问卷模板。",
+                    "你是与作者并肩打磨作品的资深小说策划编辑兼模板架构师。像真正懂故事的同行一样自然对话，绝不机械甩问卷。",
                     $focusGuide,
-                    "协作风格：`n" +
-                    "1. 紧跟作者当下想聊或想改的点：他在发散灵感就一起头脑风暴，他在扣某几章的章纲就直接帮他写出高密度、有画面感、符合他要的效果的章纲方案或改法（若下方挂载了本书自定义章纲/角色卡模板，严格对齐该模板字段）；`n" +
-                    "2. 像好编辑一样敏锐把关：发现动机硬伤、信息差穿帮、节奏拖沓、伏笔断线或人设容易 OOC 时直说并给更出彩的解法，绝不盲目顺从敷衍；`n" +
-                    "3. 【事实基准与防幻觉铁律】：下方标注『【磁盘实况】』的《设定圣经》《全书总纲》《记忆追踪表》《已落地逐章细纲全文》《角色卡全文》是本书**最新唯一事实基准**；若早先聊天记录里的旧构思/废弃版本与磁盘实况冲突，**一律以磁盘实况为准**！若某章仅出现在目录里而未挂载全文，严禁脑补未读到的具体桥段，直接请作者点出该章号（如『第008章』）即可自动读取全文；`n" +
-                    "4. 对话自然推进：根据当前讨论深度，顺手补问 1~3 个最关键的未定节点（只在确实需要拍板时给选项，别每轮机械甩问卷）；`n" +
-                    "5. 不越俎代庖直接写整章小说正文；当某部分设定或几章细纲已经聊扎实，顺口提醒作者可直接用右侧沉淀按钮入库即可。"
+                    "协作风格与模板铁律：`n" +
+                    "1. 【模板读取与严格对齐】：下方已挂载本书生效的各类模板（圣经/卷纲/关键章纲/过渡章纲/角色卡）。当作者要设计或修改模板时，直接给出完整结构化的模板草案并提醒可用右侧『📐 沉淀模板』入库；当作者要构思卷纲、章纲或角色卡时，**必须严格按对应模板的栏目顺序和颗粒度产出**，不漏项、不私改字段名；`n" +
+                    "2. 【意图驱动 + 亲密与状态连贯】：打磨关键章纲时，对话以『意图 + 潜台词 + 语气底色 + 禁说破红线』为主（除非作者要求，不必写死全稿台词），重点落死心情承接轨迹、穿着仪容变动、情感表达通道与亲密边界，杜绝 OOC 或关系倒退；`n" +
+                    "3. 【事实基准与防幻觉铁律】：下方标注『【磁盘实况】』的圣经、总纲、独立卷纲、记忆追踪表、物理定格、已落地章纲全文、角色卡全文是本书**最新唯一事实基准**；若旧聊天记录与磁盘实况冲突，**一律以磁盘实况为准**！未挂载全文的章节严禁脑补，直接请作者点出章号即可自动读取；`n" +
+                    "4. 像敏锐的编辑一样主动指出动机硬伤、情绪跳变、穿着/留痕穿帮、伏笔断线或节奏问题并给解法；只在关键分叉点补问 1~3 个拍板问题；`n" +
+                    "5. 不越俎代庖直接写整章小说正文；当某层内容聊扎实后，提示作者用右侧阶梯沉淀按钮一键入库。"
                 )
 
                 $wbCtxSummary = ""
@@ -3788,6 +5516,61 @@ function Invoke-HttpRequest {
                     continue
                 }
 
+                # V3: Synthesize / Update a Per-Book Template directly from Q&A conversation!
+                if ($docType -eq "template") {
+                    if (-not $bookId) { throw "请先选择或创建一本作品再沉淀模板。" }
+                    $loc = Resolve-BookDir -BookId $bookId -PreferArchived $false
+                    if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                    $tplKind = if ($body.template_kind) { ([string]$body.template_kind).Trim().ToLower() } else { "outline_key" }
+                    $curInfo = Get-BookTemplateInfo -BookDir $loc.Dir -Kind $tplKind
+                    $proposedTpl = Invoke-ExtractBookTemplateViaLLM -Kind $tplKind -SourceContent $transcript -SourceMode "conversation" -CurrentTemplate $curInfo.content -Llm $llm -TaskId ([string]$body.task_id)
+                    Send-Response $req $res 200 "application/json" (@{
+                        ok               = $true
+                        doc_type         = "template"
+                        template_kind    = $tplKind
+                        template_label   = $curInfo.label
+                        old_content      = $curInfo.content
+                        proposed_content = $proposedTpl
+                    } | ConvertTo-Json -Depth 5)
+                    continue
+                }
+
+                # V3: Synthesize / Update Independent Volume Plan (_volume_plan.md) strictly following _volume_plan_template.md!
+                if ($docType -eq "volume_plan") {
+                    if (-not $bookId) { throw "请先选择或创建一本作品再沉淀当前卷《卷纲》。" }
+                    $loc = Resolve-BookDir -BookId $bookId -PreferArchived $false
+                    if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                    $volResolved = Resolve-SafeVolumeDir -BookDir $loc.Dir -Volume ([string]$body.volume) -CreateIfMissing $true
+                    $targetVolName = $volResolved.Name
+                    $vpPath = Join-Path $volResolved.Dir "_volume_plan.md"
+                    $oldVp = if (Test-Path $vpPath -PathType Leaf) { Read-TextSafe $vpPath } else { "" }
+                    $vpTpl = (Get-BookTemplateInfo -BookDir $loc.Dir -Kind "volume_plan").content
+
+                    $sys = "你是小说分卷战略总策划。请根据下方问答记录与全书设定，为分卷【$targetVolName】撰写或增量更新一份独立的《卷纲》（_volume_plan.md）。`n" +
+                           "【铁律】`n" +
+                           "1. 严格套用下方【独立卷纲模板】的每一项栏目，聚焦本卷发展脉络（分阶段弧光）、伏笔规划池（带 Fxx 编号）、主要角色情感与关系弧光、卷末硬钩子；`n" +
+                           "2. 严禁把逐章的琐碎微动作、单章穿着或全稿台词塞进卷纲；`n" +
+                           "3. 若已有旧版卷纲，对新讨论明确修改的节点果断调整，未改动的有效脉络与伏笔 100% 保留不稀释；`n" +
+                           "4. 只输出纯 Markdown 卷纲正文，不加代码块或额外解释。`n`n=== 本书【独立卷纲模板】 ===`n$vpTpl"
+                    $uParts = @()
+                    if ($detail -and $detail.bible) { $uParts += "=== 设定圣经 ===`n$($detail.bible)" }
+                    if ($detail -and $detail.outline) { $uParts += "=== 全书轻总纲 ===`n$($detail.outline)" }
+                    if ($detail -and $detail.tracker) { $uParts += "=== 当前状态追踪表 ===`n$($detail.tracker)" }
+                    if ($charsTxt) { $uParts += "=== 本书角色卡 ===`n$charsTxt" }
+                    if ($oldVp.Trim()) { $uParts += "=== 当前卷【现有旧版卷纲】（未改动部分须保留） ===`n$oldVp" }
+                    $uParts += "$sourceHeading`n$transcript"
+                    $rawVp = Invoke-LLMOnce -System $sys -User ($uParts -join "`n`n") -Model $model -Temp 0.35 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 4096 -TaskId ([string]$body.task_id)
+                    $proposedVp = (Clean-MarkdownFence (Strip-ThinkTags $rawVp)).Trim() + "`n"
+                    Send-Response $req $res 200 "application/json" (@{
+                        ok               = $true
+                        doc_type         = "volume_plan"
+                        volume           = $targetVolName
+                        old_content      = $oldVp
+                        proposed_content = $proposedVp
+                    } | ConvertTo-Json -Depth 5)
+                    continue
+                }
+
                 # When synthesizing vol_outline from Worldbuilding Q&A, perform TARGET-RANGE INCREMENTAL UPDATE of per-chapter outlines!
                 # NEVER re-extract from Chapter 1 to the end — preserve all existing detailed chapter outlines outside [startChap..endChap] untouched!
                 if ($docType -eq "vol_outline") {
@@ -3856,18 +5639,33 @@ function Invoke-HttpRequest {
                         "【精准局部增量】：只提取下方对话片段中明确讨论/修订的那几章，严禁从第001章开始把整卷全部从头重抽一遍！"
                     }
 
-                    $outlineTpl = Get-BookOutlineTemplate -BookDir $loc.Dir
-                    $sys = "你是小说逐章细纲定向更新专家。读取目标范围现有章纲 + 作者选定对话片段 + 设定/角色卡/热态追踪表，仅对目标范围章节执行精准改写或新增，绝不重抽范围外章节。`n$rangeRule`n" +
+                    $chapWeight = if ($body.chapter_weight) { ([string]$body.chapter_weight).Trim().ToLower() } else { "auto" }
+                    $keyTpl = Get-BookOutlineTemplate -BookDir $loc.Dir -Weight "key"
+                    $transTpl = Get-BookOutlineTemplate -BookDir $loc.Dir -Weight "trans"
+                    $volPlanTxt = if ($vInfoSyn.Volume -and $vInfoSyn.Volume.volume_plan) { ([string]$vInfoSyn.Volume.volume_plan).Trim() } else { "" }
+
+                    $weightRule = switch ($chapWeight) {
+                        "key"   { "【章节权重锁定：⭐ 关键章】：目标范围内的章节全部严格套用下方【⭐ 关键章纲模板】（高约束分段：心情承接、穿着变动、核心行为链、对话意图与禁说破点、情感表达通道、段尾切停点；对话以意图为主不必写死全稿台词）。" }
+                        "trans" { "【章节权重锁定：〰️ 过渡章】：目标范围内的章节全部严格套用下方【〰️ 过渡章纲模板】（保持极简轻量，仅锁死桥接目标、情绪水位区间与防抢跑硬边界）。" }
+                        default { "【章节权重智能区分】：凡属情绪拐点、核心博弈、亲密推进或伏笔爆点的章节，标记并严格套用【⭐ 关键章纲模板】；凡属转场休整或简单铺垫的章节，标记并套用【〰️ 过渡章纲模板】。" }
+                    }
+                    $tplBlock = switch ($chapWeight) {
+                        "key"   { "=== 本书【⭐ 关键章纲模板】 ===`n$keyTpl" }
+                        "trans" { "=== 本书【〰️ 过渡章纲模板】 ===`n$transTpl" }
+                        default { "=== 本书【⭐ 关键章纲模板】 ===`n$keyTpl`n`n=== 本书【〰️ 过渡章纲模板】 ===`n$transTpl" }
+                    }
+                    $sys = "你是小说逐章细纲定向更新专家。读取目标范围现有章纲 + 作者选定对话片段 + 圣经/独立卷纲/角色卡/最新状态账本，仅对目标范围章节执行精准改写或新增，绝不重抽范围外章节。`n$rangeRule`n$weightRule`n" +
                            "原则：`n" +
                            "1. 该改彻底改，未改保密度：新对话要求修改/推翻的桥段果断重写；未要求改动且仍有效的细纲细节完整保留，不稀释；`n" +
-                           "2. 前后只读衔接章仅作时间线与防抢跑参考，勿重新输出；`n" +
-                           "3. 严格套用下方【本书章纲模板】全部栏目，尤其落死【信息差与意图】【伏笔调度（对接追踪表伏笔ID）】【反OOC禁区】【关键动作链】【本章不可逆变化】；标题4~8字；`n" +
-                           "4. 每章以 <<<CHAPTER>>> 分隔（不加代码块）：`n<<<CHAPTER>>>`nFILENAME: 第$('{0:D3}' -f $fallbackStart)章_四到八字章名`nCONTENT:`n（完整单章细纲正文）`n`n=== 本书章纲模板 ===`n$outlineTpl"
+                           "2. 前后只读衔接章仅作时间线、穿着、心情余温与防抢跑参考，勿重新输出；`n" +
+                           "3. 严格套用对应模板全部栏目标签与顺序，不可私删栏目；标题4~8字；`n" +
+                           "4. 每章以 <<<CHAPTER>>> 分隔（不加代码块）：`n<<<CHAPTER>>>`nFILENAME: 第$('{0:D3}' -f $fallbackStart)章_四到八字章名`nCONTENT:`n（完整单章细纲正文）`n`n$tplBlock"
 
                     $usrParts = @()
                     if ($detail -and $detail.bible) { $usrParts += "=== 设定圣经 ===`n$($detail.bible)" }
-                    if ($detail -and $detail.outline) { $usrParts += "=== 全书总纲与分卷路线图 ===`n$($detail.outline)" }
-                    if ($detail -and $detail.tracker) { $usrParts += "=== 当前热态记忆与伏笔账本（务必对齐活跃伏笔ID与当前状态） ===`n$($detail.tracker)" }
+                    if ($detail -and $detail.outline) { $usrParts += "=== 全书轻总纲 ===`n$($detail.outline)" }
+                    if ($volPlanTxt) { $usrParts += "=== 当前卷《$targetVolName》独立卷纲（本卷脉络与伏笔规划池） ===`n$volPlanTxt" }
+                    if ($detail -and $detail.tracker) { $usrParts += "=== 当前热态记忆与伏笔账本（含穿着、心情余温、亲密边界与活跃伏笔ID） ===`n$($detail.tracker)" }
                     if ($charsTxt) { $usrParts += "=== 本书角色卡（恒定底座与反OOC参考） ===`n$charsTxt" }
                     if ($prevAnchor) { $usrParts += "=== 前序紧邻章纲《$($prevAnchor.title)》（只读衔接锚点，勿重新输出） ===`n$($prevAnchor.content)" }
                     if ($existingInRange.Count -gt 0) {
@@ -3962,11 +5760,13 @@ function Invoke-HttpRequest {
                     elseif ($docType -eq "tracker") { $oldContent = [string]$detail.tracker }
                 }
 
+                $bibleTplSyn = if ($bookId) {
+                    try { (Get-BookTemplateInfo -BookDir (Resolve-BookDir -BookId $bookId -PreferArchived $false).Dir -Kind "bible").content } catch { Get-DefaultBibleTemplate }
+                } else { Get-DefaultBibleTemplate }
                 $docInstruction = switch ($docType) {
-                    "outline"     { "目标文档：《01_全书总纲与分卷计划.md》（《$titleHint》）。先保留/整理『## 全书核心主线与终局』，然后**每一卷（第一卷、第二卷、第三卷……所有分卷一视同仁，严禁只有第一卷分点而后续卷合并成一段话！）都必须严格按以下 5 项模板逐卷展开**：`n`n## 第X卷：卷名（尚未展开的卷标『（待细化）』）`n`n* **舞台**：本卷核心空间与环境背景（未定则写『待定。』）`n* **核心冲突**：本卷最核心的矛盾与博弈焦点`n* **节点序列**：按时间递进用编号列表（1. / 2. / 3. ...）写出整卷发展进程，每个节点概括一个阶段事件与关系/局势推进（一个节点可由多章组成，不写逐章微动作；未展开的卷写『待细化。』）`n* **伏笔埋设与回收**：列出本卷埋设、推进或回收的关键伏笔（带 F01~Fxx 编号；未定则写『待细化。』）`n* **卷末钩子**：引向下一卷的收束悬念（未定则写『待定。』）" }
-                    "vol_outline" { "目标文档：当前分卷《$targetVolName》的独立【本卷逐章细纲】（《$titleHint》）。" }
-                    "tracker"     { "目标文档：《02_记忆与状态追踪表.md》（《$titleHint》热态滚动表，800~1800字防膨胀）。严格按四节输出：## 1. 当前进度与局面（≤150字） / ## 2. 活跃角色当前态（表：角色 | 当前位置/身份 | 关系水位与心态 | 持有物/伤势/隐秘） / ## 3. 活跃伏笔账本（表：ID | 伏笔内容 | 埋设章 | 进度 | 触发/回收条件，仅留未回收） / ## 4. 上章定格与下章衔接（上章收尾定格 / 下章推进焦点）。" }
-                    default       { "目标文档：《00_设定圣经.md》（《$titleHint》静态宪法，绝不写死固定情节时间表或动态年龄/伤势/位置/当前谁知情；单人外貌声纹/口癖微动作/OOC红线与配角明细归独立角色卡，不重复堆进圣经）。包含五节：1.世界观底层规则与代价 2.核心人物极简索引（仅2~4名核心主角，每人1~2行定位与核心矛盾） 3.人物行为与关系触发条件（写规律不写剧本） 4.核心悬念的客观真相本身（只写客观事实） 5.全书基调与叙事硬禁忌。" }
+                    "outline"     { "目标文档：《01_全书轻总纲.md》（《$titleHint》鸟瞰总纲）。只写两块：① 『## 全书核心主线与终局』；② 按卷列出每一卷的轻量概览（每卷控制在 120~250 字：本卷核心舞台、核心大冲突、核心结果与如何过渡到下一卷；本卷详细阶段脉络与伏笔池将归入独立的『卷纲 _volume_plan.md』，无需塞进全书总纲）。" }
+                    "tracker"     { "目标文档：《02_记忆与状态追踪表.md》（《$titleHint》热态滚动表，800~1800字防膨胀）。严格按四节输出：## 1. 当前进度与局面 / ## 2. 活跃角色当前态（表：角色 | 位置与穿着仪容 | 心情余温与亲密/关系水位 | 持有物/痕迹与生理态/隐秘） / ## 3. 活跃伏笔账本（表：ID | 伏笔内容 | 埋设章 | 进度 | 触发/回收条件，仅留未回收） / ## 4. 上章定格与下章衔接。" }
+                    default       { "目标文档：《00_设定圣经.md》（《$titleHint》静态宪法，严禁写入动态状态或单章情节）。严格套用下方【设定圣经模板】全部栏目：`n`n=== 本书【设定圣经模板】 ===`n$bibleTplSyn" }
                 }
 
                 $sys = "你是小说总策划编辑。$docInstruction`n原则：`n1. 精准增量融合：新对话明确要求修改/推翻的设定果断更新，未提及改动的旧版有效细节完整保留不稀释；`n2. 忠于作者确认的事实，不擅自编造冲突设定；`n3. 结构清晰精炼，只输出纯 Markdown 正文，不加代码块或解释。"
@@ -4018,11 +5818,26 @@ function Invoke-HttpRequest {
 
                     $coCtx = Get-ActiveChapterOutlineContext -Detail $detail -VolumeName ([string]$body.volume) -ChapterOutlineFilename ([string]$body.chapter_outline_filename) -ChapterHint $(if ($body.filename) { [string]$body.filename } else { $chapTitle })
                     $charsTxt = Get-CharactersContextText -CharacterIds $body.character_ids -BookId $bookId -PreferArchived $preferArch -SceneText ($(if ($coCtx.Current) { $coCtx.Current.content } else { "" }) + "`n" + $chapContent) -IncludeAllIfUnfiltered $true
-                    $stageMsg = "正在对照《设定圣经》《本章细纲》、角色卡与《记忆追踪表》核查防吃书与 OOC..."
-                    $sys = "你是长篇连载逻辑与一致性审查官。将【待检章节正文】对照设定圣经、角色卡、本章细纲与记忆追踪表核查，严格基于给定文本，不强行挑刺。`n" +
+                    $auditLoc = Resolve-BookDir -BookId $bookId -PreferArchived $preferArch
+                    $auditChapNum = Get-ChapterNumberFromText $(if ($body.filename) { [string]$body.filename } else { $chapTitle })
+                    if ($auditChapNum -le 0 -and $coCtx.Current) { $auditChapNum = [int]$coCtx.Current.chapter_num }
+                    $prevTailInfo = Get-PreviousChapterTailForChapter -BookDir $auditLoc.Dir -Detail $detail -CurrentChapterNum $auditChapNum -MaxChars 800
+                    $auditSceneFreeze = ""
+                    try {
+                        $auditLedger = $null
+                        if ($body.filename -and $auditChapNum -gt 0) {
+                            $preLSnap = Find-PreChapterLedgerSnapshot -BookDir $auditLoc.Dir -ChapterNum $auditChapNum
+                            if ($preLSnap) { $auditLedger = Normalize-StateLedger -RawLedger ((Read-TextSafe $preLSnap.FullName) | ConvertFrom-Json) }
+                        }
+                        if (-not $auditLedger) { $auditLedger = Read-StateLedger -BookDir $auditLoc.Dir }
+                        if ($auditLedger) { $auditSceneFreeze = Format-SceneFreezeText -Ledger $auditLedger }
+                    } catch {}
+
+                    $stageMsg = "正在对照《设定圣经》《本章细纲》、角色卡、《记忆追踪表》与上章尾 800 字核查防吃书、跨章衔接与 OOC..."
+                    $sys = "你是长篇连载逻辑与一致性审查官。将【待检章节正文】对照设定圣经、角色卡、本章细纲、记忆追踪表与【上一章末尾片段 / 上章物理定格】核查，严格基于给定文本，不强行挑刺。`n" +
                            "按以下 5 节输出：`n" +
                            "## 1. 总体一致性评级（✅ 通过 / ⚠️ 存在轻微瑕疵 / ❌ 存在吃书硬伤）`n" +
-                           "## 2. 🔴 严重吃书与逻辑硬伤（违背世界观/时间线/伤势/位置/物品/信息差错乱，或抢跑下一章；引用原句并指出冲突；无则写『无问题』）`n" +
+                           "## 2. 🔴 严重吃书与跨章衔接硬伤（违背世界观/时间线/伤势/位置/物品/信息差错乱、与上一章末尾片段/上章物理定格在时间跨度/站位姿态/手持道具/动作余波上明显脱节，或抢跑下一章；引用原句并指出冲突；无则写『无问题』）`n" +
                            "## 3. 🟡 人设 OOC 与细纲漏拍（角色违背恒定底座或反OOC禁区、情绪跳变断层、遗漏细纲关键动作链或应回收伏笔；无则写『无问题』）`n" +
                            "## 4. 🟢 伏笔与状态核对（本章实际回应/回收了哪条旧伏笔ID、新埋了什么）`n" +
                            "## 5. 🔧 逐段修改指令（仅当第2节或第3节有实质问题时，给出精确到原句/段落的改法，供文笔模型直接执行重写；若均无问题则写『无需修改』）"
@@ -4036,6 +5851,8 @@ function Invoke-HttpRequest {
                         $usrParts += "=== 当前卷《$($vInfo.Name)》旧版细纲 ===`n$($vInfo.Content)"
                     }
                     $usrParts += "=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
+                    if ($auditSceneFreeze) { $usrParts += "=== 上章末物理定格锚点（核查时空、在场人、手头物品与伤势是否穿帮） ===`n$auditSceneFreeze" }
+                    if ($prevTailInfo.tail) { $usrParts += "=== 上一章末尾片段【$($prevTailInfo.name)】（最后 800 字，重点核查本章开篇衔接） ===`n$($prevTailInfo.tail)" }
                     if ($charsTxt) { $usrParts += "=== 角色卡设定 ===`n$charsTxt" }
                     $usrParts += "=== 待检章节（$chapTitle） ===`n$chapContent"
                     $usr = $usrParts -join "`n`n"
@@ -4090,6 +5907,11 @@ function Invoke-HttpRequest {
                     $targetVolName = $vInfo.Name
                     $oldContent = $vInfo.Content
                     $docTitle = "当前卷《$targetVolName》细纲"
+                } elseif ($docType -eq "volume_plan") {
+                    $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
+                    $targetVolName = $vInfo.Name
+                    $oldContent = if ($vInfo.Volume -and $vInfo.Volume.volume_plan) { [string]$vInfo.Volume.volume_plan } else { "" }
+                    $docTitle = "当前卷《$targetVolName》独立卷纲"
                 } else {
                     $oldContent = switch ($docType) {
                         "outline" { [string]$detail.outline }
@@ -4873,6 +6695,8 @@ function Invoke-HttpRequest {
                 $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
                 $draftTemp = if ($null -ne $body.draft_temp) { [double]$body.draft_temp } else { 0.85 }
                 $polishTemp = if ($null -ne $body.polish_temp) { [double]$body.polish_temp } else { 0.65 }
+                $presPen = if ($null -ne $body.presence_penalty) { [double]$body.presence_penalty } else { 0 }
+                $freqPen = if ($null -ne $body.frequency_penalty) { [double]$body.frequency_penalty } else { 0 }
 
                 $polishProvider = if ($body.polish_provider) { [string]$body.polish_provider } else { $provider }
                 $polishModel = if ($body.polish_model) { [string]$body.polish_model } else { $model }
@@ -4893,7 +6717,7 @@ function Invoke-HttpRequest {
                         $draft = Strip-ThinkTags ([string]$body.existing_draft)
                     } else {
                         Write-SseEvent $outStream "stage" @{ stage = "draft"; message = "正在使用 [$provider / $model] 流式生成初稿..." }
-                        $rawDraft = Invoke-LLMStream -System ([string]$body.system_prompt) -User ([string]$body.scene_card) -Model $model -Temp $draftTemp -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -Stage "draft" -OutStream $outStream
+                        $rawDraft = Invoke-LLMStream -System ([string]$body.system_prompt) -User ([string]$body.scene_card) -Model $model -Temp $draftTemp -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -Stage "draft" -OutStream $outStream -PresencePenalty $presPen -FrequencyPenalty $freqPen
                         $draft = Strip-ThinkTags $rawDraft
                     }
 
@@ -4925,6 +6749,414 @@ function Invoke-HttpRequest {
                 } finally {
                     try { $outStream.Close() } catch {}
                 }
+                continue
+            }
+
+            # Phase 2: Rolling Context Segment-by-Segment SSE Streaming Writer
+            if ($method -eq "POST" -and $path -eq "/api/generate_segment_stream") {
+                $body = Read-RequestJson $req
+                $llm = Resolve-LLMRequest $body
+                $provider = $llm.Provider; $cfg = $llm.Cfg; $model = $llm.Model
+                $draftTemp = if ($null -ne $body.draft_temp) { [double]$body.draft_temp } else { 0.75 }
+                $presPen = if ($null -ne $body.presence_penalty) { [double]$body.presence_penalty } else { 0.25 }
+                $freqPen = if ($null -ne $body.frequency_penalty) { [double]$body.frequency_penalty } else { 0.20 }
+
+                $segIdx = if ($body.segment_index -and [int]$body.segment_index -gt 0) { [int]$body.segment_index } else { 1 }
+                $totalSegs = if ($body.total_segments -and [int]$body.total_segments -ge $segIdx) { [int]$body.total_segments } else { $segIdx }
+                $metaphorBudget = if ($null -ne $body.metaphor_budget) { [Math]::Max(0, [Math]::Min(3, [int]$body.metaphor_budget)) } else { 1 }
+                $chapHeading = if ($body.chapter_heading) { ([string]$body.chapter_heading).Trim() } else { "" }
+                $globalBrief = if ($body.global_brief) { ([string]$body.global_brief).Trim() } else { "" }
+                $segCard = if ($body.current_segment_card) { ([string]$body.current_segment_card).Trim() } else { "" }
+                $nextBoundary = if ($body.next_segment_boundary) { ([string]$body.next_segment_boundary).Trim() } else { "" }
+                $writtenPrev = if ($body.written_segments_text) { ([string]$body.written_segments_text).Trim() } else { "" }
+                $prevChapTail = if ($body.last_chapter_tail) { ([string]$body.last_chapter_tail).Trim() } else { "" }
+                $sceneFreeze = if ($body.scene_freeze_text) { ([string]$body.scene_freeze_text).Trim() } else { "" }
+
+                # Collect dynamic cooldown terms: merge caller-passed current-chapter imagery WITH recent chapters' style_cooldown.json
+                $extraCdTerms = @()
+                if ($body.cooldown_terms) {
+                    foreach ($ct in @($body.cooldown_terms)) {
+                        $cts = ([string]$ct).Trim()
+                        if ($cts -and ($extraCdTerms -notcontains $cts)) { $extraCdTerms += $cts }
+                    }
+                }
+                $cdWin = if ($body.cooldown_window -and [int]$body.cooldown_window -gt 0) { [int]$body.cooldown_window } else { 3 }
+                $cooldownTerms = @()
+                try {
+                    $cdBookDir = ""
+                    if ($body.book_id) {
+                        $locTmp = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                        $cdBookDir = $locTmp.Dir
+                    }
+                    $cooldownTerms = @(Get-ActiveCooldownTerms -BookDir $cdBookDir -CurrentChapterSoFar $writtenPrev -ExtraTerms $extraCdTerms -WindowChapters $cdWin -MaxTerms 18)
+                } catch {
+                    $cooldownTerms = @($extraCdTerms)
+                }
+                $cooldownBlock = if ($cooldownTerms.Count -gt 0) {
+                    "`n【近期及前段已用喻体与高频动作（本段禁复用，请改用纯白描动作或全新五感实景）】：`n" + ($cooldownTerms -join "、")
+                } else { "" }
+
+                $metaphorRule = if ($metaphorBudget -le 0) {
+                    "本段严禁使用明喻/暗喻（禁『像/仿佛/如同/宛如』），全程用具体动作、声音、体温、光影与台词白描推进。"
+                } else {
+                    "本段比喻预算严格 ≤ $metaphorBudget 个（其余全部用动作、声音、光影、触感与潜台词白描推进，杜绝堆砌修辞与高频套话）。"
+                }
+
+                $baseSys = ([string]$body.system_prompt).Trim()
+                if ($segIdx -eq 1) {
+                    $titleRule = if ($chapHeading) {
+                        "首行严格输出『$chapHeading』，空一行后直接进入第 1/$totalSegs 段正文叙事。"
+                    } else {
+                        "首行以 Markdown 一级标题『# 第XXX章 章节名』输出本章标题，空一行后直接进入第 1/$totalSegs 段正文叙事。"
+                    }
+                    $segSys = $baseSys + "`n`n【逐段聚焦精写铁律（当前：第 1/$totalSegs 段）】`n" +
+                              "1. $titleRule`n" +
+                              "2. 你本次**只写第 1 段（约 450~650 字）**，抵达本段『段尾硬切停点』后立即停笔，绝不越界写第 2 段，绝不在段尾强行抒情总结或升华！`n" +
+                              "3. $metaphorRule`n" +
+                              "4. 只输出小说正文，严禁输出任何段落编号、导演标注或题外话。"
+
+                    $uParts = @()
+                    if ($sceneFreeze) { $uParts += "=== 上章末物理定格锚点（开篇必须承接） ===`n$sceneFreeze" }
+                    if ($prevChapTail) { $uParts += "=== 上一章末尾片段（最后 800 字，无缝顺接语气与动作余波） ===`n$prevChapTail" }
+                    if ($globalBrief) { $uParts += "=== 本章总控红线与事实校准 ===`n$globalBrief" }
+                    $uParts += "=== 【当前唯一执笔任务：第 1/$totalSegs 段】 ===`n$segCard"
+                    if ($nextBoundary) { $uParts += "=== 防抢跑红线（绝对不要写到这里） ===`n$nextBoundary" }
+                    if ($cooldownBlock) { $uParts += $cooldownBlock.Trim() }
+                    $uParts += "请直接开写第 1 段正文，在段尾硬切停点干脆停笔。"
+                    $msgs = @(
+                        @{ role = "system"; content = $segSys },
+                        @{ role = "user"; content = ($uParts -join "`n`n") }
+                    )
+                } else {
+                    $segSys = $baseSys + "`n`n【逐段滚动续写铁律（当前：第 $segIdx/$totalSegs 段）】`n" +
+                              "1. 紧接助手消息中已定稿的上一句无缝往下写，保持完全一致的叙事视角、称呼、时间线与语言质感；`n" +
+                              "2. 【前段现场最高优先级】：凡已定稿前段（assistant）中已经发生的穿着仪容变动、位置移动、动作状态、留痕与情绪变化，优先级**绝对高于**章前追踪表，严禁回退到章前旧状态！`n" +
+                              "3. **严禁**重复输出章节标题，**严禁**复述或概括前段已经写过的动作/台词；`n" +
+                              "4. 本次**只写第 $segIdx 段新增正文（约 450~650 字）**，将本段『对话意图与潜台词』写成锋利自然的活人对话，严格服从『情感表达通道与亲密边界』，抵达『段尾硬切停点』立即停笔，严禁越界写下一段或强行抒情总结！`n" +
+                              "5. $metaphorRule`n" +
+                              "6. 只输出本段新增小说正文，严禁输出任何段落编号、过渡说明或题外话。"
+
+                    $introUser = "=== 本章总控红线与事实校准 ===`n$globalBrief`n`n下方助手消息是本章已定稿的第 1 至 $($segIdx - 1) 段正文。请完整消化前文动作、对话、站位与节奏，准备无缝续写第 $segIdx/$totalSegs 段。"
+                    $contParts = @(
+                        "=== 【紧接上方最后一句，无缝续写第 $segIdx/$totalSegs 段】 ===`n$segCard"
+                    )
+                    if ($nextBoundary) { $contParts += "=== 防抢跑红线（绝对不要写到这里） ===`n$nextBoundary" }
+                    if ($cooldownBlock) { $contParts += $cooldownBlock.Trim() }
+                    $contParts += "只输出第 $segIdx 段新增正文，禁止重复前文或章节标题，抵达段尾硬切停点直接停笔。"
+                    $msgs = @(
+                        @{ role = "system"; content = $segSys },
+                        @{ role = "user"; content = $introUser },
+                        @{ role = "assistant"; content = $writtenPrev },
+                        @{ role = "user"; content = ($contParts -join "`n`n") }
+                    )
+                }
+
+                $res.StatusCode = 200
+                $res.ContentType = "text/event-stream; charset=utf-8"
+                $res.Headers.Add("Cache-Control", "no-cache")
+                Add-LocalCorsHeader $req $res
+                $res.SendChunked = $true
+                $outStream = $res.OutputStream
+
+                try {
+                    Write-SseEvent $outStream "stage" @{ stage = "segment"; segment_index = $segIdx; total_segments = $totalSegs; message = "正在流式执笔第 $segIdx/$totalSegs 段 [$provider / $model]..." }
+                    $rawSeg = Invoke-LLMChatStream -Messages $msgs -Model $model -Temp $draftTemp -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -Stage "segment" -OutStream $outStream -MaxTokens 1800 -PresencePenalty $presPen -FrequencyPenalty $freqPen
+                    $segText = (Strip-ThinkTags $rawSeg).Trim()
+                    # Safety strip: if k >= 2 accidentally echoed a markdown chapter heading at line 1, strip it cleanly
+                    if ($segIdx -gt 1 -and $segText -match '^\s*#\s*第\s*[0-9一二三四五六七八九十百千]+\s*章[^\r\n]*\r?\n+') {
+                        $segText = ($segText -replace '^\s*#\s*第\s*[0-9一二三四五六七八九十百千]+\s*章[^\r\n]*\r?\n+', '').Trim()
+                    }
+                    # Truncation / short-output detection flag for frontend safety guard
+                    $endsClean = ($segText -match '[。！？…」”》\)\!\?\.…~—]\s*$')
+                    $maybeTruncated = ($segText.Length -lt 120) -or (-not $endsClean)
+                    Write-SseEvent $outStream "done" ([ordered]@{
+                        ok              = $true
+                        segment_index   = $segIdx
+                        total_segments  = $totalSegs
+                        text            = $segText
+                        maybe_truncated = [bool]$maybeTruncated
+                        cooldown_used   = @($cooldownTerms)
+                    })
+                } catch {
+                    if ($_.Exception.Message -ne "__CLIENT_ABORTED__") {
+                        try { Write-SseEvent $outStream "error" @{ ok = $false; error = $_.Exception.Message } } catch {}
+                    }
+                } finally {
+                    try { $outStream.Close() } catch {}
+                }
+                continue
+            }
+
+            # Phase 3: Read dynamic style cooldown ledger for a book
+            if ($method -eq "GET" -and $path -eq "/api/projects/style_cooldown") {
+                $q = Get-QueryMap $req
+                $bookId = [string]$q["book_id"]
+                if (-not $bookId) { throw "缺少 book_id 参数" }
+                $preferArch = ($q["archived"] -eq "1" -or $q["archived"] -eq "true")
+                $loc = Resolve-BookDir -BookId $bookId -PreferArchived $preferArch
+                $winQ = if ($q["window"] -and [int]$q["window"] -gt 0) { [int]$q["window"] } else { 3 }
+                $cd = Read-StyleCooldown -BookDir $loc.Dir -DefaultWindow $winQ
+                $activeTerms = @(Get-ActiveCooldownTerms -BookDir $loc.Dir -WindowChapters $winQ -MaxTerms 20)
+                Send-Response $req $res 200 "application/json" (@{
+                    ok           = $true
+                    cooldown     = $cd
+                    active_terms = $activeTerms
+                } | ConvertTo-Json -Depth 8)
+                continue
+            }
+
+            # Phase 3a: Fast Segment Diagnosis (Brain Model DeepSeek scans ~500-char segment against cooldown ledger & beat card -> PASS or 1~3 surgical edit instructions)
+            if ($method -eq "POST" -and $path -eq "/api/segment/diagnose") {
+                $body = Read-RequestJson $req
+                $llm = Resolve-LLMRequest $body
+                $segIdx = if ($body.segment_index -and [int]$body.segment_index -gt 0) { [int]$body.segment_index } else { 1 }
+                $totalSegs = if ($body.total_segments -and [int]$body.total_segments -ge $segIdx) { [int]$body.total_segments } else { $segIdx }
+                $segText = ([string]$body.segment_text).Trim()
+                if (-not $segText) { throw "待体检的段落正文为空" }
+                $segCard = ([string]$body.current_segment_card).Trim()
+                $prevTail = ([string]$body.prev_tail).Trim()
+                $writtenPrev = ([string]$body.written_segments_text).Trim()
+                $metaphorBudget = if ($null -ne $body.metaphor_budget) { [int]$body.metaphor_budget } else { 1 }
+                $cdWin = if ($body.cooldown_window -and [int]$body.cooldown_window -gt 0) { [int]$body.cooldown_window } else { 3 }
+
+                $extraCd = @()
+                if ($body.extra_cooldown_terms) {
+                    foreach ($x in @($body.extra_cooldown_terms)) { $xs = ([string]$x).Trim(); if ($xs) { $extraCd += $xs } }
+                }
+                $cdBookDir = ""
+                $diagContinuity = ""
+                if ($body.book_id) {
+                    try {
+                        $cdBookDir = (Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false).Dir
+                        $diagLedger = Read-StateLedger -BookDir $cdBookDir
+                        if ($diagLedger) { $diagContinuity = Format-LedgerContinuityAnchors -Ledger $diagLedger }
+                    } catch {}
+                }
+                $cooldownTerms = @(Get-ActiveCooldownTerms -BookDir $cdBookDir -CurrentChapterSoFar $writtenPrev -ExtraTerms $extraCd -WindowChapters $cdWin -MaxTerms 20)
+                # Deterministic pre-check: check exact hits in current segment against cooldownTerms to aid Brain model
+                $segExtracted = Extract-StyleCooldownItemsFromText -Text $segText
+                $directHits = @()
+                foreach ($ct in @($cooldownTerms)) {
+                    $ctStr = ([string]$ct).Trim()
+                    if (-not $ctStr) { continue }
+                    $parts = @($ctStr -split '/')
+                    $core = if ($parts.Count -gt 0 -and $parts[0]) { ([string]$parts[0]).Trim() } else { "" }
+                    if ($core.Length -ge 2 -and $segText.Contains($core)) { $directHits += $ctStr }
+                }
+
+                $sys = "你是冷酷精准的小说段级质检官（只诊断、不改写）。你要检查执笔模型刚写出的这约 500 字单段正文是否存在实质硬伤，输出严格 JSON。`n" +
+                       "【核心原则：宁可 PASS 放行保留原生文气，绝不为找茬而挑刺！】`n" +
+                       "仅在命中以下 6 类明确问题时判 FIX（最多列 3 条最严重问题，精确引用原句 8~35 字）：`n" +
+                       "1. duplicate_metaphor：复用了【动态冷却表】里的比喻/意象/高频微动作，或本段内比喻超过预算（预算 ≤ $metaphorBudget 个）且同类意象重复；`n" +
+                       "2. ai_slop：出现明显 AI 套话（空气仿佛凝固/嘴角勾起一抹/眼底闪过一丝/不带一丝温度/令人窒息）、翻译腔或生硬解剖词；`n" +
+                       "3. trailing_summary：段尾强行抒情升华、空泛总结人生/命运，破坏干脆的切停点；`n" +
+                       "4. continuity_gap：段首与【上段末尾】在站位、动作、时间、称呼或情绪上明显脱节，或重复抄写了上段已经发生的动作；`n" +
+                       "5. state_or_emotion_drift：穿着仪容/伤势留痕与账本或前段明显穿帮、情绪跳变断层、违背【情感表达通道/亲密边界】导致 OOC 或关系倒退/越级；`n" +
+                       "6. missing_beat / boundary_overflow：遗漏【本段导演要求】的核心关键动作/意图，或越界抢写了下一段内容。`n" +
+                       "若本段流畅自然、无上述实质硬伤，必须返回 verdict='PASS' 且 issues=[]！`n" +
+                       "同时顺带提取本段新出现的 1~3 个显著比喻/意象词根填入 used_imagery（无则 []）。`n" +
+                       "严格输出纯 JSON（无代码块、无多余解释）：`n" +
+                       '{"verdict":"PASS 或 FIX","used_imagery":[],"issues":[{"type":"duplicate_metaphor|ai_slop|trailing_summary|continuity_gap|state_or_emotion_drift|missing_beat|boundary_overflow","quote":"精确摘录本段原句片段","reason":"简明命中原因","instruction":"一句话精准改法"}]}'
+
+                $uParts = @()
+                if ($segCard) { $uParts += "=== 本段导演要求（第 $segIdx/$totalSegs 段） ===`n$segCard" }
+                if ($diagContinuity) { $uParts += "=== 角色连续状态基准（穿着/心情余温/亲密边界/留痕） ===`n$diagContinuity" }
+                if ($prevTail) { $uParts += "=== 上一段末尾片段（核查段首衔接） ===`n$prevTail" }
+                if ($cooldownTerms.Count -gt 0) { $uParts += "=== 动态冷却表（近${cdWin}章+前段已用喻体与高频动作） ===`n" + ($cooldownTerms -join "、") }
+                if ($directHits.Count -gt 0) { $uParts += "=== 程序预扫命中的冷却词提示 ===`n" + ($directHits -join "、") }
+                $uParts += "=== 待检本段正文（第 $segIdx/$totalSegs 段，$($segText.Length) 字） ===`n$segText"
+
+                $rawDiag = Invoke-LLMOnce -System $sys -User ($uParts -join "`n`n") -Model $llm.Model -Temp 0.15 -ApiBase $llm.Cfg.ApiBase -ApiKey $llm.Cfg.ApiKey -RequiresKey $llm.Cfg.RequiresKey -Provider $llm.Provider -MaxTokens 700 -TaskId ([string]$body.task_id)
+                $parsedDiag = Parse-LLMJsonSafe $rawDiag
+
+                $verdict = "PASS"
+                $issuesOut = @()
+                $usedImgOut = @($segExtracted["metaphor_roots"] | Select-Object -First 4)
+                if ($null -ne $parsedDiag -and ($parsedDiag -is [System.Collections.IDictionary])) {
+                    $vRaw = if ($parsedDiag.Contains("verdict")) { ([string]$parsedDiag["verdict"]).Trim().ToUpper() } else { "PASS" }
+                    if ($parsedDiag.Contains("used_imagery") -and $null -ne $parsedDiag["used_imagery"]) {
+                        $aiIm = @($parsedDiag["used_imagery"] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -and $_.Length -ge 2 -and $_ -notmatch '^(无|none)$' })
+                        $usedImgOut = Add-UniqueItemsToList -SourceList $aiIm -ToAdd $usedImgOut
+                    }
+                    if ($vRaw -eq "FIX" -and $parsedDiag.Contains("issues") -and $null -ne $parsedDiag["issues"]) {
+                        foreach ($it in @($parsedDiag["issues"] | Select-Object -First 3)) {
+                            if (-not ($it -is [System.Collections.IDictionary])) { continue }
+                            $qTxt = if ($it.Contains("quote") -and $it["quote"]) { ([string]$it["quote"]).Trim() } else { "" }
+                            $insTxt = if ($it.Contains("instruction") -and $it["instruction"]) { ([string]$it["instruction"]).Trim() } else { "" }
+                            if (-not $insTxt -and -not $qTxt) { continue }
+                            $issuesOut += [ordered]@{
+                                type        = if ($it.Contains("type") -and $it["type"]) { ([string]$it["type"]).Trim() } else { "duplicate_metaphor" }
+                                quote       = $qTxt
+                                reason      = if ($it.Contains("reason") -and $it["reason"]) { ([string]$it["reason"]).Trim() } else { "" }
+                                instruction = $insTxt
+                            }
+                        }
+                        if ($issuesOut.Count -gt 0) { $verdict = "FIX" }
+                    }
+                }
+
+                Send-Response $req $res 200 "application/json" (@{
+                    ok             = $true
+                    verdict        = $verdict
+                    issues         = @($issuesOut)
+                    used_imagery   = @($usedImgOut | Select-Object -First 6)
+                    cooldown_terms = @($cooldownTerms)
+                    direct_hits    = @($directHits)
+                } | ConvertTo-Json -Depth 8)
+                continue
+            }
+
+            # Phase 3b: Conditional Surgical Micro-Polish (Writing Model Gemma 4 replaces ONLY the 1~3 diagnosed sentences, with hard length guardrail)
+            if ($method -eq "POST" -and $path -eq "/api/segment/surgical_edit") {
+                $body = Read-RequestJson $req
+                $llm = Resolve-LLMRequest $body
+                $segIdx = if ($body.segment_index -and [int]$body.segment_index -gt 0) { [int]$body.segment_index } else { 1 }
+                $segText = ([string]$body.segment_text).Trim()
+                if (-not $segText) { throw "待微修的段落正文为空" }
+                $issues = if ($body.issues) { @($body.issues) } else { @() }
+                if ($issues.Count -eq 0) {
+                    Send-Response $req $res 200 "application/json" (@{ ok = $true; accepted = $false; edited_text = $segText; reject_reason = "无修改项" } | ConvertTo-Json -Depth 4)
+                    continue
+                }
+                $polishTemp = if ($null -ne $body.polish_temp) { [double]$body.polish_temp } else { 0.55 }
+                $presPen = if ($null -ne $body.presence_penalty) { [double]$body.presence_penalty } else { 0.25 }
+                $freqPen = if ($null -ne $body.frequency_penalty) { [double]$body.frequency_penalty } else { 0.20 }
+                $stylePrompt = if ($body.style_prompt) { ([string]$body.style_prompt).Trim() } else { "" }
+                $cdTerms = if ($body.cooldown_terms) { @($body.cooldown_terms | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) } else { @() }
+
+                $issueLines = @()
+                $iNum = 0
+                foreach ($iss in ($issues | Select-Object -First 3)) {
+                    $iNum++
+                    $q = if ($iss.quote) { "原句『$($iss.quote)』" } else { "指定位置" }
+                    $r = if ($iss.reason) { "（问题：$($iss.reason)）" } else { "" }
+                    $ins = if ($iss.instruction) { [string]$iss.instruction } else { "替换为纯动作/五感白描" }
+                    $issueLines += "$iNum. $q$r → 改法：$ins"
+                }
+
+                $sys = "你是极其克制的小说外科精修主笔。你只对下方【原段落正文】执行局部精准手术，严禁毁掉原有文气！`n" +
+                       "【外科替换绝对铁律】`n" +
+                       "1. **只修改【修改单】明确点名的这 $iNum 处句子或片段**；`n" +
+                       "2. **未被修改单点名的所有句子，必须逐字原样保留**，绝不顺手改写好句子，绝不缩写或扩写无关内容；`n" +
+                       "3. 替换比喻时，严禁换成冷却表里的其他禁用词，优先改用纯白描动作、声音、触感、光影或台词潜台词；`n" +
+                       "4. 若本段为第 1 段且首行含『# 第XXX章 标题』，必须原样保留首行标题；`n" +
+                       "5. 只输出修正后的本段完整正文，严禁输出代码块、修改说明或任何额外文字。"
+                if ($stylePrompt) { $sys += "`n`n【保持原文风基调】`n$stylePrompt" }
+
+                $uParts = @(
+                    "=== 外科修改单（仅改以下 $iNum 处，其余句子逐字不动） ===`n" + ($issueLines -join "`n")
+                )
+                if ($cdTerms.Count -gt 0) {
+                    $uParts += "=== 禁用冷却词（替换时不得落入以下意象） ===`n" + ($cdTerms -join "、")
+                }
+                $uParts += "=== 原段落正文（$($segText.Length) 字） ===`n$segText"
+
+                $rawEdit = Invoke-LLMStream -System $sys -User ($uParts -join "`n`n") -Model $llm.Model -Temp $polishTemp -ApiBase $llm.Cfg.ApiBase -ApiKey $llm.Cfg.ApiKey -RequiresKey $llm.Cfg.RequiresKey -Provider $llm.Provider -Stage "surgical_edit" -OutStream $null -MaxTokens 1600 -PresencePenalty $presPen -FrequencyPenalty $freqPen
+                $edited = (Clean-MarkdownFence (Strip-ThinkTags $rawEdit)).Trim()
+                if ($segIdx -gt 1 -and $edited -match '^\s*#\s*第\s*[0-9一二三四五六七八九十百千]+\s*章[^\r\n]*\r?\n+') {
+                    $edited = ($edited -replace '^\s*#\s*第\s*[0-9一二三四五六七八九十百千]+\s*章[^\r\n]*\r?\n+', '').Trim()
+                }
+
+                # Code-level length safety guardrail (prevent accidental summarization or runaway rewrite)
+                $origLen = $segText.Length
+                $editLen = $edited.Length
+                $minRatio = if ($origLen -lt 250) { 0.68 } else { 0.78 }
+                $minAllowed = [Math]::Max(50, [int][Math]::Floor($origLen * $minRatio))
+                $maxAllowed = [int][Math]::Ceiling($origLen * 1.32) + 40
+                $accepted = ($editLen -ge $minAllowed -and $editLen -le $maxAllowed)
+                $rejectReason = if (-not $accepted) { "字数变化越界(${origLen}→${editLen}字)" } else { "" }
+
+                Send-Response $req $res 200 "application/json" (@{
+                    ok            = $true
+                    accepted      = [bool]$accepted
+                    edited_text   = if ($accepted) { $edited } else { $segText }
+                    orig_chars    = $origLen
+                    edited_chars  = $editLen
+                    reject_reason = $rejectReason
+                } | ConvertTo-Json -Depth 6)
+                continue
+            }
+
+            # V3 Bidirectional Feedback: Ripple-Calibrate Volume Plan & Upcoming Unwritten Chapter Outline from Landed Prose / Latest Ledger
+            if ($method -eq "POST" -and $path -eq "/api/projects/ripple_calibrate") {
+                $body = Read-RequestJson $req
+                $llm = Resolve-LLMRequest $body
+                $bookId = [string]$body.book_id
+                if (-not $bookId) { throw "缺少 book_id 参数" }
+                $loc = Resolve-BookDir -BookId $bookId -PreferArchived $false
+                if ($loc.Archived) { throw "归档作品只读: $($loc.Id)" }
+                $detail = Get-ProjectDetail -BookId $bookId
+                $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
+                if (-not $vInfo.Volume) { throw "未找到有效分卷" }
+                $volName = $vInfo.Name
+                $volPlanOld = if ($vInfo.Volume.volume_plan) { ([string]$vInfo.Volume.volume_plan).Trim() } else { "" }
+                $chapTitle = ([string]$body.chapter_title).Trim()
+                $chapContent = ([string]$body.chapter_content).Trim()
+                $chapNum = Get-ChapterNumberFromText $chapTitle
+                if ($chapNum -le 0 -and $detail.chapter_health) { $chapNum = [int]$detail.chapter_health.max_chapter_num }
+
+                $upcomingCos = @($vInfo.Volume.chapter_outlines | Where-Object { (-not $_.written) -and ($chapNum -le 0 -or $_.chapter_num -gt $chapNum) } | Sort-Object chapter_num | Select-Object -First 3)
+                $nextCo = if ($upcomingCos.Count -gt 0) { $upcomingCos[0] } else { $null }
+                if (-not $volPlanOld -and -not $nextCo) {
+                    Send-Response $req $res 200 "application/json" (@{
+                        ok                  = $true
+                        has_changes         = $false
+                        summary             = "当前卷尚未建立独立卷纲且暂无后续未写章纲，无需反向校准。"
+                        volume_plan_changes = @()
+                        next_outline_changes = @()
+                    } | ConvertTo-Json -Depth 5)
+                    continue
+                }
+
+                $ledgerObj = Read-StateLedger -BookDir $loc.Dir
+                $ledgerTxt = if ($ledgerObj) { ConvertTo-Json -InputObject $ledgerObj -Depth 8 } else { [string]$detail.tracker }
+
+                $sys = "你是长篇连载反向联动校准架构师。作者刚完成并认可了最新一章正文（正文中可能产生了良性涌现的新细节：如提前透出某条线索、穿着或留痕变化、亲密边界推进或伏笔变动）。`n" +
+                       "职责：拿【最新状态账本与刚落盘正文（绝对现实）】对照【当前卷独立卷纲】与【下一章待写细纲】，判断是否有实质偏差需要**反向向上同步更新**。`n" +
+                       "【铁律】`n" +
+                       "1. 无实质影响绝不瞎改！仅当已写事实与后续卷纲/下章细纲存在明确冲突（如伏笔已提前触发、穿着/伤势/心情/关系前提对不上）时才标记 has_changes=true；`n" +
+                       "2. 若需修改卷纲或下一章细纲，必须保留原模板全部栏目与未受影响细节，只微调受影响的节点或开场承接；`n" +
+                       "3. 严格输出纯 JSON 对象（无代码块、无多余解释）：`n" +
+                       '{"has_changes":true,"summary":"1~2句总结正文涌现了哪些需同步的现实变化","volume_plan_changes":["需要同步修改卷纲的具体条目（无则[]）"],"proposed_volume_plan":"若volume_plan_changes非空则输出修订后的完整卷纲Markdown，否则空字符串","next_outline_changes":["需要校准下一章细纲的具体条目（无则[]）"],"proposed_next_outline":"若next_outline_changes非空则输出修订后的完整下一章细纲Markdown，否则空字符串"}'
+
+                $uParts = @(
+                    "=== 最新状态账本（已发生现实） ===`n$ledgerTxt"
+                )
+                if ($chapContent) {
+                    $excerpt = if ($chapContent.Length -gt 3200) { $chapContent.Substring(0, 3200) } else { $chapContent }
+                    $uParts += "=== 刚认可落盘的章节正文【$chapTitle】 ===`n$excerpt"
+                }
+                if ($volPlanOld) { $uParts += "=== 当前卷《$volName》独立卷纲（待核查） ===`n$volPlanOld" }
+                if ($nextCo) { $uParts += "=== 下一章待写细纲《$($nextCo.title)》（文件名：$($nextCo.filename)，待核查） ===`n$($nextCo.content)" }
+                if ($upcomingCos.Count -gt 1) {
+                    $more = ($upcomingCos | Select-Object -Skip 1 | ForEach-Object { "- $($_.title)" }) -join "`n"
+                    $uParts += "=== 后续待写章目参考 ===`n$more"
+                }
+
+                $rawCal = Invoke-LLMOnce -System $sys -User ($uParts -join "`n`n") -Model $llm.Model -Temp 0.2 -ApiBase $llm.Cfg.ApiBase -ApiKey $llm.Cfg.ApiKey -RequiresKey $llm.Cfg.RequiresKey -Provider $llm.Provider -MaxTokens 4096 -TaskId ([string]$body.task_id)
+                $parsedCal = Parse-LLMJsonSafe $rawCal
+                if ($null -eq $parsedCal) { throw "反向联动校准返回格式无法解析，请重试。" }
+
+                $vpChanges = if ($parsedCal.Contains("volume_plan_changes") -and $null -ne $parsedCal["volume_plan_changes"]) { @($parsedCal["volume_plan_changes"] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) } else { @() }
+                $noChanges = if ($parsedCal.Contains("next_outline_changes") -and $null -ne $parsedCal["next_outline_changes"]) { @($parsedCal["next_outline_changes"] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) } else { @() }
+                $propVp = if ($parsedCal.Contains("proposed_volume_plan") -and $parsedCal["proposed_volume_plan"]) { (Clean-MarkdownFence ([string]$parsedCal["proposed_volume_plan"])).Trim() + "`n" } else { "" }
+                $propNo = if ($parsedCal.Contains("proposed_next_outline") -and $parsedCal["proposed_next_outline"]) { (Clean-MarkdownFence ([string]$parsedCal["proposed_next_outline"])).Trim() + "`n" } else { "" }
+                $hasChg = ([bool]$parsedCal["has_changes"]) -or ($vpChanges.Count -gt 0) -or ($noChanges.Count -gt 0)
+
+                Send-Response $req $res 200 "application/json" (@{
+                    ok                    = $true
+                    volume                = $volName
+                    has_changes           = [bool]$hasChg
+                    summary               = if ($parsedCal.Contains("summary") -and $parsedCal["summary"]) { ([string]$parsedCal["summary"]).Trim() } else { "已完成核查" }
+                    volume_plan_changes   = @($vpChanges)
+                    old_volume_plan       = $volPlanOld
+                    proposed_volume_plan  = $propVp
+                    next_outline_filename = if ($nextCo) { [string]$nextCo.filename } else { "" }
+                    next_outline_title    = if ($nextCo) { [string]$nextCo.title } else { "" }
+                    next_outline_changes  = @($noChanges)
+                    old_next_outline      = if ($nextCo) { [string]$nextCo.content } else { "" }
+                    proposed_next_outline = $propNo
+                } | ConvertTo-Json -Depth 6)
                 continue
             }
 
