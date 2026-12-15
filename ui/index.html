@@ -592,7 +592,8 @@
           写正文、问答策划、防吃书抽检与记忆同步默认共用下方同一模型（天然共享前缀缓存）。
         </div>
         <select id="providerSelect" onchange="onProviderChange()">
-          <option value="deepseek" selected>DeepSeek 官方 (deepseek-chat)</option>
+          <option value="openuncensored" selected>OpenUncensored (deepseek-v4.1-flash-1214-uncensored)</option>
+          <option value="deepseek">DeepSeek 官方 (deepseek-chat)</option>
           <option value="venice">Venice AI (无审查 128k)</option>
           <option value="minimax">MiniMax</option>
           <option value="openrouter">OpenRouter 聚合网关</option>
@@ -603,11 +604,15 @@
           <select id="modelSelect" style="flex:1;" onchange="onStudioModelSelectChange()"></select>
           <button class="btn btn-sm" style="flex:0 0 34px;padding:6px 4px;" title="在线拉取最新可用模型列表" onclick="fetchModelsForProvider(document.getElementById('providerSelect').value, false)">🔄</button>
         </div>
-        <input type="hidden" id="modelInput" value="deepseek-chat" />
+        <input type="hidden" id="modelInput" value="deepseek-v4.1-flash-1214-uncensored" />
         <div class="row" style="margin-top:7px;">
           <div><label>正文温度 T</label><input type="number" id="draftTemp" step="0.05" min="0.1" max="1.5" value="0.85" onchange="saveWorkspaceDraft()" /></div>
           <div><label>润色温度 T</label><input type="number" id="polishTemp" step="0.05" min="0.1" max="1.5" value="0.55" onchange="saveWorkspaceDraft()" /></div>
         </div>
+        <label style="display:flex;align-items:center;gap:6px;margin-top:7px;font-size:11.5px;color:var(--muted);cursor:pointer;" title="所有接入模型默认关闭思考模式（更直出、更快、更省 Token）；仅在需要深度推理时手动开启">
+          <input type="checkbox" id="chkEnableThinking" style="width:auto;margin:0;" onchange="saveWorkspaceDraft()" />
+          <span>🧠 开启模型思考模式（默认关闭，需用时手动开启）</span>
+        </label>
         <details id="advancedApiDetails" style="margin-top:7px;font-size:11.5px;color:var(--muted);">
           <summary style="cursor:pointer;">高级：自定义 API 地址 / 临时 Key / 独立规划模型 / 润色器</summary>
           <div style="margin-top:6px;display:flex;flex-direction:column;gap:7px;">
@@ -809,7 +814,8 @@
             <option value="worldbuild">🧭 全流程世界观访谈</option>
             <option value="bible">📖 深化《00_设定圣经》</option>
             <option value="outline">🗺️ 规划《01_全书轻总纲》</option>
-            <option value="vol_outline">📋 拆解《当前卷细纲》</option>
+            <option value="volume_plan">📑 规划《当前卷独立卷纲》</option>
+            <option value="vol_outline">📋 拆解《逐章细纲》</option>
             <option value="tracker">🧠 梳理《02_记忆追踪表》</option>
           </select>
           <button id="btnWbNewSessionTop" class="btn btn-sm btn-primary" onclick="createNewWorldbuildSession()">+ 新对话</button>
@@ -826,7 +832,8 @@
         <button class="wb-chip" onclick="useWorldbuildStarter('基于当前已有设定，帮我深挖世界观的底层规则、力量/金手指代价与潜在漏洞，给我出几道选择题。')">⚙️ 深挖规则与代价体系</button>
         <button class="wb-chip" onclick="useWorldbuildStarter('帮我通过问答梳理核心主角之间的人物关系、隐藏秘密、反差人设以及绝不能踩的红线。')">👥 打磨人设与关系红线</button>
         <button class="wb-chip" onclick="useWorldbuildStarter('根据当前圣经，通过问答帮我拆解全书主线终局与各卷卷旨钩子，准备沉淀成轻薄的《01_全书总纲》。')">🗺️ 问答规划全书轻总纲</button>
-        <button class="wb-chip" onclick="useWorldbuildStarter('根据当前圣经与总纲，通过问答帮我把当前分卷拆成 8~12 章的高张力逐章细纲（含反转与伏笔回收）。')">📋 问答拆解当前卷细纲</button>
+        <button class="wb-chip" onclick="document.getElementById('wbFocusSelect').value='volume_plan';useWorldbuildStarter('根据圣经与全书总纲，帮我规划当前卷的独立卷纲：发展阶段脉络（起承转合）、本卷伏笔规划池（F01~Fxx）、核心角色情感弧光与卷末硬钩子。')">📑 问答规划当前卷纲</button>
+        <button class="wb-chip" onclick="useWorldbuildStarter('根据当前圣经、独立卷纲与总纲，通过问答帮我把当前分卷拆成 8~12 章的高张力逐章细纲（含反转与伏笔回收）。')">📋 问答拆解逐章细纲</button>
       </div>
 
       <div id="wbChatMessages" class="chat-feed"></div>
@@ -876,11 +883,12 @@
 
         <!-- Target Volume + Target Chapter Range for Chapter Outlines -->
         <div style="padding:7px 9px;border-radius:8px;background:rgba(108,140,255,0.07);border:1px solid rgba(108,140,255,0.28);margin-bottom:8px;display:flex;flex-direction:column;gap:6px;">
-          <div class="row" style="gap:6px;">
+          <div class="row" style="gap:6px;flex-wrap:wrap;">
             <span style="font-size:11.5px;color:var(--muted);flex:0 0 58px;">目标分卷:</span>
-            <select id="wbTargetVolSelect" style="flex:1;padding:4px 8px;font-size:12px;" onchange="onStudioVolumeChange(this.value)"></select>
-            <button class="btn btn-sm" style="flex:0 0 auto;padding:4px 8px;font-size:11.5px;" title="自定义本书章纲模板，或粘贴范例让 AI 自动提取章纲模板" onclick="jumpToOutlineTemplateEditor()">📐 章纲模板</button>
-            <button class="btn btn-sm" style="flex:0 0 auto;padding:4px 8px;font-size:11.5px;" title="自定义本书角色卡模板（如补充特殊题材/外貌/行为栏目），或粘贴范例自动提取" onclick="jumpToCharTemplateEditor()">📐 角色卡模板</button>
+            <select id="wbTargetVolSelect" style="flex:1;min-width:120px;padding:4px 8px;font-size:12px;" onchange="onStudioVolumeChange(this.value)"></select>
+            <button class="btn btn-sm" style="flex:0 0 auto;padding:4px 7px;font-size:11px;" title="自定义本书独立卷纲模板" onclick="jumpToVolPlanTemplateEditor()">📐 卷纲模板</button>
+            <button class="btn btn-sm" style="flex:0 0 auto;padding:4px 7px;font-size:11px;" title="自定义本书章纲模板，或粘贴范例让 AI 自动提取章纲模板" onclick="jumpToOutlineTemplateEditor()">📐 章纲模板</button>
+            <button class="btn btn-sm" style="flex:0 0 auto;padding:4px 7px;font-size:11px;" title="自定义本书角色卡模板（如补充特殊题材/外貌/行为栏目），或粘贴范例自动提取" onclick="jumpToCharTemplateEditor()">📐 角色卡模板</button>
           </div>
           <div class="row" style="gap:5px;flex-wrap:wrap;align-items:center;">
             <span style="font-size:11.5px;color:var(--muted);flex:0 0 auto;">更新章纲范围: 第</span>
@@ -898,8 +906,9 @@
         <div class="grid-2">
           <button id="btnSynBible" class="btn btn-primary" onclick="synthesizeWorldbuild('bible')">📜 更新《设定圣经》</button>
           <button id="btnSynOutline" class="btn" onclick="synthesizeWorldbuild('outline')">🗺️ 更新《全书轻总纲》</button>
+          <button id="btnSynVolumePlan" class="btn btn-primary" onclick="synthesizeWorldbuild('volume_plan')">📑 更新《当前卷纲》</button>
           <button id="btnSynTracker" class="btn" onclick="synthesizeWorldbuild('tracker')">🧠 更新《记忆追踪表》</button>
-          <button id="btnSynChars" class="btn btn-warn" onclick="extractCharactersFromWorldbuild()">👤 提取/更新《角色卡》</button>
+          <button id="btnSynChars" class="btn btn-warn" style="grid-column:span 2;" onclick="extractCharactersFromWorldbuild()">👤 提取/更新《角色卡》</button>
           <button id="btnSynNewBook" class="btn btn-success" style="grid-column:span 2;" onclick="createBookFromWorldbuild()">📚 基于对话一键建新书（含自动抽角色卡）</button>
         </div>
       </div>
@@ -950,6 +959,7 @@
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
               <button class="btn btn-sm btn-success" onclick="proposeBibleFix('bible')">🛠️ AI修订《设定圣经》</button>
               <button class="btn btn-sm" onclick="proposeBibleFix('outline')">🛠️ AI修订《全书轻总纲》</button>
+              <button class="btn btn-sm" onclick="proposeBibleFix('volume_plan')">📑 AI修订《当前卷纲》</button>
               <button class="btn btn-sm btn-warn" onclick="jumpToEditCurrentChapOutline()">📄 去编辑《当前章细纲》</button>
               <button class="btn btn-sm" onclick="proposeBibleFix('tracker')">🛠️ AI修订《记忆追踪表》</button>
               <button class="btn btn-sm" onclick="openTrackerBackupPicker()">⏪ 回滚记忆快照</button>
@@ -993,6 +1003,7 @@
       <div class="tabs" style="flex:0;flex-wrap:wrap;">
         <button id="btBible" class="active" onclick="switchBookDocTab('bible')">📖 00_设定圣经</button>
         <button id="btOutline" onclick="switchBookDocTab('outline')">🗺️ 01_全书总纲</button>
+        <button id="btVolPlan" onclick="switchBookDocTab('volPlan')">📑 独立卷纲</button>
         <button id="btVolOutline" onclick="switchBookDocTab('volOutline')">📋 逐章细纲</button>
         <button id="btChars" onclick="switchBookDocTab('chars')">👤 角色卡 <span id="bookCharCountTab" class="tag">0</span></button>
         <button id="btTracker" onclick="switchBookDocTab('tracker')">🧠 02_记忆表</button>
@@ -1007,6 +1018,46 @@
           <button id="btnRollbackTracker" class="btn btn-warn" style="display:none;flex:0 0 148px;" title="从最近 12 份记忆追踪表快照中选择任意一版 Diff 预览并回滚" onclick="openTrackerBackupPicker()">⏪ 历史快照回滚</button>
           <button id="btnToggleBookDocPreview" class="btn" style="flex:0 0 132px;" onclick="toggleBookDocPreview()">👁️ 富文本预览</button>
           <button id="btnSaveBookDoc" class="btn btn-primary" style="flex:0 0 160px;" onclick="saveActiveBookDoc()">💾 保存当前文档</button>
+        </div>
+      </div>
+
+      <!-- Dedicated Independent Volume Plan Tab (chapters/<vol>/_volume_plan.md) -->
+      <div id="bookVolPlanWrap" style="flex:1;display:none;flex-direction:column;gap:10px;overflow:hidden;">
+        <div class="row" style="flex:0;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span style="font-size:12px;color:var(--muted);flex:0 0 auto;">当前分卷:</span>
+          <select id="volPlanVolSelect" style="flex:0 0 210px;padding:5px 8px;font-size:12.5px;" onchange="onStudioVolumeChange(this.value)"></select>
+          <span id="volPlanStatusTag" class="tag">待建立</span>
+          <div style="flex:1;"></div>
+          <button id="btnAddVolumeInPlan" class="btn btn-sm" style="flex:0 0 auto;" onclick="addVolumeToActiveBook()">+ 新建分卷</button>
+          <button id="btnGoWbVolPlan" class="btn btn-sm btn-warn" style="flex:0 0 auto;" onclick="goWorldbuildForVolumePlan()">💬 去问答共创卷纲</button>
+        </div>
+        <details id="volPlanTplDetails" class="card" style="border-color:rgba(108,140,255,0.42);padding:9px 10px;flex:0;">
+          <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;font-weight:700;color:#c8d6ff;">
+            <span>📐 本书独立卷纲模板（问答沉淀卷纲严格套用，存为 _volume_plan_template.md）</span>
+            <span id="volPlanTplStatusTag" class="tag">默认模板</span>
+          </summary>
+          <div style="display:flex;flex-direction:column;gap:7px;margin-top:8px;">
+            <textarea id="volPlanTemplateTextarea" rows="7" style="font-family:Consolas,'PingFang SC',monospace;font-size:12px;line-height:1.55;"></textarea>
+            <div class="row" style="gap:6px;flex:0;">
+              <button id="btnResetVolPlanTpl" class="btn btn-sm" style="flex:0 0 auto;" onclick="resetBookVolumePlanTemplate()">↺ 恢复默认模板</button>
+              <div style="flex:1;"></div>
+              <button id="btnSaveVolPlanTpl" class="btn btn-sm btn-primary" style="flex:0 0 130px;" onclick="saveBookVolumePlanTemplate()">💾 保存卷纲模板</button>
+            </div>
+            <details style="margin-top:2px;padding:7px 8px;border-radius:7px;background:rgba(245,185,66,0.06);border:1px dashed rgba(245,185,66,0.4);">
+              <summary style="cursor:pointer;font-size:11.5px;color:#ffe08a;font-weight:600;">✨ 粘贴一份满意的卷纲范例 → AI 自动反推卷纲模板</summary>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
+                <textarea id="volPlanTplSampleInput" rows="4" style="font-size:12px;" placeholder="粘贴一份你最满意的独立卷纲，AI 会保留你的全部栏目与结构反推出复用模板..."></textarea>
+                <button id="btnAiExtractVolPlanTpl" class="btn btn-sm btn-warn" onclick="aiExtractVolumePlanTemplate()">✨ AI 按范例提取并填入模板</button>
+              </div>
+            </details>
+          </div>
+        </details>
+        <textarea id="volPlanTextarea" style="flex:1;min-height:320px;font-family:Consolas,'PingFang SC',monospace;font-size:13.5px;" placeholder="这里记录本卷独立卷纲（_volume_plan.md）：本卷定位、核心矛盾、分阶段发展脉络、本卷伏笔规划池（F01~Fxx）、主要角色情感与关系弧光、卷末硬钩子..."></textarea>
+        <div id="volPlanPreview" class="output-box md-render" style="display:none;flex:1;font-size:13.5px;"></div>
+        <div class="row" style="flex:0;">
+          <span style="font-size:12px;color:var(--muted);">📑 独立卷纲自动随卷挂载进问答、章纲生成、写作台前缀与防吃书检查（保存前自动留存备份）。</span>
+          <button id="btnToggleVolPlanPreview" class="btn" style="flex:0 0 132px;" onclick="toggleVolPlanPreview()">👁️ 富文本预览</button>
+          <button id="btnSaveVolPlan" class="btn btn-primary" style="flex:0 0 160px;" onclick="saveActiveVolumePlan()">💾 保存当前卷纲</button>
         </div>
       </div>
 
@@ -1438,6 +1489,7 @@
 <script>
 const STORAGE_KEY = "novel_writer_v2_workspace";
 const PROVIDER_DEFAULTS = {
+  openuncensored: "deepseek-v4.1-flash-1214-uncensored",
   deepseek: "deepseek-chat",
   minimax: "MiniMax-M2.5",
   venice: "deepseek-v4-1-flash-1017-uncensored",
@@ -1446,6 +1498,7 @@ const PROVIDER_DEFAULTS = {
   custom: "qwen2.5:14b"
 };
 const PROVIDER_MODELS = {
+  openuncensored: ["deepseek-v4.1-flash-1214-uncensored"],
   deepseek: ["deepseek-chat", "deepseek-reasoner"],
   minimax: ["MiniMax-M2.5", "MiniMax-M1", "MiniMax-Text-01", "abab6.5s-chat"],
   venice: ["deepseek-v4-1-flash-1017-uncensored", "deepseek-r1-671b", "venice-uncensored", "qwen3-235b", "llama-3.3-70b", "google-gemma-4-31b-it"],
@@ -1454,6 +1507,7 @@ const PROVIDER_MODELS = {
   custom: ["qwen2.5:14b", "qwen2.5:32b", "deepseek-r1:14b", "llama3.1:8b", "gemma3:12b"]
 };
 const PROVIDER_LABELS = {
+  openuncensored: "OpenUncensored",
   deepseek: "DeepSeek",
   minimax: "MiniMax",
   venice: "Venice",
@@ -1466,11 +1520,12 @@ let liveModelsCache = {};
 let liveModelsAttempted = {};
 let customModelsByProvider = {};
 let lastModelByProvider = { ...PROVIDER_DEFAULTS };
-let polishProviderVal = "deepseek";
-let polishModelVal = "deepseek-chat";
-let wbProviderVal = "deepseek";
-let wbModelVal = "deepseek-chat";
+let polishProviderVal = "openuncensored";
+let polishModelVal = "deepseek-v4.1-flash-1214-uncensored";
+let wbProviderVal = "openuncensored";
+let wbModelVal = "deepseek-v4.1-flash-1214-uncensored";
 let wbModelCustomized = false;
+let openuncensoredMigrated = false;
 
 let STATE = {
   has_key: false,
@@ -1505,21 +1560,29 @@ let selectedChapOutlineFn = "";
 let editingChapOutlineOrigFn = "";
 let legacyOutlineSourcesCache = [];
 let volOutlinePreviewMode = false;
+let volPlanPreviewMode = false;
 const WB_FREE_STORAGE_KEY = "novel_writer_v2_wb_free_chat";
 const DOC_TYPE_LABELS = {
   bible: "00_设定圣经.md",
   outline: "01_全书轻总纲.md",
+  volume_plan: "当前卷独立卷纲 (_volume_plan.md)",
   vol_outline: "当前卷细纲",
   chap_outline: "当前章细纲",
   tracker: "02_记忆与状态追踪表.md"
 };
 
+function isThinkingEnabled() {
+  return !!(document.getElementById("chkEnableThinking")?.checked);
+}
+
 function getConfiguredModelParams() {
+  const prov = document.getElementById("providerSelect").value || "openuncensored";
   return {
-    provider: document.getElementById("providerSelect").value,
+    provider: prov,
     api_base: document.getElementById("customApiBase").value.trim(),
     api_key: document.getElementById("customApiKey").value.trim(),
-    model: document.getElementById("modelInput").value.trim() || "deepseek-chat"
+    model: document.getElementById("modelInput").value.trim() || PROVIDER_DEFAULTS[prov] || "deepseek-v4.1-flash-1214-uncensored",
+    enable_thinking: isThinkingEnabled()
   };
 }
 
@@ -1538,7 +1601,8 @@ function getWorldbuildModelParams() {
     provider: wbProviderVal || studioCfg.provider,
     api_base: wbBase || (wbProviderVal === studioCfg.provider ? studioCfg.api_base : ""),
     api_key: wbKey || (wbProviderVal === studioCfg.provider ? studioCfg.api_key : ""),
-    model: wbModelVal || PROVIDER_DEFAULTS[wbProviderVal] || "deepseek-chat"
+    model: wbModelVal || PROVIDER_DEFAULTS[wbProviderVal] || "deepseek-v4.1-flash-1214-uncensored",
+    enable_thinking: isThinkingEnabled()
   };
 }
 
@@ -2216,6 +2280,8 @@ function saveWorkspaceDraft() {
       mountVolOutline: document.getElementById("chkMountVolOutline")?.checked ?? true,
       mountTracker: document.getElementById("chkMountTracker")?.checked ?? true,
       mountPrev: document.getElementById("chkMountPrev")?.checked ?? true,
+      enableThinking: isThinkingEnabled(),
+      openuncensoredMigrated,
       activeBookKey: document.getElementById("globalBookSelect").value
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(snap));
@@ -2912,7 +2978,7 @@ function updateMountedVolumeOutlineLabel() {
 }
 
 function syncVolumeSelectors(preferredVol = "") {
-  const sels = ["studioVolSelect", "saveVolSelect", "wbTargetVolSelect", "outlineMgrVolSelect"]
+  const sels = ["studioVolSelect", "saveVolSelect", "wbTargetVolSelect", "outlineMgrVolSelect", "volPlanVolSelect"]
     .map(id => document.getElementById(id))
     .filter(Boolean);
   if (!ACTIVE_BOOK || !ACTIVE_BOOK.volumes || !ACTIVE_BOOK.volumes.length) {
@@ -2938,6 +3004,7 @@ function onStudioVolumeChange(volName) {
   if (!volName || !ACTIVE_BOOK) return;
   selectedChapOutlineFn = "";
   syncVolumeSelectors(volName);
+  renderBookVolPlanEditor();
   renderBookVolOutlineEditor();
   renderPromptPreview();
   saveWorkspaceDraft();
@@ -2960,6 +3027,7 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
     document.getElementById("btnArchiveBook").style.display = "inline-block";
     document.getElementById("btnUnarchiveBook").style.display = "none";
     renderGlobalBooks();
+    renderBookVolPlanEditor();
     renderBookVolOutlineEditor();
     renderWorldbuildChapterSelect();
     await loadWorldbuildHistory();
@@ -2998,12 +3066,13 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
   [
     "btnAddVolumeInOutline", "btnNewChapOutline", "btnImportLegacyOutline",
     "btnAiGenVolOutline", "btnAiGenSingleChapOutline", "btnMountAndGoWriteChap",
-    "btnDelChapOutline", "btnSaveVolOutline", "btnStartAutoLoop", "btnMigrateLegacyChars"
+    "btnDelChapOutline", "btnSaveVolOutline", "btnStartAutoLoop", "btnMigrateLegacyChars",
+    "btnAddVolumeInPlan", "btnSaveVolPlan", "btnSaveVolPlanTpl", "btnResetVolPlanTpl", "btnAiExtractVolPlanTpl"
   ].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.disabled = arch;
   });
-  ["volOutlineTextarea", "voAiIdea", "chapOutlineTitleInput"].forEach(id => {
+  ["volOutlineTextarea", "volPlanTextarea", "volPlanTemplateTextarea", "voAiIdea", "chapOutlineTitleInput"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.readOnly = arch;
   });
@@ -3045,15 +3114,165 @@ async function selectActiveBook(bookId, isArchived = false, options = {}) {
 
 function switchBookDocTab(tab) {
   activeBookDocTab = tab;
-  ["bible", "outline", "volOutline", "chars", "tracker", "chapters"].forEach(k => {
+  ["bible", "outline", "volPlan", "volOutline", "chars", "tracker", "chapters"].forEach(k => {
     const el = document.getElementById("bt" + k[0].toUpperCase() + k.slice(1));
     if (el) el.classList.toggle("active", k === tab);
   });
   document.getElementById("bookDocEditorWrap").style.display = (tab === "bible" || tab === "outline" || tab === "tracker") ? "flex" : "none";
+  const vpWrap = document.getElementById("bookVolPlanWrap");
+  if (vpWrap) vpWrap.style.display = tab === "volPlan" ? "flex" : "none";
   document.getElementById("bookVolOutlineWrap").style.display = tab === "volOutline" ? "flex" : "none";
   document.getElementById("bookCharsWrap").style.display = tab === "chars" ? "flex" : "none";
   document.getElementById("bookChaptersWrap").style.display = tab === "chapters" ? "flex" : "none";
   renderBookEditorContent();
+}
+
+function toggleVolPlanPreview(forceMode = null) {
+  volPlanPreviewMode = forceMode !== null ? !!forceMode : !volPlanPreviewMode;
+  const ta = document.getElementById("volPlanTextarea");
+  const pv = document.getElementById("volPlanPreview");
+  const btn = document.getElementById("btnToggleVolPlanPreview");
+  if (!ta || !pv || !btn) return;
+  if (volPlanPreviewMode) {
+    pv.innerHTML = renderMarkdownHtml(ta.value || "（当前分卷尚未建立独立卷纲）");
+    ta.style.display = "none";
+    pv.style.display = "block";
+    btn.textContent = "✏️ 返回编辑源码";
+  } else {
+    pv.style.display = "none";
+    ta.style.display = "block";
+    btn.textContent = "👁️ 富文本预览";
+  }
+}
+
+function renderBookVolPlanEditor() {
+  const ta = document.getElementById("volPlanTextarea");
+  const pv = document.getElementById("volPlanPreview");
+  const tag = document.getElementById("volPlanStatusTag");
+  const tplTa = document.getElementById("volPlanTemplateTextarea");
+  const tplTag = document.getElementById("volPlanTplStatusTag");
+  if (!ta) return;
+  if (!ACTIVE_BOOK) {
+    ta.value = "";
+    if (pv && volPlanPreviewMode) pv.innerHTML = renderMarkdownHtml("（请先选择作品）");
+    if (tag) tag.textContent = "未选书";
+    return;
+  }
+  const curVol = getActiveVolumeObj();
+  const vpText = (curVol && curVol.volume_plan) ? String(curVol.volume_plan) : "";
+  ta.value = vpText;
+  ta.readOnly = !!ACTIVE_BOOK.archived;
+  if (tag) {
+    if (curVol && curVol.has_volume_plan && vpText.trim()) {
+      tag.textContent = `已建立 (${vpText.trim().length}字)`;
+      tag.style.background = "rgba(56,211,159,0.2)";
+      tag.style.color = "var(--green)";
+    } else {
+      tag.textContent = "待建立";
+      tag.style.background = "";
+      tag.style.color = "";
+    }
+  }
+  if (pv && volPlanPreviewMode) {
+    pv.innerHTML = renderMarkdownHtml(vpText || "（当前分卷尚未建立独立卷纲，可直接编辑或点右上角「💬 去问答共创卷纲」）");
+  }
+  if (tplTa && ACTIVE_BOOK.volume_plan_template != null) {
+    tplTa.value = ACTIVE_BOOK.volume_plan_template;
+    tplTa.readOnly = !!ACTIVE_BOOK.archived;
+  }
+  if (tplTag) {
+    tplTag.textContent = ACTIVE_BOOK.has_custom_volume_plan_template ? "已自定义" : "默认模板";
+    tplTag.style.background = ACTIVE_BOOK.has_custom_volume_plan_template ? "rgba(56,211,159,0.2)" : "";
+    tplTag.style.color = ACTIVE_BOOK.has_custom_volume_plan_template ? "var(--green)" : "";
+  }
+}
+
+async function saveActiveVolumePlan() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("当前作品为只读或未选中");
+  const curVol = getActiveVolumeObj();
+  if (!curVol) return toast("请先选择或新建分卷");
+  const content = document.getElementById("volPlanTextarea")?.value || "";
+  const btn = document.getElementById("btnSaveVolPlan");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api("/api/projects/save_volume_plan", {
+      book_id: ACTIVE_BOOK.id,
+      volume: curVol.name,
+      content
+    });
+    curVol.volume_plan = res.volume_plan ?? content;
+    curVol.has_volume_plan = !!res.has_volume_plan;
+    renderBookVolPlanEditor();
+    renderPromptPreview();
+    toast(`💾 已保存《${curVol.name}》独立卷纲（_volume_plan.md）并同步上下文！`);
+  } catch (e) {
+    toast("❌ 保存卷纲失败：" + e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function saveBookVolumePlanTemplate() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
+  const content = document.getElementById("volPlanTemplateTextarea")?.value.trim() || "";
+  if (!content) return resetBookVolumePlanTemplate();
+  const res = await api("/api/projects/save_volume_plan_template", { book_id: ACTIVE_BOOK.id, content });
+  ACTIVE_BOOK.volume_plan_template = res.volume_plan_template;
+  ACTIVE_BOOK.has_custom_volume_plan_template = !!res.has_custom;
+  renderBookVolPlanEditor();
+  toast("💾 已保存本书专属独立卷纲模板（_volume_plan_template.md）！");
+}
+
+async function resetBookVolumePlanTemplate() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return;
+  const res = await api("/api/projects/save_volume_plan_template", { book_id: ACTIVE_BOOK.id, content: "" });
+  ACTIVE_BOOK.volume_plan_template = res.volume_plan_template;
+  ACTIVE_BOOK.has_custom_volume_plan_template = false;
+  renderBookVolPlanEditor();
+  toast("↺ 已恢复默认独立卷纲模板");
+}
+
+async function aiExtractVolumePlanTemplate() {
+  if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
+  const sample = document.getElementById("volPlanTplSampleInput")?.value.trim() || "";
+  if (!sample) return toast("请先粘贴一份你满意的独立卷纲范例！");
+  const extCfg = getExtractModelParams();
+  const btn = document.getElementById("btnAiExtractVolPlanTpl");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await apiTracked("/api/projects/extract_volume_plan_template", {
+      book_id: ACTIVE_BOOK.id,
+      sample_content: sample,
+      auto_save: true,
+      ...extCfg
+    }, { label: `📐 AI 反推本书独立卷纲模板（${extCfg.model}）` });
+    ACTIVE_BOOK.volume_plan_template = res.volume_plan_template;
+    ACTIVE_BOOK.has_custom_volume_plan_template = true;
+    renderBookVolPlanEditor();
+    toast("✨ 已按范例反推并保存本书专属独立卷纲模板！");
+  } catch (e) {
+    if (e.name !== "AbortError") toast("❌ 反推卷纲模板失败：" + e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function jumpToVolPlanTemplateEditor() {
+  if (!ACTIVE_BOOK) return toast("请先选定一本作品");
+  switchView("books");
+  switchBookDocTab("volPlan");
+  const det = document.getElementById("volPlanTplDetails");
+  if (det) det.open = true;
+}
+
+function goWorldbuildForVolumePlan() {
+  if (!ACTIVE_BOOK) return toast("请先选定一本作品");
+  switchView("worldbuild");
+  const focusSel = document.getElementById("wbFocusSelect");
+  if (focusSel) focusSel.value = "volume_plan";
+  syncWorldbuildHeader();
+  const curVol = getActiveVolumeName();
+  toast(`🧭 已切至「📑 规划当前卷独立卷纲」（目标卷：${curVol || "当前卷"}），聊定后点右侧「📑 更新《当前卷纲》」即可 Diff 入库！`);
 }
 
 function toggleVolOutlinePreview(forceMode = null) {
@@ -3575,7 +3794,9 @@ function renderBookEditorContent() {
   if (!ACTIVE_BOOK) return;
   const charCntEl = document.getElementById("bookCharCountTab");
   if (charCntEl) charCntEl.textContent = (ACTIVE_BOOK.characters || []).length;
-  if (activeBookDocTab === "volOutline") {
+  if (activeBookDocTab === "volPlan") {
+    renderBookVolPlanEditor();
+  } else if (activeBookDocTab === "volOutline") {
     renderBookVolOutlineEditor();
   } else if (activeBookDocTab === "chars") {
     renderBookCharactersPanel();
@@ -4513,9 +4734,11 @@ function openDocDiffModal(docType, heading, oldText, proposedText, volumeName = 
     if (onlyChapBtn) onlyChapBtn.style.display = "none";
     const label = pendingDiffDocType === "vol_outline"
       ? `当前卷《${pendingDiffVolume}》细纲`
-      : (pendingDiffDocType === "chap_outline"
-        ? `本章细纲《${(pendingDiffMeta.filename || "当前章").replace(/\.md$/i, "")}》`
-        : (DOC_TYPE_LABELS[pendingDiffDocType] || pendingDiffDocType));
+      : (pendingDiffDocType === "volume_plan"
+        ? `当前卷《${pendingDiffVolume}》独立卷纲`
+        : (pendingDiffDocType === "chap_outline"
+          ? `本章细纲《${(pendingDiffMeta.filename || "当前章").replace(/\.md$/i, "")}》`
+          : (DOC_TYPE_LABELS[pendingDiffDocType] || pendingDiffDocType)));
     document.getElementById("trackerModalHeading").textContent = heading || `🧠 审核写入《${label}》`;
     confirmBtn.textContent = `✅ 确认写入《${label}》`;
   }
@@ -4650,6 +4873,22 @@ async function confirmWriteTracker(syncMemoryAfter = true) {
     renderPromptPreview();
     closeTrackerModal();
     toast(`✅ 已更新本章独立细纲《${saved.filename.replace(/\.md$/i, "")}》并同步到写作台！`);
+    return;
+  }
+
+  if (docType === "volume_plan") {
+    const volName = pendingDiffVolume || getActiveVolumeName();
+    if (!volName) return toast("未找到目标分卷");
+    const savedVp = await api("/api/projects/save_volume_plan", { book_id: ACTIVE_BOOK.id, volume: volName, content: newMd });
+    const vObj = (ACTIVE_BOOK.volumes || []).find(v => v.name === volName);
+    if (vObj) {
+      vObj.volume_plan = savedVp.volume_plan ?? newMd;
+      vObj.has_volume_plan = !!savedVp.has_volume_plan;
+    }
+    renderBookVolPlanEditor();
+    renderPromptPreview();
+    closeTrackerModal();
+    toast(`✅ 已更新《${volName}》独立卷纲（_volume_plan.md）并同步到全链路上下文！`);
     return;
   }
 
@@ -4898,6 +5137,10 @@ function buildSystemPrompt() {
     }
     if (document.getElementById("chkMountOutline")?.checked && ACTIVE_BOOK.outline && ACTIVE_BOOK.outline.trim()) {
       parts.push("\n=== 本书《01_全书总纲与分卷计划》 ===\n" + ACTIVE_BOOK.outline.trim());
+    }
+    const activeVolSys = getActiveVolumeObj();
+    if ((document.getElementById("chkMountOutline")?.checked || document.getElementById("chkMountVolOutline")?.checked) && activeVolSys && activeVolSys.volume_plan && activeVolSys.volume_plan.trim()) {
+      parts.push(`\n=== 当前卷《${activeVolSys.name}》独立卷纲（本卷脉络与伏笔池） ===\n` + activeVolSys.volume_plan.trim());
     }
     const coreChars = (ACTIVE_BOOK.characters || [])
       .filter(c => c && c.id && c.content && String(c.tier || "core").toLowerCase() !== "minor")
@@ -5198,7 +5441,8 @@ async function runStream(polishOnly, opts = {}) {
         enable_polish: !!pol,
         polisher_prompt: pol ? pol.prompt : "",
         fact_guard: pol ? factGuard : "",
-        model: document.getElementById("modelInput").value.trim() || "deepseek-chat",
+        model: document.getElementById("modelInput").value.trim() || PROVIDER_DEFAULTS[document.getElementById("providerSelect").value] || "deepseek-v4.1-flash-1214-uncensored",
+        enable_thinking: isThinkingEnabled(),
         polish_provider: useSepPolish ? polishProviderVal : "",
         polish_model: useSepPolish ? polishModelVal : "",
         polish_api_base: useSepPolish ? document.getElementById("polishCustomApiBase").value.trim() : "",
@@ -7266,7 +7510,7 @@ async function synthesizeWorldbuild(docType) {
   if (!ACTIVE_BOOK) return toast("当前为自由构思模式：请先在顶部选定一本书，或点击「📚 基于对话一键建新书」！");
   if (ACTIVE_BOOK.archived) return toast("当前作品为已归档只读状态，请先在书库恢复连载后再更新文档！");
 
-  const btnMap = { bible: "btnSynBible", outline: "btnSynOutline", vol_outline: "btnSynVolOutline", tracker: "btnSynTracker" };
+  const btnMap = { bible: "btnSynBible", outline: "btnSynOutline", volume_plan: "btnSynVolumePlan", vol_outline: "btnSynVolOutline", tracker: "btnSynTracker" };
   const btn = document.getElementById(btnMap[docType]);
   const oldLabel = btn ? btn.textContent : "";
   if (btn) { btn.disabled = true; btn.textContent = "⏳ 精准提取中..."; }
@@ -7274,7 +7518,7 @@ async function synthesizeWorldbuild(docType) {
   try {
     const checkedChars = [...document.querySelectorAll(".char-chk:checked")].map(e => e.value);
     const volName = getActiveVolumeName();
-    if (docType === "vol_outline" && !volName) {
+    if ((docType === "vol_outline" || docType === "volume_plan") && !volName) {
       return toast("本书尚无分卷目录，请先在书库新建分卷！");
     }
     const startChap = Math.max(0, parseInt(document.getElementById("wbSynStartChap")?.value, 10) || 0);
@@ -7334,7 +7578,11 @@ async function synthesizeWorldbuild(docType) {
       return;
     }
 
-    const label = docType === "vol_outline" ? `当前卷《${res.volume || volName}》细纲` : (DOC_TYPE_LABELS[docType] || docType);
+    const label = docType === "vol_outline"
+      ? `当前卷《${res.volume || volName}》细纲`
+      : (docType === "volume_plan"
+        ? `当前卷《${res.volume || volName}》独立卷纲`
+        : (DOC_TYPE_LABELS[docType] || docType));
     openDocDiffModal(docType, `🧭 定向沉淀《${label}》（来源：${extSrc.desc} · Diff 审核）`, res.old_content, res.proposed_content, res.volume || volName);
   } catch (e) {
     if (e.name === "AbortError") toast("⏹️ 已取消提炼");
@@ -7640,8 +7888,10 @@ async function proposeBibleFix(docType) {
   if (!ACTIVE_BOOK || ACTIVE_BOOK.archived) return toast("请先选择一本连载中的作品");
   if (!lastBibleAuditReport.trim()) return toast("请先运行一次圣经检查生成报告");
   const volName = getActiveVolumeName();
-  if (docType === "vol_outline" && !volName) return toast("本书尚无分卷目录");
-  const label = docType === "vol_outline" ? `当前卷《${volName}》细纲` : (DOC_TYPE_LABELS[docType] || docType);
+  if ((docType === "vol_outline" || docType === "volume_plan") && !volName) return toast("本书尚无分卷目录");
+  const label = docType === "vol_outline"
+    ? `当前卷《${volName}》细纲`
+    : (docType === "volume_plan" ? `当前卷《${volName}》独立卷纲` : (DOC_TYPE_LABELS[docType] || docType));
   toast(`⏳ 正在根据检查报告生成《${label}》修订提案...`);
   try {
     const res = await apiTracked("/api/bible/propose_fix", {
@@ -7722,10 +7972,12 @@ loadState().then(async () => {
     renderWorldbuildChapterSelect();
   }
 
-  // Restore user workspace state cleanly (no forced Gemma 4 / dual-model lock!)
+  // Restore user workspace state cleanly (default unified model: OpenUncensored deepseek-v4.1-flash-1214-uncensored!)
   const ready = STATE.providers_ready || {};
-  let bootProvider = (ready.deepseek || !ready.venice) ? "deepseek" : "venice";
-  let bootModel = PROVIDER_DEFAULTS[bootProvider] || "deepseek-chat";
+  let bootProvider = ready.openuncensored
+    ? "openuncensored"
+    : ((ready.deepseek || !ready.venice) ? "deepseek" : "venice");
+  let bootModel = PROVIDER_DEFAULTS[bootProvider] || "deepseek-v4.1-flash-1214-uncensored";
 
   if (saved) {
     if (saved.customModelsByProvider && typeof saved.customModelsByProvider === "object") {
@@ -7734,15 +7986,19 @@ loadState().then(async () => {
     if (saved.lastModelByProvider && typeof saved.lastModelByProvider === "object") {
       lastModelByProvider = { ...PROVIDER_DEFAULTS, ...saved.lastModelByProvider };
     }
-    // Migrate cleanly away from legacy Gemma 4 lock or unconfigured provider when DeepSeek/another provider is ready
-    if (saved.provider && document.querySelector(`#providerSelect option[value="${saved.provider}"]`)) {
+    // One-time seamless migration to OpenUncensored deepseek-v4.1-flash-1214-uncensored when ready; preserves later manual choices
+    const alreadyMigrated = !!saved.openuncensoredMigrated;
+    if (!alreadyMigrated && bootProvider === "openuncensored" && saved.provider && saved.provider !== "openuncensored") {
+      document.getElementById("customApiBase").value = "";
+    }
+    if (alreadyMigrated && saved.provider && document.querySelector(`#providerSelect option[value="${saved.provider}"]`)) {
       const savedModel = String(saved.model || "").trim();
       const savedReady = (saved.provider === "custom") || !!ready[saved.provider];
       const bootReady = !!ready[bootProvider];
       const isLegacyMismatch = (saved.provider === "venice" && (savedModel === "google-gemma-4-31b-it" || savedModel === "deepseek-chat"));
       if (!isLegacyMismatch && (savedReady || !bootReady)) {
         bootProvider = saved.provider;
-        bootModel = savedModel || PROVIDER_DEFAULTS[bootProvider] || "deepseek-chat";
+        bootModel = savedModel || PROVIDER_DEFAULTS[bootProvider] || "deepseek-v4.1-flash-1214-uncensored";
       }
     }
     if (saved.draftTemp && !Number.isNaN(parseFloat(saved.draftTemp))) {
@@ -7773,8 +8029,12 @@ loadState().then(async () => {
     if (typeof saved.mountVolOutline === "boolean") document.getElementById("chkMountVolOutline").checked = saved.mountVolOutline;
     if (typeof saved.mountTracker === "boolean") document.getElementById("chkMountTracker").checked = saved.mountTracker;
     if (typeof saved.mountPrev === "boolean") document.getElementById("chkMountPrev").checked = saved.mountPrev;
+    if (typeof saved.enableThinking === "boolean" && document.getElementById("chkEnableThinking")) {
+      document.getElementById("chkEnableThinking").checked = saved.enableThinking;
+    }
     if (saved.selectedBookVolume && ACTIVE_BOOK && ACTIVE_BOOK.volumes?.some(v => v.name === saved.selectedBookVolume)) {
       syncVolumeSelectors(saved.selectedBookVolume);
+      renderBookVolPlanEditor();
       renderBookVolOutlineEditor();
       renderPromptPreview();
     }
@@ -7804,6 +8064,8 @@ loadState().then(async () => {
   wbModelVal = bootModel;
   document.getElementById("providerSelect").value = bootProvider;
   setActiveModel(bootModel, bootProvider);
+  openuncensoredMigrated = true;
+  saveWorkspaceDraft();
   updateKeyBadge();
   renderWbModelControls();
   renderPromptPreview();

@@ -26,12 +26,13 @@ $UsageStats  = [System.Collections.Hashtable]::Synchronized(@{
 })
 
 $ProviderDefaultModels = @{
-    deepseek   = "deepseek-chat"
-    minimax    = "MiniMax-M2.5"
-    venice     = "deepseek-v4-1-flash-1017-uncensored"
-    openrouter = "deepseek/deepseek-chat"
-    qwen       = "qwen-plus"
-    custom     = "llama3"
+    openuncensored = "deepseek-v4.1-flash-1214-uncensored"
+    deepseek       = "deepseek-chat"
+    minimax        = "MiniMax-M2.5"
+    venice         = "deepseek-v4-1-flash-1017-uncensored"
+    openrouter     = "deepseek/deepseek-chat"
+    qwen           = "qwen-plus"
+    custom         = "llama3"
 }
 
 foreach ($p in @(
@@ -82,22 +83,25 @@ function Write-ServerLog {
 
 function Resolve-LLMRequest {
     param($Body)
-    $provider = if ($Body -and $Body.provider) { [string]$Body.provider } else { "deepseek" }
+    $provider = if ($Body -and $Body.provider) { [string]$Body.provider } else { "openuncensored" }
     $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$Body.api_base) -CustomKey ([string]$Body.api_key)
     $fallbackModel = if ($ProviderDefaultModels -and $ProviderDefaultModels.ContainsKey($provider)) {
         [string]$ProviderDefaultModels[$provider]
     } else {
-        "deepseek-chat"
+        "deepseek-v4.1-flash-1214-uncensored"
     }
     $model = if ($Body -and $Body.model -and ([string]$Body.model).Trim()) {
         ([string]$Body.model).Trim()
     } else {
         $fallbackModel
     }
+    $enableThinking = if ($Body -and $null -ne $Body.enable_thinking) { [bool]$Body.enable_thinking } else { $false }
+    $script:CurrentReqEnableThinking = $enableThinking
     return @{
-        Provider = $provider
-        Cfg      = $cfg
-        Model    = $model
+        Provider       = $provider
+        Cfg            = $cfg
+        Model          = $model
+        EnableThinking = $enableThinking
     }
 }
 
@@ -289,6 +293,11 @@ function Resolve-ProviderConfig {
     $requiresKey = $true
 
     switch ($Provider) {
+        "openuncensored" {
+            $apiBase = if ($envMap["OPENUNCENSORED_API_URL"]) { $envMap["OPENUNCENSORED_API_URL"] } else { "https://api.openuncensored.com/v1/chat/completions" }
+            if ($apiBase -notmatch '/chat/completions/?$') { $apiBase = ($apiBase.TrimEnd('/')) + '/chat/completions' }
+            $apiKey = if ($envMap["OPENUNCENSORED_API_KEY"]) { $envMap["OPENUNCENSORED_API_KEY"] } else { $env:OPENUNCENSORED_API_KEY }
+        }
         "minimax" {
             $apiBase = "https://api.minimaxi.com/v1/chat/completions"
             $apiKey = if ($envMap["MINIMAX_API_KEY"]) { $envMap["MINIMAX_API_KEY"] } else { $env:MINIMAX_API_KEY }
@@ -328,7 +337,7 @@ function Resolve-ProviderConfig {
 
 function Get-ProvidersStatus {
     $status = [ordered]@{}
-    foreach ($p in @("deepseek", "minimax", "venice", "openrouter", "qwen", "custom")) {
+    foreach ($p in @("openuncensored", "deepseek", "minimax", "venice", "openrouter", "qwen", "custom")) {
         $cfg = Resolve-ProviderConfig -Provider $p
         $status[$p] = [bool]$cfg.Ready
     }
@@ -863,6 +872,37 @@ function Get-DefaultCharacterTemplate {
 "@.Trim() + "`n"
 }
 
+function Get-DefaultVolumePlanTemplate {
+    return @"
+# 本卷卷纲（战略脉络与伏笔规划）
+
+【本卷定位】本卷核心舞台、时间跨度与在全书中的承上启下作用。
+【核心矛盾与主线目标】本卷必须解决的主冲突与外部压迫。
+【发展脉络（分阶段推进，每阶段可跨多章）】
+1. 阶段一（起 · 局势定调）：初始局面、试探与入局代价
+2. 阶段二（承 · 冲突升级与情感推拉）：博弈加码、误解或秘密发酵、关系水位变化
+3. 阶段三（转 · 危机引爆与拐点）：关键底牌揭露、情绪/关系重大跃迁、伏笔集中回收
+4. 阶段四（合 · 卷末收束与新局钩子）：阶段胜负落定、不可逆后果与引向下一卷的悬念
+【本卷伏笔规划池（Fxx）】
+* F01：[伏笔物证/台词/异象]｜计划埋设阶段：阶段一｜计划推进/回收窗口：阶段三
+【主要角色本卷情感与关系弧光】
+* 角色A → 角色B：开卷水位（...）→ 中段拉扯（...）→ 卷末落点（...）
+【卷末硬钩子】引向下一卷的最终定格画面或悬念。
+"@.Trim() + "`n"
+}
+
+function Get-BookVolumePlanTemplate {
+    param([string]$BookDir)
+    if ($BookDir) {
+        $p = Join-Path $BookDir "_volume_plan_template.md"
+        if (Test-Path $p -PathType Leaf) {
+            $txt = (Read-TextSafe $p).Trim()
+            if ($txt) { return ($txt + "`n") }
+        }
+    }
+    return (Get-DefaultVolumePlanTemplate)
+}
+
 function Get-BookCharacterTemplate {
     param([string]$BookDir)
     if ($BookDir) {
@@ -933,10 +973,13 @@ function Get-ProjectDetail {
             }
             $sortedChapOutlines = @($rawChapOutlines | Sort-Object @{ Expression = { if ($_.chapter_num -gt 0) { $_.chapter_num } else { 999999 } } }, filename)
             $vOutline = Read-TextSafe (Join-Path $vFull "_volume_outline.md")
+            $vPlan = Read-TextSafe (Join-Path $vFull "_volume_plan.md")
             $volumes += [ordered]@{
                 name               = $vName
                 outline            = $vOutline
                 has_legacy_outline = (-not [string]::IsNullOrWhiteSpace($vOutline))
+                volume_plan        = $vPlan
+                has_volume_plan    = (-not [string]::IsNullOrWhiteSpace($vPlan))
                 chapter_outlines   = $sortedChapOutlines
                 chapters           = $vChaps
             }
@@ -954,6 +997,8 @@ function Get-ProjectDetail {
 
     $customTplPath = Join-Path $bDir "_outline_template.md"
     $hasCustomTpl = (Test-Path $customTplPath -PathType Leaf) -and (-not [string]::IsNullOrWhiteSpace((Read-TextSafe $customTplPath)))
+    $customVpTplPath = Join-Path $bDir "_volume_plan_template.md"
+    $hasCustomVpTpl = (Test-Path $customVpTplPath -PathType Leaf) -and (-not [string]::IsNullOrWhiteSpace((Read-TextSafe $customVpTplPath)))
     $customCharTplPath = Join-Path $bDir "_character_template.md"
     $hasCustomCharTpl = (Test-Path $customCharTplPath -PathType Leaf) -and (-not [string]::IsNullOrWhiteSpace((Read-TextSafe $customCharTplPath)))
     $trackerTxt = Read-TextSafe (Join-Path $bDir "02_记忆与状态追踪表.md")
@@ -999,10 +1044,12 @@ function Get-ProjectDetail {
         bible                       = Read-TextSafe (Join-Path $bDir "00_设定圣经.md")
         outline                     = Read-TextSafe (Join-Path $bDir "01_全书总纲与分卷计划.md")
         tracker                     = $trackerTxt
-        outline_template              = (Get-BookOutlineTemplate -BookDir $bDir)
-        has_custom_outline_template   = [bool]$hasCustomTpl
-        character_template            = (Get-BookCharacterTemplate -BookDir $bDir)
-        has_custom_character_template = [bool]$hasCustomCharTpl
+        outline_template                = (Get-BookOutlineTemplate -BookDir $bDir)
+        has_custom_outline_template     = [bool]$hasCustomTpl
+        volume_plan_template            = (Get-BookVolumePlanTemplate -BookDir $bDir)
+        has_custom_volume_plan_template = [bool]$hasCustomVpTpl
+        character_template              = (Get-BookCharacterTemplate -BookDir $bDir)
+        has_custom_character_template   = [bool]$hasCustomCharTpl
         characters                    = @(Read-JsonDir (Join-Path $bDir "characters"))
         volumes                     = $volumes
         chapter_count               = $allChapters.Count
@@ -1166,6 +1213,10 @@ function Build-WorldbuildContext {
         $staticBlocks += "--- 【磁盘实况】《01_全书总纲与分卷计划.md》 ---`n$($detail.outline.Trim())"
         $docHits += "总纲"
     }
+    if ($vInfo.Volume -and $vInfo.Volume.volume_plan -and ([string]$vInfo.Volume.volume_plan).Trim()) {
+        $staticBlocks += "--- 【磁盘实况】当前卷《$($vInfo.Name)》独立卷纲（_volume_plan.md · 本卷发展脉络与伏笔规划池） ---`n$(([string]$vInfo.Volume.volume_plan).Trim())"
+        $docHits += "卷纲"
+    }
 
     # Core character cards sorted deterministically by id
     $allChars = @($detail.characters | Where-Object { $_ -and $_.id } | Sort-Object id)
@@ -1221,6 +1272,12 @@ function Build-WorldbuildContext {
     }
 
     # On-demand templates
+    if ($Focus -eq "volume_plan" -or ($latestUserMsg -match '卷纲|本卷脉络|模板')) {
+        if ($detail.volume_plan_template -and $detail.volume_plan_template.Trim()) {
+            $dynamicBlocks += "--- 本书【独立卷纲模板】 ---`n$($detail.volume_plan_template.Trim())"
+            $summaryTags += "卷纲模板"
+        }
+    }
     if ($Focus -eq "vol_outline" -or ($latestUserMsg -match '细纲|章纲|模板')) {
         if ($detail.outline_template -and $detail.outline_template.Trim()) {
             $dynamicBlocks += "--- 本书【逐章细纲模板】 ---`n$($detail.outline_template.Trim())"
@@ -1448,13 +1505,15 @@ function Invoke-LLMChatStream {
         [string]$ApiBase,
         [string]$ApiKey,
         [bool]$RequiresKey = $true,
-        [string]$Provider = "deepseek",
+        [string]$Provider = "openuncensored",
         [string]$Stage = "draft",
         $OutStream = $null,
         [int]$MaxTokens = 0,
         [string]$TaskId = "",
         [int]$Attempt = 1,
-        [bool]$IncludeUsage = $true
+        [bool]$IncludeUsage = $true,
+        [object]$EnableThinking = $null,
+        [bool]$SendThinkingParams = $true
     )
     if ($RequiresKey -and -not $ApiKey) {
         throw "未检测到平台 [$Provider] 的 API Key，请在 .env/.tmp 中配置或在「高级」栏临时填入 Key。"
@@ -1474,7 +1533,6 @@ function Invoke-LLMChatStream {
     if ($TaskId) {
         Update-LiveTaskProgress -TaskId $TaskId -Status "running" -Stage "正在连接模型 [$Provider / $Model]..." -Chars 0 -ThinkChars 0 -Preview "" -Attempt $Attempt
     }
-    Write-ServerLog "INFO" "LLM 请求开始 [$Stage][$Provider/$Model] attempt=$Attempt task=$TaskId"
 
     $httpReq = [System.Net.HttpWebRequest]::Create($ApiBase)
     $httpReq.Method = "POST"
@@ -1486,17 +1544,11 @@ function Invoke-LLMChatStream {
     $httpReq.Timeout = 240000
     $httpReq.ReadWriteTimeout = 240000
 
-    # Venice: 思考(reasoning)默认关闭；VENICE_THINKING=on 才启用（enable_thinking + 更大 token 预算）
-    $isVenice = ($Provider -eq "venice")
-    $thinkingOn = $false
-    if ($isVenice) {
-        $tRaw = [string]((Get-EnvMap)["VENICE_THINKING"])
-        if (-not $tRaw) { $tRaw = [string]$env:VENICE_THINKING }
-        $thinkingOn = ($tRaw -match '(?i)^(1|true|on|yes|enable|enabled)$')
-    }
-    $isThinkingModel = (-not $isVenice) -and ($Model -match '(?i)(reasoner|r1|qwq|think|gemma-4|o1|o3|o4|gemini-2\.5|claude-3-7|sonnet-4|opus-4)')
+    # 所有接入模型默认关闭思考模式（仅当前端模型设置手动开启 enable_thinking=true 时才启用）
+    $thinkingOn = if ($null -ne $EnableThinking) { [bool]$EnableThinking } else { [bool]$script:CurrentReqEnableThinking }
+    Write-ServerLog "INFO" "LLM 请求开始 [$Stage][$Provider/$Model] thinking=$(if ($thinkingOn) { 'ON' } else { 'OFF' }) attempt=$Attempt task=$TaskId"
     $baseTok = if ($MaxTokens -gt 0) { $MaxTokens } else { 4096 }
-    $maxTok = if (($thinkingOn -or $isThinkingModel) -and $baseTok -lt 8192) { 8192 } else { $baseTok }
+    $maxTok = if ($thinkingOn -and $baseTok -lt 8192) { 8192 } else { $baseTok }
 
     $cleanMsgs = @()
     foreach ($m in @($Messages)) {
@@ -1517,9 +1569,44 @@ function Invoke-LLMChatStream {
         $payload.stream_options = @{ include_usage = $true }
         $sentIncludeUsage = $true
     }
-    if ($isVenice) {
-        $payload.venice_parameters = @{ enable_thinking = [bool]$thinkingOn }
-        if (-not $thinkingOn) { $payload.reasoning_effort = "none" }
+    $sentThinkingCtrl = $false
+    if ($SendThinkingParams) {
+        switch ($Provider) {
+            "openuncensored" {
+                if (-not $thinkingOn) {
+                    $payload.reasoning_effort = "none"
+                    $payload.chat_template_kwargs = @{ thinking = $false; enable_thinking = $false }
+                    $sentThinkingCtrl = $true
+                }
+            }
+            "venice" {
+                $payload.venice_parameters = @{ enable_thinking = [bool]$thinkingOn }
+                if (-not $thinkingOn) { $payload.reasoning_effort = "none" }
+                $sentThinkingCtrl = $true
+            }
+            "qwen" {
+                $payload.enable_thinking = [bool]$thinkingOn
+                $sentThinkingCtrl = $true
+            }
+            "openrouter" {
+                if (-not $thinkingOn) {
+                    $payload.reasoning = @{ effort = "none"; exclude = $true }
+                    $sentThinkingCtrl = $true
+                }
+            }
+            "deepseek" {
+                if ($Model -notmatch '(?i)reasoner') {
+                    $payload.thinking = @{ type = $(if ($thinkingOn) { "enabled" } else { "disabled" }) }
+                    $sentThinkingCtrl = $true
+                }
+            }
+            default {
+                if (-not $thinkingOn) {
+                    $payload.reasoning_effort = "none"
+                    $sentThinkingCtrl = $true
+                }
+            }
+        }
     }
     $payload = $payload | ConvertTo-Json -Depth 6 -Compress
 
@@ -1541,9 +1628,13 @@ function Invoke-LLMChatStream {
     } catch {
         $detailErr = Format-WebExceptionDetail $_.Exception
         $isNonParamErr = ($detailErr -match '(?i)invalid.*model|model.*not found|quota|insufficient|balance|credit|context_length|maximum context|rate.?limit|api.?key|unauthorized')
+        if ($sentThinkingCtrl -and ($detailErr -match 'HTTP 400|HTTP 422') -and (-not $isNonParamErr)) {
+            Write-ServerLog "WARN" "上游 [$Provider/$Model] 不兼容思考开关参数，自动降级重试: $detailErr"
+            return Invoke-LLMChatStream -Messages $Messages -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage $Stage -OutStream $OutStream -MaxTokens $MaxTokens -TaskId $TaskId -Attempt $Attempt -IncludeUsage $IncludeUsage -EnableThinking $EnableThinking -SendThinkingParams $false
+        }
         if ($sentIncludeUsage -and ($detailErr -match 'HTTP 400|HTTP 422') -and (-not $isNonParamErr)) {
             Write-ServerLog "WARN" "上游 [$Provider/$Model] 不兼容 stream_options.include_usage，自动降级重试: $detailErr"
-            return Invoke-LLMChatStream -Messages $Messages -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage $Stage -OutStream $OutStream -MaxTokens $MaxTokens -TaskId $TaskId -Attempt $Attempt -IncludeUsage $false
+            return Invoke-LLMChatStream -Messages $Messages -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage $Stage -OutStream $OutStream -MaxTokens $MaxTokens -TaskId $TaskId -Attempt $Attempt -IncludeUsage $false -EnableThinking $EnableThinking -SendThinkingParams $SendThinkingParams
         }
         throw $detailErr
     }
@@ -2337,6 +2428,7 @@ function Invoke-HttpRequest {
 
     try {
         do {
+            $script:CurrentReqEnableThinking = $false
             if ($method -eq "OPTIONS") {
                 $res.Headers.Add("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
                 $res.Headers.Add("Access-Control-Allow-Headers", "Content-Type")
@@ -2382,9 +2474,9 @@ function Invoke-HttpRequest {
             }
 
             if ($method -eq "GET" -and $path -eq "/api/state") {
-                $cfg = Resolve-ProviderConfig -Provider "deepseek"
+                $cfg = Resolve-ProviderConfig -Provider "openuncensored"
                 $pStatus = Get-ProvidersStatus
-                $anyRealKey = [bool]($pStatus.deepseek -or $pStatus.minimax -or $pStatus.venice -or $pStatus.openrouter -or $pStatus.qwen)
+                $anyRealKey = [bool]($pStatus.openuncensored -or $pStatus.deepseek -or $pStatus.minimax -or $pStatus.venice -or $pStatus.openrouter -or $pStatus.qwen)
                 $state = @{
                     has_key         = $anyRealKey
                     providers_ready = $pStatus
@@ -3066,6 +3158,96 @@ function Invoke-HttpRequest {
                 continue
             }
 
+            # Save Independent Volume Plan (chapters/<vol>/_volume_plan.md) with automatic pre-overwrite backup
+            if ($method -eq "POST" -and $path -eq "/api/projects/save_volume_plan") {
+                $body = Read-RequestJson $req
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                $volResolved = Resolve-SafeVolumeDir -BookDir $loc.Dir -Volume ([string]$body.volume) -CreateIfMissing $true
+                $vpPath = Join-Path $volResolved.Dir "_volume_plan.md"
+                $newVpContent = if ($null -ne $body.content) { ([string]$body.content).TrimEnd() + "`n" } else { "" }
+                if (Test-Path $vpPath -PathType Leaf) {
+                    $oldVp = Read-TextSafe $vpPath
+                    if ($oldVp -and $oldVp -ne $newVpContent) {
+                        try {
+                            $bakDir = Join-Path $loc.Dir "_backups"
+                            if (-not (Test-Path $bakDir)) { New-Item -ItemType Directory -Path $bakDir -Force | Out-Null }
+                            $cleanVol = Sanitize-Id $volResolved.Name
+                            $bakFile = Join-Path $bakDir ("volplan_" + (Get-Date -Format "yyyyMMdd_HHmmss_fff") + "__" + $cleanVol + ".md")
+                            Write-TextSafe $bakFile $oldVp
+                            $allVpBaks = @(Get-ChildItem -Path $bakDir -Filter "volplan_*.md" -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
+                            foreach ($ob in ($allVpBaks | Select-Object -Skip 30)) { Remove-Item $ob.FullName -Force -ErrorAction SilentlyContinue }
+                        } catch {}
+                    }
+                }
+                Write-TextSafe $vpPath $newVpContent
+                Send-Response $req $res 200 "application/json" (@{
+                    ok              = $true
+                    volume          = $volResolved.Name
+                    has_volume_plan = (-not [string]::IsNullOrWhiteSpace($newVpContent))
+                    volume_plan     = $newVpContent
+                } | ConvertTo-Json -Depth 4)
+                continue
+            }
+
+            # Save or reset per-book custom Independent Volume Plan Template (_volume_plan_template.md)
+            if ($method -eq "POST" -and $path -eq "/api/projects/save_volume_plan_template") {
+                $body = Read-RequestJson $req
+                $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                if ($loc.Archived) { throw "当前作品已归档只读: $($loc.Id)" }
+                $tplPath = Join-Path $loc.Dir "_volume_plan_template.md"
+                $rawTpl = if ($null -ne $body.content) { ([string]$body.content).Trim() } else { "" }
+                if (-not $rawTpl) {
+                    if (Test-Path $tplPath -PathType Leaf) { Remove-Item $tplPath -Force -ErrorAction SilentlyContinue }
+                    Send-Response $req $res 200 "application/json" (@{
+                        ok                   = $true
+                        has_custom           = $false
+                        volume_plan_template = (Get-DefaultVolumePlanTemplate)
+                    } | ConvertTo-Json -Depth 4)
+                    continue
+                }
+                Write-TextSafe $tplPath ($rawTpl + "`n")
+                Send-Response $req $res 200 "application/json" (@{
+                    ok                   = $true
+                    has_custom           = $true
+                    volume_plan_template = ($rawTpl + "`n")
+                } | ConvertTo-Json -Depth 4)
+                continue
+            }
+
+            # AI auto-extract reusable per-book Volume Plan Template from a sample volume plan
+            if ($method -eq "POST" -and $path -eq "/api/projects/extract_volume_plan_template") {
+                $body = Read-RequestJson $req
+                $llm = Resolve-LLMRequest $body
+                $sampleContent = if ($body.sample_content) { ([string]$body.sample_content).Trim() } else { "" }
+                if (-not $sampleContent) { throw "请先粘贴一段卷纲范例，AI 才能为你自动提取卷纲模板！" }
+
+                $sys = "你是小说设定与大纲架构师。作者会提供一份满意的【独立卷纲范例】，请精准分析其栏目标签、阶段结构、伏笔规划与情感弧光写法，反推提炼出一份【可直接复用的通用独立卷纲模板】！`n" +
+                       "要求：`n" +
+                       "1. 100% 保留原范例的全部栏目标签与顺序；`n" +
+                       "2. 保持中观卷纲定位（聚焦阶段脉络、伏笔规划池 Fxx、角色弧光与卷末钩子，不展开逐章微动作）；`n" +
+                       "3. 剥离具体剧情替换为清晰的『[填写要求：...]』占位说明；`n" +
+                       "4. 只输出纯 Markdown 模板正文，不加代码块或解释。"
+                $usr = "=== 作者提供的独立卷纲范例 ===`n$sampleContent"
+                $rawTpl = Invoke-LLMOnce -System $sys -User $usr -Model $llm.Model -Temp 0.25 -ApiBase $llm.Cfg.ApiBase -ApiKey $llm.Cfg.ApiKey -RequiresKey $llm.Cfg.RequiresKey -Provider $llm.Provider -MaxTokens 2048 -TaskId ([string]$body.task_id)
+                $cleanTpl = (Clean-MarkdownFence (Strip-ThinkTags $rawTpl)).Trim() + "`n"
+
+                $didSave = $false
+                if ($body.book_id -and [bool]$body.auto_save) {
+                    $loc = Resolve-BookDir -BookId ([string]$body.book_id) -PreferArchived $false
+                    if (-not $loc.Archived) {
+                        Write-TextSafe (Join-Path $loc.Dir "_volume_plan_template.md") $cleanTpl
+                        $didSave = $true
+                    }
+                }
+                Send-Response $req $res 200 "application/json" (@{
+                    ok                   = $true
+                    volume_plan_template = $cleanTpl
+                    saved                = $didSave
+                } | ConvertTo-Json -Depth 4)
+                continue
+            }
+
             # List all historical volume outline sources (disk _volume_outline.md, archived backups, and worldbuild_chat.json Q&A sessions)
             if ($method -eq "GET" -and $path -eq "/api/projects/legacy_outline_sources") {
                 $q = Get-QueryMap $req
@@ -3326,9 +3508,13 @@ function Invoke-HttpRequest {
                 $sys = "你是资深的长篇小说分章总策划。本系统采用【单章独立章纲 + 动态记忆追踪表】续写架构（写作台将整卷细纲替换为挂载当前单章细纲）。`n请结合《00_设定圣经》《01_全书轻总纲》《02_记忆与状态追踪表》及相邻章纲，为分卷【$vName】严格仅规划/升级 **第$('{0:D3}' -f $startChap)章 至 第$('{0:D3}' -f $endChap)章（共 $genCount 章）** 的独立逐章细纲！`n【规划与模板铁律】`n1. 严格锁定范围：仅输出 第$('{0:D3}' -f $startChap)章 至 第$('{0:D3}' -f $endChap)章，绝不重抽范围外的其他章节；`n2. 若提供了范围内现有章纲，凡新要求明确修改的部分果断改写，未改动的有效细节完整保留不稀释；`n3. 严格套用下方【本书章纲模板】的每一项栏目标签、分拍结构与高密度颗粒度（严禁删减模板栏目或把逐拍动作压缩成笼统概括）；每章拟定 4~8 字精准有画面感的标题；`n4. 【严格输出分隔格式】：必须输出恰好 $genCount 个 <<<CHAPTER>>> 块（严禁使用代码块围栏）：`n<<<CHAPTER>>>`nFILENAME: 第$('{0:D3}' -f $startChap)章_四到八字章名`nCONTENT:`n（严格套用下方【本书章纲模板】生成的完整单章细纲正文）`n`n=== 本书章纲模板（每章 CONTENT 必须严格按此骨架输出） ===`n$outlineTpl"
                 $usrParts = @(
                     "=== 本书《00_设定圣经》 ===`n$($detail.bible)",
-                    "=== 本书《01_全书总纲与分卷计划》（锚定本卷《$vName》走向） ===`n$($detail.outline)",
-                    "=== 本书当前《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
+                    "=== 本书《01_全书总纲与分卷计划》（锚定本卷《$vName》走向） ===`n$($detail.outline)"
                 )
+                $vpInfoGen = Get-VolumeOutlineText -Detail $detail -VolumeName $vName
+                if ($vpInfoGen.Volume -and $vpInfoGen.Volume.volume_plan -and ([string]$vpInfoGen.Volume.volume_plan).Trim()) {
+                    $usrParts += "=== 当前卷《$vName》独立卷纲（_volume_plan.md · 必须严格对齐本卷阶段脉络与伏笔规划池） ===`n$(([string]$vpInfoGen.Volume.volume_plan).Trim())"
+                }
+                $usrParts += "=== 本书当前《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
                 if ($prevContext) { $usrParts += "=== 紧邻的前序章纲（只读顺接参考，严禁重新输出） ===`n$prevContext" }
                 if ($inRangeContext) { $usrParts += "=== 目标范围内【现有章纲】（请保留原有精细细节并增量升级，切勿稀释！） ===`n$inRangeContext" }
                 if ($nextNeighborCo) { $usrParts += "=== 紧邻的后续章纲《$($nextNeighborCo.title)》（只读防抢跑边界，严禁重新输出） ===`n$($nextNeighborCo.content)" }
@@ -3393,9 +3579,13 @@ function Invoke-HttpRequest {
                        "要求：`n1. 首行输出 `# $chapPrefix · 4~8字章节标题`（勿写待定/自动续写）；`n2. 严格按下方模板填写全部栏目，重点落死【信息差与意图】【伏笔调度】【反OOC禁区】【关键动作链】【本章不可逆变化】；`n3. 顺接追踪表的上章定格，并严守与下一章的边界不抢跑；若存在旧版细纲，按作者意见修改并保留有效细节；`n4. 只输出纯 Markdown 正文，不加代码块或寒暄。`n`n=== 本书章纲模板 ===`n$outlineTpl"
                 $usrParts = @(
                     "=== 设定圣经 ===`n$($detail.bible)",
-                    "=== 全书总纲 ===`n$($detail.outline)",
-                    "=== 记忆与状态追踪表 ===`n$($detail.tracker)"
+                    "=== 全书总纲 ===`n$($detail.outline)"
                 )
+                $vpInfoSingle = Get-VolumeOutlineText -Detail $detail -VolumeName $vName
+                if ($vpInfoSingle.Volume -and $vpInfoSingle.Volume.volume_plan -and ([string]$vpInfoSingle.Volume.volume_plan).Trim()) {
+                    $usrParts += "=== 当前卷《$vName》独立卷纲（_volume_plan.md · 阶段脉络与伏笔规划池） ===`n$(([string]$vpInfoSingle.Volume.volume_plan).Trim())"
+                }
+                $usrParts += "=== 记忆与状态追踪表 ===`n$($detail.tracker)"
                 if ($charsTxt) { $usrParts += "=== 相关角色卡（底座性格不可违背） ===`n$charsTxt" }
                 if ($prevCo) { $usrParts += "=== 上一章细纲（$($prevCo.title)） ===`n$($prevCo.content)" }
                 if ($oldContent) { $usrParts += "=== 本章现有旧版章纲 ===`n$oldContent" }
@@ -3622,6 +3812,10 @@ function Invoke-HttpRequest {
                 $usrParts = @()
                 if ($mountBible -and $detail.bible) { $usrParts += "=== 设定圣经 ===`n$($detail.bible)" }
                 if ($detail.outline) { $usrParts += "=== 全书总纲（宏观参考） ===`n$($detail.outline)" }
+                $vpInfoCard = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
+                if ($vpInfoCard.Volume -and $vpInfoCard.Volume.volume_plan -and ([string]$vpInfoCard.Volume.volume_plan).Trim()) {
+                    $usrParts += "=== 当前卷《$($vpInfoCard.Name)》独立卷纲（本卷脉络与伏笔池参考） ===`n$(([string]$vpInfoCard.Volume.volume_plan).Trim())"
+                }
                 if ($charsTxt) { $usrParts += "=== 本章出场角色卡（恒定底座不可OOC；关系水位以追踪表为准） ===`n$charsTxt" }
                 if ($mountChapOutline) {
                     if ($coCtx.Current) {
@@ -3817,9 +4011,10 @@ function Invoke-HttpRequest {
                 $focusGuide = switch ($focus) {
                     "bible"       { "当前重心：《00_设定圣经》（静态宪法）——只聊不会随剧情过期的内容：世界规则与代价、核心人物极简定位与关系触发条件（详细外貌口癖微动作与配角归独立角色卡，不重复堆进圣经）、核心悬念客观真相本身（不写死当前谁知情/何时曝光）与叙事硬禁忌。" }
                     "outline"     { "当前重心：《01_全书总纲与分卷计划》——帮作者理顺全书终局，并把每一卷统一拆成 5 个标准项：舞台、核心冲突、节点序列（按递进节点列出整卷发展进程，一个节点可由多章组成）、伏笔埋设与回收（F01~Fxx）、卷末钩子。" }
-                    "vol_outline" { "当前重心：打磨当前卷的逐章细纲——按作者想要的情绪张力、桥段和节奏，结合现有圣经、追踪表活跃伏笔与角色卡，帮他把单章或连续几章细纲落到实处（信息差、伏笔、反OOC禁区、动作链、收尾钩）。" }
+                    "volume_plan" { "当前重心：规划当前卷的独立卷纲（_volume_plan.md）——聚焦本卷发展阶段脉络（起承转合、每阶段可跨多章）、本卷伏笔规划池（F01~Fxx）、主要角色情感与关系弧光、卷末硬钩子，不展开逐章微动作。" }
+                    "vol_outline" { "当前重心：打磨当前卷的逐章细纲——按作者想要的情绪张力、桥段和节奏，结合现有圣经、独立卷纲、追踪表活跃伏笔与角色卡，帮他把单章或连续几章细纲落到实处（信息差、伏笔、反OOC禁区、动作链、收尾钩）。" }
                     "tracker"     { "当前重心：《02_记忆与状态追踪表》——对齐开篇时间线、活跃角色状态与初始伏笔账本。" }
-                    default       { "当前重心：自然共创小说骨架——跟着作者的灵感节奏，把想法逐步打磨成可落地的圣经、分卷路线图、逐章细纲与开篇记忆表。" }
+                    default       { "当前重心：自然共创小说骨架——跟着作者的灵感节奏，把想法逐步打磨成可落地的圣经、分卷路线图、独立卷纲、逐章细纲与开篇记忆表。" }
                 }
 
                 $editorRules = "你是与作者并肩打磨作品的资深小说策划编辑。像真正懂故事的同行一样自然对话，不要机械套问卷模板。`n" +
@@ -4042,6 +4237,9 @@ function Invoke-HttpRequest {
                     $usrParts = @()
                     if ($detail -and $detail.bible) { $usrParts += "=== 设定圣经 ===`n$($detail.bible)" }
                     if ($detail -and $detail.outline) { $usrParts += "=== 全书总纲与分卷路线图 ===`n$($detail.outline)" }
+                    if ($vInfoSyn.Volume -and $vInfoSyn.Volume.volume_plan -and ([string]$vInfoSyn.Volume.volume_plan).Trim()) {
+                        $usrParts += "=== 当前卷《$targetVolName》独立卷纲（_volume_plan.md · 必须严格对齐本卷脉络与伏笔池） ===`n$(([string]$vInfoSyn.Volume.volume_plan).Trim())"
+                    }
                     if ($detail -and $detail.tracker) { $usrParts += "=== 当前热态记忆与伏笔账本（务必对齐活跃伏笔ID与当前状态） ===`n$($detail.tracker)" }
                     if ($charsTxt) { $usrParts += "=== 本书角色卡（恒定底座与反OOC参考） ===`n$charsTxt" }
                     if ($prevAnchor) { $usrParts += "=== 前序紧邻章纲《$($prevAnchor.title)》（只读衔接锚点，勿重新输出） ===`n$($prevAnchor.content)" }
@@ -4131,14 +4329,23 @@ function Invoke-HttpRequest {
 
                 $oldContent = ""
                 $targetVolName = ""
+                $vpTplSyn = ""
                 if ($detail) {
                     if ($docType -eq "bible") { $oldContent = [string]$detail.bible }
                     elseif ($docType -eq "outline") { $oldContent = [string]$detail.outline }
                     elseif ($docType -eq "tracker") { $oldContent = [string]$detail.tracker }
+                    elseif ($docType -eq "volume_plan") {
+                        $vInfoVp = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
+                        $targetVolName = $vInfoVp.Name
+                        $oldContent = if ($vInfoVp.Volume -and $vInfoVp.Volume.volume_plan) { [string]$vInfoVp.Volume.volume_plan } else { "" }
+                        $locVp = Resolve-BookDir -BookId $bookId -PreferArchived $false
+                        $vpTplSyn = Get-BookVolumePlanTemplate -BookDir $locVp.Dir
+                    }
                 }
 
                 $docInstruction = switch ($docType) {
                     "outline"     { "目标文档：《01_全书总纲与分卷计划.md》（《$titleHint》）。先保留/整理『## 全书核心主线与终局』，然后**每一卷（第一卷、第二卷、第三卷……所有分卷一视同仁，严禁只有第一卷分点而后续卷合并成一段话！）都必须严格按以下 5 项模板逐卷展开**：`n`n## 第X卷：卷名（尚未展开的卷标『（待细化）』）`n`n* **舞台**：本卷核心空间与环境背景（未定则写『待定。』）`n* **核心冲突**：本卷最核心的矛盾与博弈焦点`n* **节点序列**：按时间递进用编号列表（1. / 2. / 3. ...）写出整卷发展进程，每个节点概括一个阶段事件与关系/局势推进（一个节点可由多章组成，不写逐章微动作；未展开的卷写『待细化。』）`n* **伏笔埋设与回收**：列出本卷埋设、推进或回收的关键伏笔（带 F01~Fxx 编号；未定则写『待细化。』）`n* **卷末钩子**：引向下一卷的收束悬念（未定则写『待定。』）" }
+                    "volume_plan" { "目标文档：当前分卷《$targetVolName》的【独立卷纲（_volume_plan.md）】（《$titleHint》）。必须严格套用下方【本书独立卷纲模板】的全部栏目标签：聚焦本卷定位、核心矛盾、分阶段发展脉络（每阶段可跨多章，不写逐章微动作）、本卷伏笔规划池（带 F01~Fxx 编号）、主要角色本卷情感/关系弧光与卷末硬钩子。`n`n=== 本书独立卷纲模板 ===`n$vpTplSyn" }
                     "vol_outline" { "目标文档：当前分卷《$targetVolName》的独立【本卷逐章细纲】（《$titleHint》）。" }
                     "tracker"     { "目标文档：《02_记忆与状态追踪表.md》（《$titleHint》热态滚动表，800~1800字防膨胀）。严格按四节输出：## 1. 当前进度与局面（≤150字） / ## 2. 活跃角色当前态（表：角色 | 当前位置/身份 | 关系水位与心态 | 持有物/伤势/隐秘） / ## 3. 活跃伏笔账本（表：ID | 伏笔内容 | 埋设章 | 进度 | 触发/回收条件，仅留未回收） / ## 4. 上章定格与下章衔接（上章收尾定格 / 下章推进焦点）。" }
                     default       { "目标文档：《00_设定圣经.md》（《$titleHint》静态宪法，绝不写死固定情节时间表或动态年龄/伤势/位置/当前谁知情；单人外貌声纹/口癖微动作/OOC红线与配角明细归独立角色卡，不重复堆进圣经）。包含五节：1.世界观底层规则与代价 2.核心人物极简索引（仅2~4名核心主角，每人1~2行定位与核心矛盾） 3.人物行为与关系触发条件（写规律不写剧本） 4.核心悬念的客观真相本身（只写客观事实） 5.全书基调与叙事硬禁忌。" }
@@ -4149,7 +4356,7 @@ function Invoke-HttpRequest {
                 if ($oldContent) { $usrParts += "=== 现有旧版文档（未改动细节完整保留） ===`n$oldContent" }
                 if ($detail -and $docType -ne "bible" -and $detail.bible) { $usrParts += "=== 设定圣经 ===`n$($detail.bible)" }
                 if ($detail -and $docType -ne "tracker" -and $detail.tracker) { $usrParts += "=== 当前热态记忆与伏笔账本 ===`n$($detail.tracker)" }
-                if ($detail -and $docType -eq "vol_outline" -and $detail.outline) { $usrParts += "=== 全书总纲与分卷路线图 ===`n$($detail.outline)" }
+                if ($detail -and ($docType -eq "vol_outline" -or $docType -eq "volume_plan") -and $detail.outline) { $usrParts += "=== 全书总纲与分卷路线图 ===`n$($detail.outline)" }
                 if ($charsTxt) { $usrParts += "=== 角色卡参考 ===`n$charsTxt" }
                 $usrParts += "$sourceHeading`n$transcript"
                 $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.35 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id)
@@ -4222,6 +4429,9 @@ function Invoke-HttpRequest {
                         "=== 本书《00_设定圣经》 ===`n$($detail.bible)",
                         "=== 本书《01_全书轻总纲》 ===`n$($detail.outline)"
                     )
+                    if ($vInfo.Volume -and $vInfo.Volume.volume_plan -and ([string]$vInfo.Volume.volume_plan).Trim()) {
+                        $usrParts += "=== 当前卷《$($vInfo.Name)》独立卷纲（_volume_plan.md） ===`n$(([string]$vInfo.Volume.volume_plan).Trim())"
+                    }
                     if ($volDirSummary) { $usrParts += "=== 当前卷《$($vInfo.Name)》逐章细纲概览 ===`n$volDirSummary" }
                     $usrParts += "=== 本书《02_记忆与状态追踪表》 ===`n$($detail.tracker)"
                     if ($charsTxt) { $usrParts += "=== 本书专属角色卡 ===`n$charsTxt" }
@@ -4260,7 +4470,12 @@ function Invoke-HttpRequest {
 
                 $detail = Get-ProjectDetail -BookId $bookId
                 $targetVolName = ""
-                if ($docType -eq "vol_outline") {
+                if ($docType -eq "volume_plan") {
+                    $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
+                    $targetVolName = $vInfo.Name
+                    $oldContent = if ($vInfo.Volume -and $vInfo.Volume.volume_plan) { [string]$vInfo.Volume.volume_plan } else { "" }
+                    $docTitle = "当前卷《$targetVolName》独立卷纲 (_volume_plan.md)"
+                } elseif ($docType -eq "vol_outline") {
                     $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName ([string]$body.volume)
                     $targetVolName = $vInfo.Name
                     $oldContent = $vInfo.Content
@@ -4900,7 +5115,7 @@ function Invoke-HttpRequest {
                     rule_ids                  = $ruleIds
                     character_ids             = $charIds
                     polisher_id               = [string]$body.polisher_id
-                    provider                  = if ($body.provider) { [string]$body.provider } else { "deepseek" }
+                    provider                  = if ($body.provider) { [string]$body.provider } else { "openuncensored" }
                     model                     = [string]$body.model
                     use_separate_polish_model = [bool]$body.use_separate_polish_model
                     polish_provider           = [string]$body.polish_provider
@@ -4986,7 +5201,7 @@ function Invoke-HttpRequest {
             # Fetch live available models list from any OpenAI-compatible provider (Venice / DeepSeek / OpenRouter / Qwen / MiniMax / Ollama)
             if ($method -eq "POST" -and $path -eq "/api/models") {
                 $body = Read-RequestJson $req
-                $provider = if ($body.provider) { [string]$body.provider } else { "deepseek" }
+                $provider = if ($body.provider) { [string]$body.provider } else { "openuncensored" }
                 $cfg = Resolve-ProviderConfig -Provider $provider -CustomBase ([string]$body.api_base) -CustomKey ([string]$body.api_key)
                 if ($cfg.RequiresKey -and -not $cfg.ApiKey) {
                     throw "未检测到平台 [$provider] 的 API Key，无法拉取在线模型列表（仍可使用内置列表或自定义输入模型名）。"
