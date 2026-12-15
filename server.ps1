@@ -16,12 +16,20 @@ $OutDir      = Join-Path $RootDir "outputs"
 $LogsDir     = Join-Path $RootDir "logs"
 $LogFile     = Join-Path $LogsDir "server.log"
 $LiveTasks   = [System.Collections.Hashtable]::Synchronized(@{})
+$UsageStats  = [System.Collections.Hashtable]::Synchronized(@{
+    calls             = [long]0
+    prompt_tokens     = [long]0
+    cached_tokens     = [long]0
+    uncached_tokens   = [long]0
+    completion_tokens = [long]0
+    recent            = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList))
+})
 
 $ProviderDefaultModels = @{
     deepseek   = "deepseek-chat"
     minimax    = "MiniMax-M2.5"
-    venice     = "venice-uncensored"
-    openrouter = "deepseek/deepseek-chat-v3-0324"
+    venice     = "deepseek-v4-1-flash-1017-uncensored"
+    openrouter = "deepseek/deepseek-chat"
     qwen       = "qwen-plus"
     custom     = "llama3"
 }
@@ -127,6 +135,100 @@ function Update-LiveTaskProgress {
             $item = $LiveTasks[$k]
             if ($item -and [long]$item.updated_ms -lt $cutoff) { $LiveTasks.Remove($k) }
         }
+    }
+}
+
+function Record-LLMUsage {
+    param(
+        [string]$Stage = "once",
+        [string]$Provider = "",
+        [string]$Model = "",
+        [long]$PromptTokens = 0,
+        [long]$CachedTokens = 0,
+        [long]$CompletionTokens = 0,
+        [double]$ElapsedSec = 0
+    )
+    if (-not $UsageStats) { return $null }
+    if ($PromptTokens -lt 0) { $PromptTokens = 0 }
+    if ($CachedTokens -lt 0) { $CachedTokens = 0 }
+    if ($CachedTokens -gt $PromptTokens -and $PromptTokens -gt 0) { $CachedTokens = $PromptTokens }
+    $uncached = [Math]::Max([long]0, $PromptTokens - $CachedTokens)
+    $hitPct = if ($PromptTokens -gt 0) { [Math]::Round(($CachedTokens * 100.0) / $PromptTokens, 1) } else { 0.0 }
+    $entry = [ordered]@{
+        ts                = (Get-Date).ToString("HH:mm:ss")
+        stage             = $Stage
+        provider          = $Provider
+        model             = $Model
+        prompt_tokens     = $PromptTokens
+        cached_tokens     = $CachedTokens
+        uncached_tokens   = $uncached
+        completion_tokens = $CompletionTokens
+        hit_rate_pct      = $hitPct
+        elapsed_s         = [Math]::Round($ElapsedSec, 1)
+    }
+    $lockObj = $UsageStats.SyncRoot
+    [System.Threading.Monitor]::Enter($lockObj)
+    try {
+        $UsageStats["calls"] = [long]$UsageStats["calls"] + 1
+        $UsageStats["prompt_tokens"] = [long]$UsageStats["prompt_tokens"] + $PromptTokens
+        $UsageStats["cached_tokens"] = [long]$UsageStats["cached_tokens"] + $CachedTokens
+        $UsageStats["uncached_tokens"] = [long]$UsageStats["uncached_tokens"] + $uncached
+        $UsageStats["completion_tokens"] = [long]$UsageStats["completion_tokens"] + $CompletionTokens
+        $rec = $UsageStats["recent"]
+        if ($null -ne $rec) {
+            [void]$rec.Add($entry)
+            while ($rec.Count -gt 30) { $rec.RemoveAt(0) }
+        }
+    } finally {
+        [System.Threading.Monitor]::Exit($lockObj)
+    }
+    return $entry
+}
+
+function Get-UsageStatsSnapshot {
+    if (-not $UsageStats) {
+        return [ordered]@{ calls = 0; prompt_tokens = 0; cached_tokens = 0; uncached_tokens = 0; completion_tokens = 0; hit_rate_pct = 0; recent = @() }
+    }
+    $lockObj = $UsageStats.SyncRoot
+    [System.Threading.Monitor]::Enter($lockObj)
+    try {
+        $pTok = [long]$UsageStats["prompt_tokens"]
+        $cTok = [long]$UsageStats["cached_tokens"]
+        $uTok = [long]$UsageStats["uncached_tokens"]
+        $outTok = [long]$UsageStats["completion_tokens"]
+        $hitPct = if ($pTok -gt 0) { [Math]::Round(($cTok * 100.0) / $pTok, 1) } else { 0.0 }
+        $recCopy = @()
+        if ($null -ne $UsageStats["recent"]) {
+            foreach ($r in @($UsageStats["recent"])) { $recCopy += $r }
+        }
+        [array]::Reverse($recCopy)
+        return [ordered]@{
+            calls             = [long]$UsageStats["calls"]
+            prompt_tokens     = $pTok
+            cached_tokens     = $cTok
+            uncached_tokens   = $uTok
+            completion_tokens = $outTok
+            hit_rate_pct      = $hitPct
+            recent            = $recCopy
+        }
+    } finally {
+        [System.Threading.Monitor]::Exit($lockObj)
+    }
+}
+
+function Reset-UsageStats {
+    if (-not $UsageStats) { return }
+    $lockObj = $UsageStats.SyncRoot
+    [System.Threading.Monitor]::Enter($lockObj)
+    try {
+        $UsageStats["calls"] = [long]0
+        $UsageStats["prompt_tokens"] = [long]0
+        $UsageStats["cached_tokens"] = [long]0
+        $UsageStats["uncached_tokens"] = [long]0
+        $UsageStats["completion_tokens"] = [long]0
+        if ($null -ne $UsageStats["recent"]) { $UsageStats["recent"].Clear() }
+    } finally {
+        [System.Threading.Monitor]::Exit($lockObj)
     }
 }
 
@@ -1031,13 +1133,15 @@ function Build-WorldbuildContext {
         [string]$BookId,
         [string]$VolumeName = "",
         [string]$Focus = "worldbuild",
+        [string]$FocusGuide = "",
         $Messages = $null,
         $CharacterIds = $null
     )
-    $blocks = @()
+    $staticBlocks = @()
+    $dynamicBlocks = @()
     $summaryTags = @()
     if (-not $BookId) {
-        return @{ Blocks = $blocks; Summary = "" }
+        return @{ StaticBlocks = $staticBlocks; DynamicBlocks = $dynamicBlocks; Summary = "" }
     }
 
     $loc = Resolve-BookDir -BookId $BookId -PreferArchived $false
@@ -1045,63 +1149,51 @@ function Build-WorldbuildContext {
     $detail = Get-ProjectDetail -BookId $BookId
     $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName $VolumeName
 
-    # Build recent conversation blob (prioritize latest user message + recent 4 turns)
     $msgArr = @($Messages | Where-Object { $_ -and $_.content })
     $latestUserMsg = ""
     for ($i = $msgArr.Count - 1; $i -ge 0; $i--) {
         if ($msgArr[$i].role -eq "user") { $latestUserMsg = [string]$msgArr[$i].content; break }
     }
-    $recentMsgs = @($msgArr | Select-Object -Last 6)
-    $recentChatBlob = ($recentMsgs | ForEach-Object { [string]$_.content }) -join "`n"
 
-    # 1. Book Header & Core Static/Dynamic Docs
-    $progNote = if ([int]$detail.chapter_count -gt 0) { "已落盘正文 $($detail.chapter_count) 章（最新：$($detail.last_chapter_name)）" } else { "尚未落盘正文" }
-    $blocks += "=== 当前绑定作品：《$($detail.meta.title)》（题材：$($detail.meta.genre) · $progNote） ==="
-
+    # --- A. FROZEN STATIC PREFIX (never mutates mid-conversation -> 90%+ KV Prefix Cache hit!) ---
+    $staticBlocks += "=== 当前绑定作品：《$($detail.meta.title)》（题材：$($detail.meta.genre)） ==="
     $docHits = @()
     if ($detail.bible -and $detail.bible.Trim()) {
-        $blocks += "--- 【磁盘实况】《00_设定圣经.md》 ---`n$($detail.bible)"
+        $staticBlocks += "--- 【磁盘实况】《00_设定圣经.md》 ---`n$($detail.bible.Trim())"
         $docHits += "圣经"
     }
     if ($detail.outline -and $detail.outline.Trim()) {
-        $blocks += "--- 【磁盘实况】《01_全书总纲与分卷计划.md》 ---`n$($detail.outline)"
+        $staticBlocks += "--- 【磁盘实况】《01_全书总纲与分卷计划.md》 ---`n$($detail.outline.Trim())"
         $docHits += "总纲"
     }
-    if ($detail.tracker -and $detail.tracker.Trim()) {
-        $blocks += "--- 【磁盘实况】《02_记忆与状态追踪表.md》 ---`n$($detail.tracker)"
-        $docHits += "追踪表"
-    }
-    # Cold archive (recent tail up to 3500 chars if non-empty)
-    $coldArchPath = Join-Path $bDir "03_历程与已回收伏笔归档.md"
-    if (Test-Path $coldArchPath -PathType Leaf) {
-        $coldTxt = (Read-TextSafe $coldArchPath).Trim()
-        if ($coldTxt -and ($coldTxt -match '(?m)^[-*]\s+' -or $coldTxt.Length -gt 80)) {
-            if ($coldTxt.Length -gt 3500) {
-                $coldTxt = "…（已截取最近归档）…`n" + $coldTxt.Substring($coldTxt.Length - 3500)
+
+    # Core character cards sorted deterministically by id
+    $allChars = @($detail.characters | Where-Object { $_ -and $_.id } | Sort-Object id)
+    if ($allChars.Count -gt 0) {
+        $coreBlocks = @()
+        $minorIndex = @()
+        $coreCnt = 0
+        foreach ($cObj in $allChars) {
+            $cid = [string]$cObj.id
+            if (([string]$cObj.tier).ToLower() -ne "minor" -and $coreCnt -lt 20) {
+                if ($cObj.content -and ([string]$cObj.content).Trim()) {
+                    $coreBlocks += "#### 角色卡：$($cObj.name)（$($cObj.role) · core核心 · id=$cid）`n$(([string]$cObj.content).Trim())"
+                    $coreCnt++
+                }
+            } else {
+                $minorIndex += "- $($cObj.name)（$($cObj.role) · id=$cid）"
             }
-            $blocks += "--- 【磁盘实况】《03_历程与已回收伏笔归档.md》（历史大事件与已回收伏笔） ---`n$coldTxt"
-            $docHits += "冷归档"
+        }
+        if ($coreBlocks.Count -gt 0) {
+            $staticBlocks += "--- 【磁盘实况】核心角色卡全文（共 $($coreBlocks.Count) 张，按 id 固定排序） ---`n" + ($coreBlocks -join "`n`n")
+            $summaryTags += "核心角色 $($coreBlocks.Count) 张"
+        }
+        if ($minorIndex.Count -gt 0) {
+            $staticBlocks += "--- 本书其余配角卡索引（共 $($minorIndex.Count) 张；提问点名即可按需展开） ---`n" + (($minorIndex | Select-Object -First 60) -join "`n")
         }
     }
-    if ($docHits.Count -gt 0) { $summaryTags += ($docHits -join "+") }
 
-    # 2. Per-book custom templates (always align Q&A suggestions with the user's own schema)
-    $tplHits = @()
-    if ($detail.has_custom_outline_template -or $Focus -eq "vol_outline" -or ($latestUserMsg -match '细纲|章纲|模板')) {
-        if ($detail.outline_template -and $detail.outline_template.Trim()) {
-            $blocks += "--- 本书【逐章细纲模板】（共创/改写章纲时必须对齐此格式） ---`n$($detail.outline_template.Trim())"
-            $tplHits += "章纲模板"
-        }
-    }
-    if ($detail.has_custom_character_template -or ($latestUserMsg -match '角色卡|人设|模板|人物')) {
-        if ($detail.character_template -and $detail.character_template.Trim()) {
-            $blocks += "--- 本书【角色卡模板】（共创/调整角色卡时必须对齐此格式） ---`n$($detail.character_template.Trim())"
-            $tplHits += "角色卡模板"
-        }
-    }
-    if ($tplHits.Count -gt 0) { $summaryTags += ($tplHits -join "/") }
-
-    # 3. All volumes' chapter outline directory overview
+    # All volumes' chapter outline directory overview
     $allVols = @($detail.volumes)
     $dirSections = @()
     if ($vInfo.Volume) {
@@ -1114,10 +1206,35 @@ function Build-WorldbuildContext {
         if ($oDir) { $dirSections += "### 其他分卷《$($ov.name)》`n$oDir" }
     }
     if ($dirSections.Count -gt 0) {
-        $blocks += "--- 【磁盘实况】全书已落地章纲目录总览 ---`n" + ($dirSections -join "`n`n")
+        $staticBlocks += "--- 【磁盘实况】全书已落地章纲目录总览 ---`n" + ($dirSections -join "`n`n")
     }
 
-    # 4. Smart FULL-TEXT mounting of landed chapter outlines (eliminates 90-char stub hallucinations!)
+    if ($detail.tracker -and $detail.tracker.Trim()) {
+        $staticBlocks += "--- 【磁盘实况】《02_记忆与状态追踪表.md》 ---`n$($detail.tracker.Trim())"
+        $docHits += "追踪表"
+    }
+    if ($docHits.Count -gt 0) { $summaryTags += ($docHits -join "+") }
+
+    # --- B. DYNAMIC PER-TURN ADDENDUM (appended AFTER latest user message -> never invalidates system or past turns!) ---
+    if ($FocusGuide -and $Focus -ne "worldbuild") {
+        $dynamicBlocks += "【本轮聚焦指引】：$FocusGuide"
+    }
+
+    # On-demand templates
+    if ($Focus -eq "vol_outline" -or ($latestUserMsg -match '细纲|章纲|模板')) {
+        if ($detail.outline_template -and $detail.outline_template.Trim()) {
+            $dynamicBlocks += "--- 本书【逐章细纲模板】 ---`n$($detail.outline_template.Trim())"
+            $summaryTags += "章纲模板"
+        }
+    }
+    if ($latestUserMsg -match '角色卡|人设|模板|人物') {
+        if ($detail.character_template -and $detail.character_template.Trim()) {
+            $dynamicBlocks += "--- 本书【角色卡模板】 ---`n$($detail.character_template.Trim())"
+            $summaryTags += "角色卡模板"
+        }
+    }
+
+    # On-demand landed chapter outlines (lean max 3)
     $allLandedCos = @()
     foreach ($vv in $allVols) {
         if (-not $vv) { continue }
@@ -1134,61 +1251,37 @@ function Build-WorldbuildContext {
             }
         }
     }
-
     $mentionedNums = @(Extract-MentionedChapterNumbers $latestUserMsg)
-    foreach ($rn in @(Extract-MentionedChapterNumbers $recentChatBlob)) {
-        if ($mentionedNums -notcontains $rn) { $mentionedNums += $rn }
-    }
-
     $selectedCos = New-Object 'System.Collections.Generic.List[object]'
     $selectedCoKeys = New-Object 'System.Collections.Generic.HashSet[string]'
-    $maxFullCos = 8
-
-    # Priority A: Explicitly mentioned chapter numbers across ALL volumes
+    $maxFullCos = 3
     foreach ($mn in $mentionedNums) {
         if ($selectedCos.Count -ge $maxFullCos) { break }
-        $hits = @($allLandedCos | Where-Object { $_.chapter_num -eq $mn })
-        foreach ($h in $hits) {
+        foreach ($h in @($allLandedCos | Where-Object { $_.chapter_num -eq $mn })) {
             if ($selectedCos.Count -ge $maxFullCos) { break }
             $k = "$($h.volume)/$($h.filename)"
             if ($selectedCoKeys.Add($k)) { [void]$selectedCos.Add($h) }
         }
     }
-
-    # Priority B: Active volume landed chapter outlines (all if <= 6, else latest 3 + next unwritten neighbors)
-    $curVolCos = if ($vInfo.Volume) {
-        @($allLandedCos | Where-Object { $_.volume -eq $vInfo.Name } | Sort-Object chapter_num, filename)
-    } else { @() }
-
-    if ($curVolCos.Count -gt 0) {
-        if ($curVolCos.Count -le 6) {
-            foreach ($h in $curVolCos) {
-                if ($selectedCos.Count -ge $maxFullCos) { break }
-                $k = "$($h.volume)/$($h.filename)"
-                if ($selectedCoKeys.Add($k)) { [void]$selectedCos.Add($h) }
+    if (($Focus -eq "vol_outline" -or ($latestUserMsg -match '章纲|细纲|下一章|上一章|剧情推进')) -and $selectedCos.Count -lt $maxFullCos -and $vInfo.Volume) {
+        $curVolCos = @($allLandedCos | Where-Object { $_.volume -eq $vInfo.Name } | Sort-Object chapter_num, filename)
+        if ($curVolCos.Count -gt 0) {
+            $firstUnw = -1
+            for ($ci = 0; $ci -lt $curVolCos.Count; $ci++) { if (-not $curVolCos[$ci].written) { $firstUnw = $ci; break } }
+            $win = @()
+            if ($firstUnw -ge 0) {
+                $win = @($curVolCos[[Math]::Max(0, $firstUnw - 1)..[Math]::Min($curVolCos.Count - 1, $firstUnw + 1)])
+            } else {
+                $win = @($curVolCos | Select-Object -Last 2)
             }
-        } else {
-            # Pick around the first unwritten outline + latest 3 outlines
-            $firstUnwrittenIdx = -1
-            for ($ci = 0; $ci -lt $curVolCos.Count; $ci++) {
-                if (-not $curVolCos[$ci].written) { $firstUnwrittenIdx = $ci; break }
-            }
-            $windowCos = @()
-            if ($firstUnwrittenIdx -ge 0) {
-                $lo = [Math]::Max(0, $firstUnwrittenIdx - 2)
-                $hi = [Math]::Min($curVolCos.Count - 1, $firstUnwrittenIdx + 1)
-                $windowCos += @($curVolCos[$lo..$hi])
-            }
-            $windowCos += @($curVolCos | Select-Object -Last 3)
-            foreach ($h in $windowCos) {
+            foreach ($h in $win) {
                 if ($selectedCos.Count -ge $maxFullCos) { break }
                 $k = "$($h.volume)/$($h.filename)"
                 if ($selectedCoKeys.Add($k)) { [void]$selectedCos.Add($h) }
             }
         }
     }
-
-    $mountedCoTextBlob = ""
+    $mountedCoBlob = ""
     if ($selectedCos.Count -gt 0) {
         $orderedCos = @($selectedCos | Sort-Object volume, chapter_num, filename)
         $coFullParts = @()
@@ -1198,21 +1291,16 @@ function Build-WorldbuildContext {
             $coFullParts += "#### [$($sc.volume) · $stTag] $($sc.title)`n$($sc.content.Trim())"
             $coShortLabels += if ($sc.chapter_num -gt 0) { ("第{0:D3}章" -f $sc.chapter_num) } else { $sc.title }
         }
-        $mountedCoTextBlob = $coFullParts -join "`n`n"
-        $blocks += "--- 【磁盘实况】已落地逐章细纲全文（唯一细纲事实基准，共 $($orderedCos.Count) 章） ---`n$mountedCoTextBlob"
-        $summaryTags += ("落地章纲 $($orderedCos.Count) 章(" + (($coShortLabels | Select-Object -First 4) -join "/") + $(if ($coShortLabels.Count -gt 4) { "…" } else { "" }) + ")")
+        $mountedCoBlob = $coFullParts -join "`n`n"
+        $dynamicBlocks += "--- 【本轮按需展开】相关逐章细纲全文（共 $($orderedCos.Count) 章） ---`n$mountedCoBlob"
+        $summaryTags += ("展开章纲(" + ($coShortLabels -join "/") + ")")
     }
 
-    # 5. Optional on-demand written chapter prose (ONLY when user explicitly asks to inspect written prose for mentioned chapter(s))
+    # On-demand written chapter prose
     if ($latestUserMsg -match '正文|已写|写出来的|上一章内容|原文|吃书' -and [int]$detail.chapter_count -gt 0) {
         $proseParts = @()
-        $proseLabels = @()
         $allWritten = @()
-        foreach ($vv in $allVols) {
-            foreach ($wc in @($vv.chapters)) {
-                if ($wc -and $wc.rel_path) { $allWritten += $wc }
-            }
-        }
+        foreach ($vv in $allVols) { foreach ($wc in @($vv.chapters)) { if ($wc -and $wc.rel_path) { $allWritten += $wc } } }
         $targetWritten = @()
         foreach ($mn in $mentionedNums) {
             $wh = $allWritten | Where-Object { $_.chapter_num -eq $mn } | Select-Object -First 1
@@ -1228,68 +1316,51 @@ function Build-WorldbuildContext {
                 $wTxt = (Read-TextSafe $wPath).Trim()
                 if ($wTxt.Length -gt 6000) { $wTxt = $wTxt.Substring(0, 6000) + "`n…（正文较长已截断至前6000字）" }
                 $proseParts += "#### 已写正文：$($tw.filename)`n$wTxt"
-                $proseLabels += $tw.filename
             }
         }
         if ($proseParts.Count -gt 0) {
-            $blocks += "--- 【磁盘实况】已落盘章节正文（按提问需求挂载对照） ---`n" + ($proseParts -join "`n`n")
-            $summaryTags += "已写正文 $($proseParts.Count) 章"
+            $dynamicBlocks += "--- 【本轮按需展开】已落盘章节正文 ---`n" + ($proseParts -join "`n`n")
+            $summaryTags += "正文 $($proseParts.Count) 章"
         }
     }
 
-    # 6. Full Character Cards: ALL core chars (up to 20) + pinned chars + any minor chars mentioned in chat OR mounted chapter outlines + compact index of remaining minor chars
-    $allChars = @($detail.characters | Where-Object { $_ -and $_.id })
-    if ($allChars.Count -gt 0) {
-        $charMatchSource = "$recentChatBlob`n$mountedCoTextBlob"
-        $pickedCharIds = New-Object 'System.Collections.Generic.HashSet[string]'
-        $fullCharBlocks = @()
-        $minorIndexRows = @()
-
-        # First: all pinned CharacterIds
-        if ($null -ne $CharacterIds) {
-            foreach ($cid in @($CharacterIds)) {
-                $cs = [string]$cid
-                if ($cs) { [void]$pickedCharIds.Add($cs) }
+    # On-demand cold archive
+    if ($Focus -eq "tracker" -or ($latestUserMsg -match '归档|以前|之前|历史|已回收|旧伏笔|回顾')) {
+        $coldArchPath = Join-Path $bDir "03_历程与已回收伏笔归档.md"
+        if (Test-Path $coldArchPath -PathType Leaf) {
+            $coldTxt = (Read-TextSafe $coldArchPath).Trim()
+            if ($coldTxt -and ($coldTxt -match '(?m)^[-*]\s+' -or $coldTxt.Length -gt 80)) {
+                if ($coldTxt.Length -gt 3500) { $coldTxt = "…（已截取最近归档）…`n" + $coldTxt.Substring($coldTxt.Length - 3500) }
+                $dynamicBlocks += "--- 【本轮按需展开】《03_历程与已回收伏笔归档.md》 ---`n$coldTxt"
+                $summaryTags += "冷归档"
             }
         }
-        # Second: ALL core characters (capped at 20 so core cast is NEVER dropped even if user pinned 1 char in studio!)
-        $coreList = @($allChars | Where-Object { ([string]$_.tier).ToLower() -ne "minor" } | Select-Object -First 20)
-        foreach ($cc in $coreList) { [void]$pickedCharIds.Add([string]$cc.id) }
+    }
 
-        # Third: Any minor character whose base name appears in recent chat or mounted chapter outlines
-        foreach ($mc in $allChars) {
+    # On-demand minor character cards
+    $minorChars = @($allChars | Where-Object { ([string]$_.tier).ToLower() -eq "minor" })
+    if ($minorChars.Count -gt 0) {
+        $pinnedSet = New-Object 'System.Collections.Generic.HashSet[string]'
+        if ($null -ne $CharacterIds) { foreach ($cid in @($CharacterIds)) { if ($cid) { [void]$pinnedSet.Add([string]$cid) } } }
+        $minorMatchSrc = "$latestUserMsg`n$mountedCoBlob"
+        $minorBlocks = @()
+        foreach ($mc in $minorChars) {
             $mcId = [string]$mc.id
-            if ($pickedCharIds.Contains($mcId)) { continue }
             $bName = Get-CharacterBaseName ([string]$mc.name)
-            if ($bName -and $bName.Length -ge 2 -and $charMatchSource.Contains($bName)) {
-                [void]$pickedCharIds.Add($mcId)
+            if (($pinnedSet.Contains($mcId) -or ($bName -and $bName.Length -ge 2 -and $minorMatchSrc.Contains($bName))) -and $mc.content) {
+                $minorBlocks += "#### 配角卡：$($mc.name)（$($mc.role) · minor配角 · id=$mcId）`n$(([string]$mc.content).Trim())"
             }
         }
-
-        foreach ($cObj in $allChars) {
-            $cid = [string]$cObj.id
-            if ($pickedCharIds.Contains($cid)) {
-                if ($cObj.content) {
-                    $tierLbl = if (([string]$cObj.tier).ToLower() -eq "minor") { "minor配角" } else { "core核心" }
-                    $fullCharBlocks += "#### 角色卡：$($cObj.name)（$($cObj.role) · $tierLbl · id=$cid）`n$([string]$cObj.content)"
-                }
-            } else {
-                $minorIndexRows += "- $($cObj.name)（$($cObj.role) · id=$cid）"
-            }
-        }
-
-        if ($fullCharBlocks.Count -gt 0) {
-            $blocks += "--- 【磁盘实况】本书已建角色卡全文（共 $($fullCharBlocks.Count) 张，核心角色全载入 + 提及配角自动载入） ---`n" + ($fullCharBlocks -join "`n`n")
-            $summaryTags += "角色卡 $($fullCharBlocks.Count) 张"
-        }
-        if ($minorIndexRows.Count -gt 0) {
-            $blocks += "--- 本书其余未展开配角卡索引（共 $($minorIndexRows.Count) 张；提问点名即可自动全文读取） ---`n" + (($minorIndexRows | Select-Object -First 60) -join "`n")
+        if ($minorBlocks.Count -gt 0) {
+            $dynamicBlocks += "--- 【本轮按需展开】提及配角卡（共 $($minorBlocks.Count) 张） ---`n" + ($minorBlocks -join "`n`n")
+            $summaryTags += "配角 $($minorBlocks.Count) 张"
         }
     }
 
     return @{
-        Blocks  = $blocks
-        Summary = ($summaryTags -join " · ")
+        StaticBlocks  = $staticBlocks
+        DynamicBlocks = $dynamicBlocks
+        Summary       = ($summaryTags -join " · ")
     }
 }
 
@@ -1304,10 +1375,14 @@ function Write-SseEvent {
 
 function Format-WebExceptionDetail {
     param($Exception)
-    $baseMsg = $Exception.Message
-    if ($Exception -is [System.Net.WebException] -and $Exception.Response) {
+    $baseMsg = if ($Exception) { [string]$Exception.Message } else { "未知网络异常" }
+    $webEx = $null
+    if ($Exception -is [System.Net.WebException]) { $webEx = $Exception }
+    elseif ($Exception -and $Exception.InnerException -is [System.Net.WebException]) { $webEx = $Exception.InnerException }
+    if ($webEx -and $webEx.Response) {
+        $resp = $null
         try {
-            $resp = [System.Net.HttpWebResponse]$Exception.Response
+            $resp = [System.Net.HttpWebResponse]$webEx.Response
             $code = [int]$resp.StatusCode
             $errStream = $resp.GetResponseStream()
             if ($errStream) {
@@ -1317,24 +1392,52 @@ function Format-WebExceptionDetail {
                 if ($rawBody) {
                     try {
                         $errObj = $rawBody | ConvertFrom-Json
-                        if ($errObj.error -and $errObj.error.message) {
-                            return "HTTP $code - $($errObj.error.message)"
-                        }
-                        if ($errObj.message) {
-                            return "HTTP $code - $($errObj.message)"
-                        }
-                        if ($errObj.base_resp -and $errObj.base_resp.status_msg) {
-                            return "HTTP $code - $($errObj.base_resp.status_msg)"
-                        }
+                        if ($errObj.error -and $errObj.error.message) { return "HTTP $code - $($errObj.error.message)" }
+                        if ($errObj.message) { return "HTTP $code - $($errObj.message)" }
+                        if ($errObj.base_resp -and $errObj.base_resp.status_msg) { return "HTTP $code - $($errObj.base_resp.status_msg)" }
                     } catch {}
                     $snippet = if ($rawBody.Length -gt 300) { $rawBody.Substring(0, 300) + "..." } else { $rawBody }
                     return "HTTP $code - $snippet"
                 }
             }
-            return "HTTP $code - $baseMsg"
-        } catch {}
+            return "HTTP $code - $($webEx.Message)"
+        } catch {} finally {
+            if ($resp) { try { $resp.Close() } catch {} }
+        }
     }
+    if ($webEx -and $webEx.Message) { return $webEx.Message }
     return $baseMsg
+}
+
+function Extract-UsageFromChunk {
+    param($UsageObj)
+    $res = @{ has = $false; prompt = [long]0; cached = [long]0; completion = [long]0 }
+    if ($null -eq $UsageObj) { return $res }
+    try {
+        $tmpVal = [long]0
+        if ($null -ne $UsageObj.prompt_tokens -and [long]::TryParse([string]$UsageObj.prompt_tokens, [ref]$tmpVal) -and $tmpVal -gt 0) {
+            $res.prompt = $tmpVal; $res.has = $true
+        }
+        $tmpVal = [long]0
+        if ($null -ne $UsageObj.completion_tokens -and [long]::TryParse([string]$UsageObj.completion_tokens, [ref]$tmpVal) -and $tmpVal -ge 0) {
+            $res.completion = $tmpVal; $res.has = $true
+        }
+        $cCand = [long]0
+        if ($UsageObj.prompt_tokens_details -and $null -ne $UsageObj.prompt_tokens_details.cached_tokens) {
+            $tmpVal = [long]0
+            if ([long]::TryParse([string]$UsageObj.prompt_tokens_details.cached_tokens, [ref]$tmpVal) -and $tmpVal -gt $cCand) { $cCand = $tmpVal }
+        }
+        if ($null -ne $UsageObj.prompt_cache_hit_tokens) {
+            $tmpVal = [long]0
+            if ([long]::TryParse([string]$UsageObj.prompt_cache_hit_tokens, [ref]$tmpVal) -and $tmpVal -gt $cCand) { $cCand = $tmpVal }
+        }
+        if ($null -ne $UsageObj.cache_read_input_tokens) {
+            $tmpVal = [long]0
+            if ([long]::TryParse([string]$UsageObj.cache_read_input_tokens, [ref]$tmpVal) -and $tmpVal -gt $cCand) { $cCand = $tmpVal }
+        }
+        $res.cached = $cCand
+    } catch {}
+    return $res
 }
 
 function Invoke-LLMChatStream {
@@ -1350,7 +1453,8 @@ function Invoke-LLMChatStream {
         $OutStream = $null,
         [int]$MaxTokens = 0,
         [string]$TaskId = "",
-        [int]$Attempt = 1
+        [int]$Attempt = 1,
+        [bool]$IncludeUsage = $true
     )
     if ($RequiresKey -and -not $ApiKey) {
         throw "未检测到平台 [$Provider] 的 API Key，请在 .env/.tmp 中配置或在「高级」栏临时填入 Key。"
@@ -1360,6 +1464,7 @@ function Invoke-LLMChatStream {
     }
 
     try {
+        [System.Net.ServicePointManager]::DefaultConnectionLimit = 64
         [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12 -bor 12288
     } catch {
         [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
@@ -1407,6 +1512,11 @@ function Invoke-LLMChatStream {
         stream      = $true
         messages    = $cleanMsgs
     }
+    $sentIncludeUsage = $false
+    if ($IncludeUsage) {
+        $payload.stream_options = @{ include_usage = $true }
+        $sentIncludeUsage = $true
+    }
     if ($isVenice) {
         $payload.venice_parameters = @{ enable_thinking = [bool]$thinkingOn }
         if (-not $thinkingOn) { $payload.reasoning_effort = "none" }
@@ -1429,7 +1539,13 @@ function Invoke-LLMChatStream {
     try {
         $httpResp = $httpReq.GetResponse()
     } catch {
-        throw (Format-WebExceptionDetail $_.Exception)
+        $detailErr = Format-WebExceptionDetail $_.Exception
+        $isNonParamErr = ($detailErr -match '(?i)invalid.*model|model.*not found|quota|insufficient|balance|credit|context_length|maximum context|rate.?limit|api.?key|unauthorized')
+        if ($sentIncludeUsage -and ($detailErr -match 'HTTP 400|HTTP 422') -and (-not $isNonParamErr)) {
+            Write-ServerLog "WARN" "上游 [$Provider/$Model] 不兼容 stream_options.include_usage，自动降级重试: $detailErr"
+            return Invoke-LLMChatStream -Messages $Messages -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage $Stage -OutStream $OutStream -MaxTokens $MaxTokens -TaskId $TaskId -Attempt $Attempt -IncludeUsage $false
+        }
+        throw $detailErr
     }
 
     if ($TaskId) {
@@ -1441,6 +1557,10 @@ function Invoke-LLMChatStream {
     $thinkChunkCount = 0
     $contentChunkCount = 0
     $sawSseData = $false
+    $usagePrompt = [long]0
+    $usageCached = [long]0
+    $usageCompletion = [long]0
+    $sawUsage = $false
     try {
         $respStream = $httpResp.GetResponseStream()
         $reader = New-Object System.IO.StreamReader($respStream, [System.Text.Encoding]::UTF8)
@@ -1458,6 +1578,15 @@ function Invoke-LLMChatStream {
                 }
                 if ($chunkObj.base_resp -and $chunkObj.base_resp.status_code -and [int]$chunkObj.base_resp.status_code -ne 0) {
                     throw "MiniMax 错误 ($($chunkObj.base_resp.status_code)): $($chunkObj.base_resp.status_msg)"
+                }
+                if ($chunkObj.usage) {
+                    $uParsed = Extract-UsageFromChunk $chunkObj.usage
+                    if ($uParsed.has) {
+                        if ($uParsed.prompt -gt 0) { $usagePrompt = $uParsed.prompt }
+                        if ($uParsed.completion -gt 0) { $usageCompletion = $uParsed.completion }
+                        if ($uParsed.cached -gt $usageCached) { $usageCached = $uParsed.cached }
+                        $sawUsage = $true
+                    }
                 }
                 if ($chunkObj.choices -and $chunkObj.choices.Count -gt 0) {
                     $deltaObj = $chunkObj.choices[0].delta
@@ -1529,6 +1658,15 @@ function Invoke-LLMChatStream {
                 if ($jsonObj.error -and $jsonObj.error.message) {
                     throw [string]$jsonObj.error.message
                 }
+                if ($jsonObj.usage) {
+                    $uParsed = Extract-UsageFromChunk $jsonObj.usage
+                    if ($uParsed.has) {
+                        if ($uParsed.prompt -gt 0) { $usagePrompt = $uParsed.prompt }
+                        if ($uParsed.completion -gt 0) { $usageCompletion = $uParsed.completion }
+                        if ($uParsed.cached -gt $usageCached) { $usageCached = $uParsed.cached }
+                        $sawUsage = $true
+                    }
+                }
                 if ($jsonObj.choices -and $jsonObj.choices.Count -gt 0 -and $jsonObj.choices[0].message -and $jsonObj.choices[0].message.content) {
                     $fallbackTxt = [string]$jsonObj.choices[0].message.content
                     [void]$sb.Append($fallbackTxt)
@@ -1545,7 +1683,14 @@ function Invoke-LLMChatStream {
     }
     $finalOut = $sb.ToString()
     $reqSw.Stop()
-    Write-ServerLog "INFO" "LLM 请求完成 [$Stage][$Provider/$Model] 耗时=$([Math]::Round($reqSw.Elapsed.TotalSeconds,1))s 输出=$($finalOut.Length)字 思考=$($thinkChars)字"
+    $usageNote = ""
+    if ($sawUsage -and $usagePrompt -gt 0) {
+        $recEntry = Record-LLMUsage -Stage $Stage -Provider $Provider -Model $Model -PromptTokens $usagePrompt -CachedTokens $usageCached -CompletionTokens $usageCompletion -ElapsedSec $reqSw.Elapsed.TotalSeconds
+        if ($recEntry) {
+            $usageNote = " | Token: 输入=$($recEntry.prompt_tokens)(缓存=$($recEntry.cached_tokens)/命中$($recEntry.hit_rate_pct)%, 直输=$($recEntry.uncached_tokens)) 输出=$($recEntry.completion_tokens)"
+        }
+    }
+    Write-ServerLog "INFO" "LLM 请求完成 [$Stage][$Provider/$Model] 耗时=$([Math]::Round($reqSw.Elapsed.TotalSeconds,1))s 输出=$($finalOut.Length)字 思考=$($thinkChars)字$usageNote"
     return $finalOut
 }
 
@@ -1584,13 +1729,14 @@ function Invoke-LLMOnce {
         [string]$Provider = "deepseek",
         [int]$MaxTokens = 0,
         [int]$MaxRetries = 2,
-        [string]$TaskId = ""
+        [string]$TaskId = "",
+        [string]$Stage = "once"
     )
     $attempt = 0
     while ($true) {
         $attempt++
         try {
-            $out = Invoke-LLMStream -System $System -User $User -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage "once" -OutStream $null -MaxTokens $MaxTokens -TaskId $TaskId -Attempt $attempt
+            $out = Invoke-LLMStream -System $System -User $User -Model $Model -Temp $Temp -ApiBase $ApiBase -ApiKey $ApiKey -RequiresKey $RequiresKey -Provider $Provider -Stage $Stage -OutStream $null -MaxTokens $MaxTokens -TaskId $TaskId -Attempt $attempt
             if (-not [string]::IsNullOrWhiteSpace($out)) {
                 if ($TaskId) {
                     Update-LiveTaskProgress -TaskId $TaskId -Status "done" -Stage "✅ 生成完成" -Chars $out.Length -Preview "" -Attempt $attempt
@@ -2252,8 +2398,20 @@ function Invoke-HttpRequest {
                     characters      = @(Read-JsonDir (Join-Path $DataDir "characters"))
                     presets         = @(Read-JsonDir (Join-Path $DataDir "presets"))
                     projects        = Get-ProjectList
+                    usage_stats     = Get-UsageStatsSnapshot
                 }
                 Send-Response $req $res 200 "application/json" ($state | ConvertTo-Json -Depth 10)
+                continue
+            }
+
+            if ($method -eq "GET" -and $path -eq "/api/usage_stats") {
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; stats = Get-UsageStatsSnapshot } | ConvertTo-Json -Depth 8)
+                continue
+            }
+
+            if ($method -eq "POST" -and $path -eq "/api/usage_stats/reset") {
+                Reset-UsageStats
+                Send-Response $req $res 200 "application/json" (@{ ok = $true; stats = Get-UsageStatsSnapshot } | ConvertTo-Json -Depth 8)
                 continue
             }
 
@@ -2508,7 +2666,7 @@ function Invoke-HttpRequest {
                     if ($coNext) { $usrParts += "=== 下一章待写细纲《$($coNext.title)》（供第4节下章衔接参考） ===`n$($coNext.content)" }
                     $usrParts += ($chapBlocks -join "`n`n")
 
-                    $rawRebuild = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.2 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id)
+                    $rawRebuild = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.2 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id) -Stage "sync"
                     $cleanOut = Clean-MarkdownFence (Strip-ThinkTags $rawRebuild)
 
                     $archChunk = ""
@@ -3025,7 +3183,8 @@ function Invoke-HttpRequest {
                 # Load existing chapter outlines inside target range (+ immediate boundary neighbors) to merge without diluting!
                 $detailNow = Get-ProjectDetail -BookId $bookId
                 $vInfoNow = Get-VolumeOutlineText -Detail $detailNow -VolumeName $vName
-                $allCosNow = if ($vInfoNow.Volume) { @($vInfoNow.Volume.chapter_outlines) } else { @() }
+                $allCosNow = @()
+                if ($vInfoNow.Volume -and $null -ne $vInfoNow.Volume.chapter_outlines) { $allCosNow = @($vInfoNow.Volume.chapter_outlines) }
                 $existingInRange = @()
                 $prevNeighbor = $null
                 $nextNeighbor = $null
@@ -3139,7 +3298,8 @@ function Invoke-HttpRequest {
                 if (-not (Test-Path $coDir)) { New-Item -ItemType Directory -Path $coDir -Force | Out-Null }
 
                 $vInfo = Get-VolumeOutlineText -Detail $detail -VolumeName $vName
-                $existingCos = if ($vInfo.Volume) { @($vInfo.Volume.chapter_outlines) } else { @() }
+                $existingCos = @()
+                if ($vInfo.Volume -and $null -ne $vInfo.Volume.chapter_outlines) { $existingCos = @($vInfo.Volume.chapter_outlines) }
                 $defaultStart = 1
                 if ($existingCos.Count -gt 0) {
                     $maxCoNum = ($existingCos | ForEach-Object { [int]$_.chapter_num } | Measure-Object -Maximum).Maximum
@@ -3174,7 +3334,7 @@ function Invoke-HttpRequest {
                 if ($nextNeighborCo) { $usrParts += "=== 紧邻的后续章纲《$($nextNeighborCo.title)》（只读防抢跑边界，严禁重新输出） ===`n$($nextNeighborCo.content)" }
                 if ($body.idea -and ([string]$body.idea).Trim()) { $usrParts += "=== 作者对这批章节的剧情要求 ===`n$([string]$body.idea)" }
 
-                $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $llm.Model -Temp 0.45 -ApiBase $llm.Cfg.ApiBase -ApiKey $llm.Cfg.ApiKey -RequiresKey $llm.Cfg.RequiresKey -Provider $llm.Provider -MaxTokens 8192 -TaskId ([string]$body.task_id)
+                $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $llm.Model -Temp 0.45 -ApiBase $llm.Cfg.ApiBase -ApiKey $llm.Cfg.ApiKey -RequiresKey $llm.Cfg.RequiresKey -Provider $llm.Provider -MaxTokens 8192 -TaskId ([string]$body.task_id) -Stage "outline"
                 $parsedItems = @(Split-MarkdownIntoChapterOutlines -RawMd $rawOut -FallbackStartNum $startChap | Where-Object { $_.chapter_num -ge $startChap -and $_.chapter_num -le $endChap })
                 if ($parsedItems.Count -eq 0) { throw "模型未返回 第$('{0:D3}' -f $startChap)~第$('{0:D3}' -f $endChap)章 范围内可解析的逐章细纲块，请重试。" }
 
@@ -3242,7 +3402,7 @@ function Invoke-HttpRequest {
                 if ($nextCo) { $usrParts += "=== 下一章细纲（$($nextCo.title)，防抢跑边界） ===`n$($nextCo.content)" }
                 if ($body.idea -and ([string]$body.idea).Trim()) { $usrParts += "=== 作者要求 ===`n$([string]$body.idea)" }
 
-                $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $llm.Model -Temp 0.45 -ApiBase $llm.Cfg.ApiBase -ApiKey $llm.Cfg.ApiKey -RequiresKey $llm.Cfg.RequiresKey -Provider $llm.Provider -MaxTokens 4096 -TaskId ([string]$body.task_id)
+                $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $llm.Model -Temp 0.45 -ApiBase $llm.Cfg.ApiBase -ApiKey $llm.Cfg.ApiKey -RequiresKey $llm.Cfg.RequiresKey -Provider $llm.Provider -MaxTokens 4096 -TaskId ([string]$body.task_id) -Stage "outline"
                 $proposed = (Clean-MarkdownFence (Strip-ThinkTags $rawOut)).Trim()
                 $titleCand = ""
                 if ($proposed -match '(?m)^(?:TITLE|FILENAME|标题|章名)\s*[：:]\s*([^\r\n]+)') {
@@ -3308,7 +3468,7 @@ function Invoke-HttpRequest {
                 if ($charsTxt) { $usrParts += "=== 本书专属角色卡 ===`n$charsTxt" }
                 if ($vInfo.Content) { $usrParts += "=== 旧版《$($vInfo.Name)》本卷细纲 ===`n$($vInfo.Content)" }
                 if ($body.idea -and ([string]$body.idea).Trim()) { $usrParts += "=== 作者对本卷的重点要求 / 调整方向 ===`n$([string]$body.idea)" }
-                $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.45 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id)
+                $rawOut = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.45 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -MaxTokens 6144 -TaskId ([string]$body.task_id) -Stage "outline"
                 $proposed = Clean-MarkdownFence $rawOut
 
                 Send-Response $req $res 200 "application/json" (@{
@@ -3477,7 +3637,7 @@ function Invoke-HttpRequest {
                 if ($detail.last_chapter_tail) { $usrParts += "=== 上一章末尾片段（承接语气与动作余波） ===`n$($detail.last_chapter_tail)" }
                 if ($body.idea -and ([string]$body.idea).Trim()) { $usrParts += "=== 作者补充意图 ===`n$([string]$body.idea)" }
                 $usr = $usrParts -join "`n`n"
-                $rawCard = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.45 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
+                $rawCard = Invoke-LLMOnce -System $sys -User $usr -Model $model -Temp 0.45 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id) -Stage "director"
                 $card = Clean-MarkdownFence (Strip-ThinkTags $rawCard)
                 $coTitleFallback = if ($coCtx.Current) { [string]$coCtx.Current.title } else { "" }
                 $sugTitle = Extract-SuggestedTitleFromCard -CardText $card -FallbackSubtitle $coTitleFallback
@@ -3594,7 +3754,7 @@ function Invoke-HttpRequest {
                 $baseLabel = if ($usedPreBackup) { "=== 本章前干净追踪表快照 ===" } else { "=== 旧版追踪表 ===" }
                 $usrParts += "$baseLabel`n$baseTracker"
                 $usrParts += "=== 最新章节正文【$([string]$body.chapter_title)】 ===`n$([string]$body.chapter_content)"
-                $rawProposed = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.2 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id)
+                $rawProposed = Invoke-LLMOnce -System $sys -User ($usrParts -join "`n`n") -Model $model -Temp 0.2 -ApiBase $cfg.ApiBase -ApiKey $cfg.ApiKey -RequiresKey $cfg.RequiresKey -Provider $provider -TaskId ([string]$body.task_id) -Stage "sync"
                 $parsedSync = Parse-TrackerSyncExtras $rawProposed
                 Send-Response $req $res 200 "application/json" (@{
                     ok               = $true
@@ -3621,12 +3781,13 @@ function Invoke-HttpRequest {
                 $sessions = @($store.sessions)
                 $actId = [string]$store.active_session_id
                 $actSess = $sessions | Where-Object { $_.id -eq $actId } | Select-Object -First 1
-                $actMsgs = if ($actSess) { @($actSess.messages) } else { @() }
+                $actMsgs = @()
+                if ($actSess -and $null -ne $actSess.messages) { $actMsgs = @($actSess.messages) }
                 Send-Response $req $res 200 "application/json" (@{
                     ok                = $true
                     active_session_id = $actId
-                    sessions          = $sessions
-                    messages          = $actMsgs
+                    sessions          = @($sessions)
+                    messages          = @($actMsgs)
                 } | ConvertTo-Json -Depth 8)
                 continue
             }
@@ -3661,28 +3822,30 @@ function Invoke-HttpRequest {
                     default       { "当前重心：自然共创小说骨架——跟着作者的灵感节奏，把想法逐步打磨成可落地的圣经、分卷路线图、逐章细纲与开篇记忆表。" }
                 }
 
-                $sysParts = @(
-                    "你是与作者并肩打磨作品的资深小说策划编辑。像真正懂故事的同行一样自然对话，不要机械套问卷模板。",
-                    $focusGuide,
-                    "协作风格：`n" +
-                    "1. 紧跟作者当下想聊或想改的点：他在发散灵感就一起头脑风暴，他在扣某几章的章纲就直接帮他写出高密度、有画面感、符合他要的效果的章纲方案或改法（若下方挂载了本书自定义章纲/角色卡模板，严格对齐该模板字段）；`n" +
-                    "2. 像好编辑一样敏锐把关：发现动机硬伤、信息差穿帮、节奏拖沓、伏笔断线或人设容易 OOC 时直说并给更出彩的解法，绝不盲目顺从敷衍；`n" +
-                    "3. 【事实基准与防幻觉铁律】：下方标注『【磁盘实况】』的《设定圣经》《全书总纲》《记忆追踪表》《已落地逐章细纲全文》《角色卡全文》是本书**最新唯一事实基准**；若早先聊天记录里的旧构思/废弃版本与磁盘实况冲突，**一律以磁盘实况为准**！若某章仅出现在目录里而未挂载全文，严禁脑补未读到的具体桥段，直接请作者点出该章号（如『第008章』）即可自动读取全文；`n" +
-                    "4. 对话自然推进：根据当前讨论深度，顺手补问 1~3 个最关键的未定节点（只在确实需要拍板时给选项，别每轮机械甩问卷）；`n" +
-                    "5. 不越俎代庖直接写整章小说正文；当某部分设定或几章细纲已经聊扎实，顺口提醒作者可直接用右侧沉淀按钮入库即可。"
-                )
+                $editorRules = "你是与作者并肩打磨作品的资深小说策划编辑。像真正懂故事的同行一样自然对话，不要机械套问卷模板。`n" +
+                               "协作风格：`n" +
+                               "1. 紧跟作者当下想聊或想改的点：他在发散灵感就一起头脑风暴，他在扣某几章的章纲就直接帮他写出高密度、有画面感、符合他要的效果的章纲方案或改法（若本轮挂载了本书自定义章纲/角色卡模板，严格对齐该模板字段）；`n" +
+                               "2. 像好编辑一样敏锐把关：发现动机硬伤、信息差穿帮、节奏拖沓、伏笔断线或人设容易 OOC 时直说并给更出彩的解法，绝不盲目顺从敷衍；`n" +
+                               "3. 【事实基准与防幻觉铁律】：上方标注『【磁盘实况】』的《设定圣经》《全书总纲》《核心角色卡》《目录总览》《记忆追踪表》以及本轮按需展开的章纲/正文/配角卡是本书**最新唯一事实基准**；若旧聊天记录与磁盘实况冲突，**一律以磁盘实况为准**！未展开全文的章节严禁脑补，直接请作者点出章号即可自动读取；`n" +
+                               "4. 对话自然推进：根据当前讨论深度，顺手补问 1~3 个最关键的未定节点；`n" +
+                               "5. 不越俎代庖直接写整章小说正文；当某部分设定或几章细纲已经聊扎实，顺口提醒作者可直接用右侧沉淀按钮入库即可。"
 
+                $sysParts = @($editorRules)
                 $wbCtxSummary = ""
+                $wbDynamicBlocks = @()
                 if ($bookId) {
                     try {
-                        $wbCtx = Build-WorldbuildContext -BookId $bookId -VolumeName ([string]$body.volume) -Focus $focus -Messages $body.messages -CharacterIds $body.character_ids
-                        foreach ($blk in @($wbCtx.Blocks)) {
+                        $wbCtx = Build-WorldbuildContext -BookId $bookId -VolumeName ([string]$body.volume) -Focus $focus -FocusGuide $focusGuide -Messages $body.messages -CharacterIds $body.character_ids
+                        foreach ($blk in @($wbCtx.StaticBlocks)) {
                             if ($blk) { $sysParts += $blk }
                         }
+                        $wbDynamicBlocks = @($wbCtx.DynamicBlocks | Where-Object { $_ })
                         $wbCtxSummary = [string]$wbCtx.Summary
                     } catch {
                         Write-ServerLog "WARN" "Build-WorldbuildContext 失败 ($bookId): $($_.Exception.Message)"
                     }
+                } else {
+                    $sysParts += $focusGuide
                 }
 
                 $chatMsgs = @(@{ role = "system"; content = ($sysParts -join "`n`n") })
@@ -3690,12 +3853,23 @@ function Invoke-HttpRequest {
                 foreach ($m in @($body.messages)) {
                     if ($m -and ($m.role -eq "user" -or $m.role -eq "assistant") -and $m.content) {
                         $item = @{ role = [string]$m.role; content = [string]$m.content }
-                        $chatMsgs += $item
+                        $chatMsgs += @{ role = [string]$m.role; content = [string]$m.content }
                         $rawHist += $item
                     }
                 }
                 if ($rawHist.Count -eq 0) {
                     throw "对话消息不能为空"
+                }
+                if ($wbDynamicBlocks.Count -gt 0) {
+                    for ($ci = $chatMsgs.Count - 1; $ci -ge 1; $ci--) {
+                        if ($chatMsgs[$ci].role -eq "user") {
+                            $chatMsgs[$ci] = @{
+                                role    = "user"
+                                content = ($chatMsgs[$ci].content + "`n`n---【系统按需附加·本轮上下文】---`n" + ($wbDynamicBlocks -join "`n`n"))
+                            }
+                            break
+                        }
+                    }
                 }
 
                 $res.StatusCode = 200
@@ -3800,7 +3974,8 @@ function Invoke-HttpRequest {
                     if (-not (Test-Path $coDir)) { New-Item -ItemType Directory -Path $coDir -Force | Out-Null }
 
                     $vInfoSyn = Get-VolumeOutlineText -Detail $detail -VolumeName $targetVolName
-                    $allCosSyn = if ($vInfoSyn.Volume) { @($vInfoSyn.Volume.chapter_outlines) } else { @() }
+                    $allCosSyn = @()
+                    if ($vInfoSyn.Volume -and $null -ne $vInfoSyn.Volume.chapter_outlines) { $allCosSyn = @($vInfoSyn.Volume.chapter_outlines) }
 
                     $startChap = if ($body.start_chapter -and [int]$body.start_chapter -gt 0) { [int]$body.start_chapter } else { 0 }
                     $endChap = if ($body.end_chapter -and [int]$body.end_chapter -gt 0) { [int]$body.end_chapter } else { 0 }
@@ -5043,7 +5218,7 @@ try {
 
 # Build concurrent RunspacePool (1..12 workers) with all server functions & config
 $iss = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
-foreach ($vName in @("RootDir", "DataDir", "ProjectsDir", "ArchiveDir", "UiFile", "OutDir", "LogsDir", "LogFile", "LiveTasks", "Port", "ProviderDefaultModels")) {
+foreach ($vName in @("RootDir", "DataDir", "ProjectsDir", "ArchiveDir", "UiFile", "OutDir", "LogsDir", "LogFile", "LiveTasks", "UsageStats", "Port", "ProviderDefaultModels")) {
     $iss.Variables.Add((New-Object System.Management.Automation.Runspaces.SessionStateVariableEntry($vName, (Get-Variable -Name $vName -ValueOnly), $null)))
 }
 foreach ($fnItem in (Get-ChildItem Function:\)) {

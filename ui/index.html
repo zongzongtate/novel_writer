@@ -437,18 +437,18 @@
 <body>
 <header>
   <div class="brand">
-    <span>🖋️ Novel Writer V2</span>
+    <span>🖋️ Novel Writer</span>
     <span id="keyBadge" class="badge badge-warn">检测 API 中...</span>
   </div>
   <div class="book-bar">
-    <span style="font-size:12px;color:var(--muted);">当前作品:</span>
+    <span style="font-size:12px;color:var(--muted);white-space:nowrap;">作品:</span>
     <select id="globalBookSelect" onchange="onGlobalBookSelectChange(this.value)"></select>
   </div>
   <button class="reader-jump-btn" title="在局域网阅读端打开当前作品（端口 8899）" onclick="openReaderApp()">📖 阅读端</button>
   <nav>
     <button data-view="studio" class="active" onclick="switchView('studio', this)">✍️ 写作台</button>
-    <button data-view="worldbuild" onclick="switchView('worldbuild', this)">🧭 世界观问答 & 圣经检查</button>
-    <button data-view="books" onclick="switchView('books', this)">📚 书库 / 圣经 / 卷纲 / 章节</button>
+    <button data-view="worldbuild" title="世界观问答共创 & 防吃书圣经检查" onclick="switchView('worldbuild', this)">🧭 问答/查吃书</button>
+    <button data-view="books" title="书库 / 设定圣经 / 总纲 / 逐章细纲 / 角色卡 / 正文章节" onclick="switchView('books', this)">📚 书库</button>
     <button data-view="styles" onclick="switchView('styles', this)">🎨 文风 <span id="pendingCountBadge" class="badge badge-pending">0</span></button>
     <button data-view="rules" onclick="switchView('rules', this)">🧱 铁律</button>
     <button data-view="polishers" onclick="switchView('polishers', this)">✨ 润色器</button>
@@ -468,15 +468,15 @@
   </div>
   <div class="al-banner-bottom">
     <div class="loop-steps">
-      <span id="alTopStep1" class="loop-step">① 生成导演卡</span>
+      <span id="alTopStep1" class="loop-step">① 对齐章纲</span>
       <span style="color:var(--muted);font-size:11px;">→</span>
-      <span id="alTopStep2" class="loop-step">② 流式写正文</span>
+      <span id="alTopStep2" class="loop-step">② 直写正文</span>
       <span style="color:var(--muted);font-size:11px;">→</span>
-      <span id="alTopStep3" class="loop-step">③ 防吃书抽检</span>
+      <span id="alTopStep3" class="loop-step">③ 抽检(可选)</span>
       <span style="color:var(--muted);font-size:11px;">→</span>
       <span id="alTopStep4" class="loop-step">④ 落盘入卷</span>
       <span style="color:var(--muted);font-size:11px;">→</span>
-      <span id="alTopStep5" class="loop-step">⑤ 同步追踪表</span>
+      <span id="alTopStep5" class="loop-step">⑤ 同步记忆</span>
     </div>
     <div class="al-progress-track"><div id="alBannerFill" class="al-progress-fill"></div></div>
     <span id="alBannerPct" style="font-size:11.5px;color:var(--muted);font-family:Consolas,monospace;white-space:nowrap;">0%</span>
@@ -516,39 +516,39 @@
             <select id="studioVolSelect" style="flex:1;padding:4px 8px;font-size:12px;" onchange="onStudioVolumeChange(this.value)"></select>
           </div>
           <div class="row" style="margin-bottom:4px;gap:4px;">
-            <span style="font-size:11.5px;color:var(--muted);flex:0 0 60px;">当前章纲:</span>
-            <select id="studioChapOutlineSelect" style="flex:1;padding:4px 6px;font-size:12px;" onchange="onStudioChapOutlineChange(this.value)"></select>
-            <button class="btn btn-sm" style="flex:0 0 auto;padding:4px 7px;" title="在书库中查看或编辑当前章细纲" onclick="jumpToEditCurrentChapOutline()">✏️</button>
-            <button class="btn btn-sm btn-warn" style="flex:0 0 auto;padding:4px 7px;" title="读取历史记录中的旧卷细纲或世界观历史问答，一键整理拆分为独立逐章章纲" onclick="openLegacyOutlineImportModal()">📥 旧卷纲→章纲</button>
+            <span style="font-size:11.5px;color:var(--muted);flex:0 0 56px;white-space:nowrap;">当前章纲:</span>
+            <select id="studioChapOutlineSelect" style="flex:1;min-width:0;padding:4px 6px;font-size:12px;" onchange="onStudioChapOutlineChange(this.value)"></select>
+            <button class="btn btn-sm" style="flex:0 0 auto;padding:4px 6px;" title="在书库中查看或编辑当前章细纲" onclick="jumpToEditCurrentChapOutline()">✏️</button>
+            <button class="btn btn-sm btn-warn" style="flex:0 0 auto;padding:4px 6px;white-space:nowrap;" title="读取历史记录中的旧卷细纲或世界观历史问答，一键整理拆分为独立逐章章纲" onclick="openLegacyOutlineImportModal()">📥 导入</button>
           </div>
-          <div style="padding:8px 9px;border-radius:7px;background:rgba(56,211,159,0.07);border:1px solid rgba(56,211,159,0.3);font-size:11.5px;line-height:1.55;color:var(--text);">
-            <div style="font-weight:700;color:#8ef0cb;margin-bottom:3px;">🔒 上下文挂载已锁定黄金方案 <span id="mountedVolOutlineTag" class="tag">未选章纲</span></div>
-            <div style="color:var(--muted);">大脑（DeepSeek）：圣经 + 总纲/卷阶段 + 本章细纲 + 热态记忆 + 自动角色 + 上章尾</div>
-            <div style="color:var(--muted);">正文（Gemma 4）：圣经 + <b>自选文风/铁律</b> + 单蓝图导演卡 + 自动角色 + 热态记忆 + 上章尾550字</div>
+          <div style="padding:7px 9px;border-radius:7px;background:rgba(108,140,255,0.06);border:1px solid rgba(108,140,255,0.24);font-size:11.5px;display:flex;flex-direction:column;gap:4px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px;">
+              <span style="font-weight:700;color:#c8d6ff;">📎 直接挂载上下文（同模型直读直推）</span>
+              <span id="mountedVolOutlineTag" class="tag">未选章纲</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px 10px;">
+              <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;margin:0;"><input type="checkbox" id="chkMountBible" checked style="width:auto;" onchange="renderPromptPreview();saveWorkspaceDraft()" />圣经</label>
+              <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;margin:0;"><input type="checkbox" id="chkMountOutline" checked style="width:auto;" onchange="renderPromptPreview();saveWorkspaceDraft()" />全书总纲</label>
+              <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;margin:0;"><input type="checkbox" id="chkMountVolOutline" checked style="width:auto;" onchange="renderPromptPreview();saveWorkspaceDraft()" />当前章纲</label>
+              <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;margin:0;"><input type="checkbox" id="chkMountTracker" checked style="width:auto;" onchange="renderPromptPreview();saveWorkspaceDraft()" />记忆表</label>
+              <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;margin:0;"><input type="checkbox" id="chkMountPrev" checked style="width:auto;" onchange="renderPromptPreview();saveWorkspaceDraft()" />上章尾</label>
+            </div>
             <div id="volOutlineStatusLabel" style="display:none;"></div>
             <div id="prevChapLabel" style="display:none;"></div>
-          </div>
-          <!-- Locked hidden checkboxes kept for state compatibility -->
-          <div style="display:none;">
-            <input type="checkbox" id="chkMountBible" checked />
-            <input type="checkbox" id="chkMountOutline" />
-            <input type="checkbox" id="chkMountVolOutline" checked />
-            <input type="checkbox" id="chkMountTracker" checked />
-            <input type="checkbox" id="chkMountPrev" checked />
           </div>
         </div>
       </div>
 
       <div class="card" id="studioCharsCard" style="border-color: rgba(245,185,66,0.32);">
         <div class="card-title">
-          <span>👤 出场角色卡挂载</span>
+          <span>👤 角色卡挂载</span>
           <div style="display:flex;align-items:center;gap:5px;">
             <span id="studioCharsBadge" class="tag">0 张</span>
             <button class="btn btn-sm" style="padding:2px 7px;" title="前往书库管理或提取角色卡" onclick="jumpToBookCharsTab()">管理</button>
           </div>
         </div>
         <div style="font-size:11px;color:var(--muted);line-height:1.45;margin-bottom:6px;">
-          按当前章纲/导演卡<b>自动按名挂载</b>（带 ✨ 标）；手动勾选则强制常驻本轮。
+          核心角色自动常驻缓存前缀，配角按本章细纲<b>自动按名挂载</b>（带 ✨ 标）；手动勾选则强制常驻本轮。
         </div>
         <div id="studioCharsList" class="check-list">
           <div style="font-size:11.5px;color:var(--muted);">当前作品暂无角色卡（可在世界观对话或书库一键提取）</div>
@@ -583,140 +583,130 @@
         <div id="presetDesc" style="font-size:11.5px;color:var(--muted);margin-top:6px;"></div>
       </div>
 
-      <details class="card" style="border-color: rgba(56,211,159,0.32);">
-        <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;font-weight:700;color:#8ef0cb;">
-          <span>🔒 双模型与底层参数（已定死）</span>
-          <span class="tag" style="font-size:10.5px;">展开微调</span>
-        </summary>
-        <div style="font-size:11px;color:var(--muted);line-height:1.5;margin-top:7px;padding:6px 8px;border-radius:6px;background:rgba(108,140,255,0.06);">
-          ✍️ 写/改正文：<b>Gemma 4 31B</b> (T=0.75，直出关润色)<br/>
-          🧠 策划/导演/审校/记忆：<b>DeepSeek v4.1 Flash</b> (非思考+显式自检)
+      <div class="card" style="border-color: rgba(56,211,159,0.36);">
+        <div class="card-title" style="margin-bottom:6px;">
+          <span>🧠 统一主力模型</span>
+          <span class="tag" style="font-size:10.5px;color:#8ef0cb;">写作 & 规划同模型</span>
         </div>
-
-        <!-- Role 1: Prose Writing Model -->
-        <div style="margin-top:8px;padding:8px;border-radius:8px;background:rgba(108,140,255,0.07);border:1px solid rgba(108,140,255,0.28);">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
-            <span style="font-size:12px;font-weight:700;color:#c8d6ff;">✍️ 1. 正文写作模型</span>
-            <span class="tag" style="font-size:10.5px;">负责小说初稿与精修</span>
-          </div>
-          <select id="providerSelect" onchange="onProviderChange()">
-            <option value="venice" selected>Venice AI (无审查 128k RP)</option>
-            <option value="deepseek">DeepSeek 官方 (deepseek-chat)</option>
-            <option value="minimax">MiniMax (RP/中文情感强推)</option>
-            <option value="openrouter">OpenRouter 聚合网关</option>
-            <option value="qwen">Qwen 通义千问 (DashScope)</option>
-            <option value="custom">自定义兼容接口 (Ollama / LM Studio)</option>
-          </select>
-          <div class="row" style="margin-top:6px;">
-            <select id="modelSelect" style="flex:1;" onchange="onStudioModelSelectChange()"></select>
-            <button class="btn btn-sm" style="flex:0 0 34px;padding:6px 4px;" title="从当前写作平台在线拉取最新可用模型列表" onclick="fetchModelsForProvider(document.getElementById('providerSelect').value, false)">🔄</button>
-          </div>
-          <input type="hidden" id="modelInput" value="google-gemma-4-31b-it" />
-          <details id="advancedApiDetails" style="margin-top:6px;font-size:11.5px;color:var(--muted);">
-            <summary style="cursor:pointer;">写作模型自定义 API 地址 / 临时 Key</summary>
-            <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px;">
-              <input type="text" id="customApiBase" placeholder="如：http://127.0.0.1:11434/v1/chat/completions" oninput="saveWorkspaceDraft()" />
-              <input type="password" id="customApiKey" placeholder="临时 Key（本地 Ollama 可留空）" oninput="updateKeyBadge()" />
-            </div>
-          </details>
+        <div style="font-size:11px;color:var(--muted);line-height:1.45;margin-bottom:7px;">
+          写正文、问答策划、防吃书抽检与记忆同步默认共用下方同一模型（天然共享前缀缓存）。
         </div>
-
-        <!-- Role 2: Extraction, Memory Sync & Planning Model -->
-        <div style="margin-top:9px;padding:8px;border-radius:8px;background:rgba(56,211,159,0.06);border:1px solid rgba(56,211,159,0.32);">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:4px;">
-            <span style="font-size:12px;font-weight:700;color:#8ef0cb;">🧠 2. 大脑模型（导演/审校/记忆）</span>
-            <div style="display:flex;align-items:center;gap:4px;">
-              <span id="extractModelModeTag" class="tag" style="font-size:10.5px;">独立配置</span>
-              <button id="btnResetExtractModel" class="btn btn-sm" style="display:none;padding:2px 6px;font-size:10.5px;" onclick="resetExtractModelToWriting()">跟随写作</button>
-            </div>
-          </div>
-          <div class="row">
-            <select id="extractProviderSelect" style="flex:0 0 112px;font-size:12px;padding:5px 6px;" onchange="onExtractProviderChange()"></select>
-            <select id="extractModelSelect" style="flex:1;font-size:12px;padding:5px 6px;" onchange="onExtractModelSelectChange()"></select>
-            <button class="btn btn-sm" style="flex:0 0 30px;padding:5px 4px;" title="在线拉取平台可用模型列表" onclick="fetchModelsForProvider(wbProviderVal, false)">🔄</button>
-          </div>
-          <div id="extractCustomApiWrap" style="display:none;margin-top:6px;flex-direction:column;gap:5px;">
-            <input type="text" id="extractCustomApiBase" placeholder="自定义 API 地址" oninput="syncExtractCustomInputs('studio')" />
-            <input type="password" id="extractCustomApiKey" placeholder="临时 Key" oninput="syncExtractCustomInputs('studio')" />
-          </div>
+        <select id="providerSelect" onchange="onProviderChange()">
+          <option value="deepseek" selected>DeepSeek 官方 (deepseek-chat)</option>
+          <option value="venice">Venice AI (无审查 128k)</option>
+          <option value="minimax">MiniMax</option>
+          <option value="openrouter">OpenRouter 聚合网关</option>
+          <option value="qwen">Qwen 通义千问 (DashScope)</option>
+          <option value="custom">自定义兼容接口 (Ollama / 代理)</option>
+        </select>
+        <div class="row" style="margin-top:6px;">
+          <select id="modelSelect" style="flex:1;" onchange="onStudioModelSelectChange()"></select>
+          <button class="btn btn-sm" style="flex:0 0 34px;padding:6px 4px;" title="在线拉取最新可用模型列表" onclick="fetchModelsForProvider(document.getElementById('providerSelect').value, false)">🔄</button>
         </div>
-
-        <!-- Hidden/Emergency Temperatures & Polisher -->
-        <div class="row" style="margin-top:9px;">
-          <div><label>初稿温度 T</label><input type="number" id="draftTemp" step="0.05" min="0.1" max="1.5" value="0.75" onchange="saveWorkspaceDraft()" /></div>
+        <input type="hidden" id="modelInput" value="deepseek-chat" />
+        <div class="row" style="margin-top:7px;">
+          <div><label>正文温度 T</label><input type="number" id="draftTemp" step="0.05" min="0.1" max="1.5" value="0.85" onchange="saveWorkspaceDraft()" /></div>
           <div><label>润色温度 T</label><input type="number" id="polishTemp" step="0.05" min="0.1" max="1.5" value="0.55" onchange="saveWorkspaceDraft()" /></div>
         </div>
-        <div style="margin-top:8px;">
-          <label>✨ 手动润色器（自动循环默认关闭）</label>
-          <select id="polisherSelect" onchange="onPolisherChange()"></select>
-        </div>
-        <div style="display:none;">
-          <input type="checkbox" id="chkSeparatePolishModel" onchange="onToggleSeparatePolishModel()" />
-          <div id="separatePolishModelWrap">
-            <select id="polishProviderSelect" onchange="onPolishProviderChange()"></select>
-            <select id="polishModelSelect" onchange="onPolishModelSelectChange()"></select>
-            <div id="polishCustomApiWrap">
-              <input type="text" id="polishCustomApiBase" />
-              <input type="password" id="polishCustomApiKey" />
+        <details id="advancedApiDetails" style="margin-top:7px;font-size:11.5px;color:var(--muted);">
+          <summary style="cursor:pointer;">高级：自定义 API 地址 / 临时 Key / 独立规划模型 / 润色器</summary>
+          <div style="margin-top:6px;display:flex;flex-direction:column;gap:7px;">
+            <input type="text" id="customApiBase" placeholder="自定义 API 地址（如 http://127.0.0.1:11434/v1/chat/completions）" oninput="saveWorkspaceDraft()" />
+            <input type="password" id="customApiKey" placeholder="临时 Key（本地模型可留空）" oninput="updateKeyBadge()" />
+
+            <div style="padding:7px;border-radius:7px;background:rgba(56,211,159,0.05);border:1px solid rgba(56,211,159,0.25);">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:4px;">
+                <span style="font-size:11.5px;font-weight:700;color:#8ef0cb;">问答 / 提取 / 审校模型（默认跟随主模型）</span>
+                <div style="display:flex;align-items:center;gap:4px;">
+                  <span id="extractModelModeTag" class="tag" style="font-size:10px;">跟随主模型</span>
+                  <button id="btnResetExtractModel" class="btn btn-sm" style="display:none;padding:2px 6px;font-size:10px;" onclick="resetExtractModelToWriting()">恢复跟随</button>
+                </div>
+              </div>
+              <div class="row">
+                <select id="extractProviderSelect" style="flex:0 0 102px;font-size:11.5px;padding:4px 6px;" onchange="onExtractProviderChange()"></select>
+                <select id="extractModelSelect" style="flex:1;font-size:11.5px;padding:4px 6px;" onchange="onExtractModelSelectChange()"></select>
+                <button class="btn btn-sm" style="flex:0 0 28px;padding:4px;" title="拉取可用模型" onclick="fetchModelsForProvider(wbProviderVal, false)">🔄</button>
+              </div>
+              <div id="extractCustomApiWrap" style="display:none;margin-top:5px;flex-direction:column;gap:5px;">
+                <input type="text" id="extractCustomApiBase" placeholder="自定义 API 地址" oninput="syncExtractCustomInputs('studio')" />
+                <input type="password" id="extractCustomApiKey" placeholder="临时 Key" oninput="syncExtractCustomInputs('studio')" />
+              </div>
+            </div>
+
+            <div>
+              <label>✨ 可选二轮润色器（默认关闭直出）</label>
+              <select id="polisherSelect" onchange="onPolisherChange()"></select>
+            </div>
+            <div style="display:none;">
+              <input type="checkbox" id="chkSeparatePolishModel" onchange="onToggleSeparatePolishModel()" />
+              <div id="separatePolishModelWrap">
+                <select id="polishProviderSelect" onchange="onPolishProviderChange()"></select>
+                <select id="polishModelSelect" onchange="onPolishModelSelectChange()"></select>
+                <div id="polishCustomApiWrap">
+                  <input type="text" id="polishCustomApiBase" />
+                  <input type="password" id="polishCustomApiKey" />
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      </details>
+        </details>
+      </div>
     </div>
 
     <div class="col-mid">
       <div class="card" style="display:flex;flex-direction:column;gap:8px;flex:1;">
         <div class="card-title">
-          <span>🎬 场景导演卡（本章剧情与微动作）</span>
+          <span>📝 本章补充想法 / 临时微调（可留空，直接按左侧章纲开写）</span>
           <div class="row" style="flex:0;gap:5px;">
-            <button id="aiCardBtn" class="btn btn-sm btn-warn" title="使用左侧「🧠 总结提取/规划模型」读取圣经+当前单章细纲+记忆表生成本章导演卡并自动拟定章名" onclick="aiGenerateSceneCard()">✨ AI按当前章纲生成导演卡</button>
-            <button class="btn btn-sm" onclick="fillSampleCard('infinite')">无限流示例</button>
-            <button class="btn btn-sm" onclick="fillSampleCard('apocalypse')">末世示例</button>
+            <button id="aiCardBtn" class="btn btn-sm" title="可选：若还没有单章细纲或想先预览分场，可点此先展开草稿" onclick="aiGenerateSceneCard()">✨ 可选：展开细纲</button>
             <button class="btn btn-sm" onclick="clearSceneCard()">清空</button>
           </div>
         </div>
-        <textarea id="sceneCardInput" style="flex:1;min-height:240px;" oninput="renderPromptPreview();saveWorkspaceDraft()" placeholder="可以直接输入本章一句话想法，点右上角「✨ AI按卷纲生成导演卡」自动结合圣经/卷纲/追踪表扩成标准导演卡；或直接填写详细场景卡开写..."></textarea>
+        <textarea id="sceneCardInput" style="flex:1;min-height:220px;" oninput="renderPromptPreview();saveWorkspaceDraft()" placeholder="留空即可——直接点下方「🚀 直接生成本章正文」，模型会直接读取《设定圣经》《全书总纲》《当前章纲》《记忆追踪表》《角色卡》与上章末尾流式成文，无需中间转换。&#10;&#10;如果这一章有临时想加的细节/情绪/对话方向，随手写在这里即可。"></textarea>
         <div class="row" style="margin-top:4px;">
           <button id="repolishBtn" class="btn" style="display:none;" onclick="runStream(true)">🔁 仅重跑润色</button>
-          <button id="genBtn" class="btn btn-primary" style="flex:1;padding:9px 14px;" onclick="runStream(false)">🚀 生成本章正文（Gemma 4 直出）</button>
+          <button id="genBtn" class="btn btn-primary" style="flex:1;padding:9px 14px;" onclick="runStream(false)">🚀 直接生成本章正文</button>
           <button id="stopBtn" class="btn btn-danger" style="display:none;flex:0 0 96px;padding:9px 10px;" onclick="stopStream()">⏹️ 停止</button>
         </div>
       </div>
 
       <details id="autoLoopDetails" class="card" open style="border-color:rgba(108,140,255,0.42);flex:0;">
         <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:700;color:#c9d6ec;">
-          <span>🤖 固定自动连载循环（选好文风与铁律即可直接开跑）</span>
+          <span>🤖 极简自动连载推进（同模型直读直写）</span>
           <span id="autoLoopStatusTag" class="tag">待命</span>
         </summary>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
           <div style="padding:7px 9px;border-radius:7px;background:rgba(108,140,255,0.08);border:1px dashed rgba(108,140,255,0.35);font-size:11.5px;color:#c8d6ff;line-height:1.5;">
-            🔒 <b>固定 5 步闭环</b>：DeepSeek 导演卡 → Gemma 4 纯正文（关润色） → 每章必检吃书/OOC并自动精修 → 落盘 → DeepSeek 同步热态记忆/冷归档/角色卡
+            🚀 <b>轻量直推闭环</b>：直接读取圣经+总纲+本章细纲+记忆表 → 流式写正文（跳过导演卡中转）→ 可选抽检 → 落盘 → 同模型同步记忆表
           </div>
-          <div class="row" style="gap:6px;align-items:center;">
+          <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;">
             <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;flex:0 0 auto;">
               连写
-              <input type="number" id="autoLoopCount" min="1" max="30" value="3" style="width:54px;padding:5px 6px;" />
+              <input type="number" id="autoLoopCount" min="1" max="30" value="3" style="width:52px;padding:5px 6px;" />
               章
             </label>
-            <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;flex:0 0 auto;" title="检出吃书/OOC时，最多允许自动精修并重新抽检的轮次（0=不自动修复，默认 3 轮）">
-              吃书最多修
-              <input type="number" id="autoLoopMaxFixRounds" min="0" max="10" value="3" style="width:50px;padding:5px 6px;" onchange="saveWorkspaceDraft()" />
+            <select id="autoLoopCheckEvery" style="width:auto;font-size:12px;padding:5px 7px;flex:0 0 auto;" onchange="saveWorkspaceDraft()" title="是否在每章落盘前额外调用一次防吃书抽检">
+              <option value="0" selected>⚡ 跳过抽检（极速直推）</option>
+              <option value="1">🛡️ 每章抽检防吃书</option>
+              <option value="3">🛡️ 每 3 章抽检</option>
+            </select>
+            <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;flex:0 0 auto;" title="仅开启抽检时生效：检出吃书最多自动修几轮">
+              最多修
+              <input type="number" id="autoLoopMaxFixRounds" min="0" max="5" value="1" style="width:46px;padding:5px 6px;" onchange="saveWorkspaceDraft()" />
               轮
             </label>
-            <input type="text" id="autoLoopIdea" placeholder="可选补充方向（留空则严格按当前章纲与记忆表自动推进）..." style="font-size:12px;flex:1;min-width:140px;" />
-            <button id="btnStartAutoLoop" class="btn btn-warn" style="flex:0 0 132px;padding:7px 10px;" onclick="startAutoLoop()">🤖 启动自动循环</button>
-            <button id="btnStopAutoLoop" class="btn btn-danger" style="display:none;flex:0 0 96px;padding:7px 10px;" onclick="stopAutoLoop()">⏹️ 停止循环</button>
+            <input type="text" id="autoLoopIdea" placeholder="可选补充方向（留空则直接按章纲推进）..." style="font-size:12px;flex:1;min-width:130px;" />
+            <button id="btnStartAutoLoop" class="btn btn-warn" style="flex:0 0 124px;padding:7px 10px;" onclick="startAutoLoop()">🤖 启动连载</button>
+            <button id="btnStopAutoLoop" class="btn btn-danger" style="display:none;flex:0 0 92px;padding:7px 10px;" onclick="stopAutoLoop()">⏹️ 停止</button>
           </div>
-          <!-- Locked loop parameters (hard-enforced in startAutoLoop) -->
           <div style="display:none;">
-            <input type="number" id="autoLoopCheckEvery" value="1" />
             <input type="checkbox" id="autoLoopUseCurrentCard" checked />
             <input type="checkbox" id="autoLoopAutoFixProse" checked />
             <input type="checkbox" id="autoLoopFixOoc" checked />
             <input type="checkbox" id="autoLoopPauseOnSevere" checked />
           </div>
           <div class="row" style="justify-content:space-between;align-items:center;gap:6px;">
-            <span id="autoLoopProgressText" style="font-size:11.5px;color:var(--muted);">先抽检改正文、确认无硬伤后再落盘并同步记忆表</span>
+            <span id="autoLoopProgressText" style="font-size:11.5px;color:var(--muted);">同模型直读设定与章纲流式写正文，自动落盘并更新记忆表</span>
             <div style="display:flex;gap:5px;flex:0 0 auto;">
               <button id="btnClearAutoLoopLog" class="btn btn-sm" style="display:none;" onclick="clearAutoLoopLog()">清空日志</button>
               <button id="btnFixAutoLoopProse" class="btn btn-sm btn-success" style="display:none;" onclick="proposeChapterFixFromAudit()">✍️ 按报告修正正文</button>
@@ -724,9 +714,9 @@
             </div>
           </div>
           <div id="autoLoopSteps" class="loop-steps" style="display:none;">
-            <span id="alStep1" class="loop-step">① 导演卡</span>
-            <span id="alStep2" class="loop-step">② 写正文</span>
-            <span id="alStep3" class="loop-step">③ 防吃书抽检</span>
+            <span id="alStep1" class="loop-step">① 对齐章纲</span>
+            <span id="alStep2" class="loop-step">② 直写正文</span>
+            <span id="alStep3" class="loop-step">③ 抽检</span>
             <span id="alStep4" class="loop-step">④ 落盘</span>
             <span id="alStep5" class="loop-step">⑤ 同步记忆</span>
           </div>
@@ -746,12 +736,13 @@
 
     <div class="col-right">
       <div class="tabs">
-        <button id="tabFinal" class="active" onclick="switchOutTab('final')">✨ 润色定稿</button>
+        <button id="tabFinal" class="active" onclick="switchOutTab('final')">✨ 正文定稿</button>
         <button id="tabPreview" onclick="switchOutTab('preview')">👁️ 排版预览</button>
-        <button id="tabDiff" onclick="switchOutTab('diff')">🔍 润色对比 Diff</button>
+        <button id="tabDiff" onclick="switchOutTab('diff')">🔍 润色对比</button>
         <button id="tabDraft" onclick="switchOutTab('draft')">📝 初稿原文</button>
         <div style="flex:1"></div>
-        <span id="outCount" style="font-size:12px;color:var(--muted);">0 字</span>
+        <button id="usageCachePill" type="button" class="btn btn-sm" style="padding:3px 8px;font-size:11px;flex:0 0 auto;border-color:rgba(56,211,159,0.35);color:#8ef0cb;white-space:nowrap;" title="查看本次运行 Token 消耗与缓存命中率" onclick="openUsageStatsModal()">⚡ 缓存 --</button>
+        <span id="outCount" style="font-size:12px;color:var(--muted);white-space:nowrap;">0 字</span>
         <button class="btn btn-sm btn-warn" title="对照《设定圣经》与《记忆追踪表》检查当前正文是否吃书" onclick="jumpAndCheckStudioChapter()">🛡️ 圣经检查</button>
         <button class="btn btn-sm" onclick="copyOutput()">复制</button>
       </div>
@@ -763,7 +754,7 @@
         <span><span class="diff-del">红色删除线</span> = 砍掉的AI套话/多余对话</span>
         <span><span class="diff-ins">绿色高亮</span> = 润色重写/新增细节</span>
       </div>
-      <textarea id="outputEditor" class="output-editor" oninput="onOutputEditorInput()" placeholder="选定上方「当前作品」后，系统默认纯按《设定圣经》《卷纲》《记忆追踪表》续写（不读取前面章节正文，适配 128k 上下文）。生成后可直接在此修字、点「🛡️ 圣经检查」防吃书，再一键落盘入卷并同步记忆追踪表。"></textarea>
+      <textarea id="outputEditor" class="output-editor" oninput="onOutputEditorInput()" placeholder="选定上方「当前作品」后，系统默认直接挂载《设定圣经》《全书总纲》《本章细纲》《记忆追踪表》直写正文。生成后可直接在此修字、按需点「🛡️ 圣经检查」防吃书，再一键落盘入卷并同步记忆追踪表。"></textarea>
       <div id="outputDisplay" class="output-box" style="display:none;"></div>
 
       <!-- Chapter Save & Auto State Sync Bar -->
@@ -775,9 +766,9 @@
         <div class="row">
           <select id="saveVolSelect" style="flex:0 0 130px;" onchange="onStudioVolumeChange(this.value)"></select>
           <input type="text" id="saveChapFilename" placeholder="如：第001章_规则盲区" oninput="onSaveChapFilenameInput()" />
-          <button class="btn btn-sm" style="flex:0 0 74px;padding:7px 6px;" title="推进到下一章序号并清空旧场景导演卡" onclick="advanceNextChapterName()">➡️ 准备下章</button>
+          <button class="btn btn-sm" style="flex:0 0 74px;padding:7px 6px;" title="推进到下一章序号并清空本章补充想法" onclick="advanceNextChapterName()">➡️ 准备下章</button>
           <button id="saveChapBtn" class="btn btn-success" style="flex:0 0 102px;" onclick="saveToBookChapter()">💾 落盘入卷</button>
-          <button id="syncTrackerBtn" class="btn btn-warn" style="flex:0 0 128px;" title="使用左侧「🧠 总结提取/规划模型」对照当前卷细纲与本章正文提取记忆增量" onclick="proposeTrackerSync()">🔄 AI同步追踪表</button>
+          <button id="syncTrackerBtn" class="btn btn-warn" style="flex:0 0 128px;" title="使用当前统一主力模型对照本章细纲与正文提取记忆增量" onclick="proposeTrackerSync()">🔄 AI同步追踪表</button>
         </div>
       </div>
     </div>
@@ -805,13 +796,14 @@
           <h3 style="margin:0;font-size:15px;">🧭 世界观问答构思工坊</h3>
           <span id="wbBookBadge" class="tag">自由构思模式</span>
           <span id="wbActiveSessionBadge" class="tag" style="background:rgba(56,211,159,0.14);color:var(--green);max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">新对话</span>
+          <button id="wbUsageCachePill" type="button" class="btn btn-sm" style="padding:2px 7px;font-size:11px;flex:0 0 auto;border-color:rgba(56,211,159,0.35);color:#8ef0cb;white-space:nowrap;" title="查看本次运行 Token 消耗与缓存命中率" onclick="openUsageStatsModal()">⚡ 缓存 --</button>
         </div>
         <div class="wb-chat-actions" style="display:flex;align-items:center;gap:6px;flex:0;flex-wrap:wrap;">
-          <span class="inline-model-picker" title="与写作台左侧「🧠 2. 总结提取 / 规划模型」实时双向同步（修改不影响正文写作模型）">
-            <span style="font-size:11px;color:var(--muted);white-space:nowrap;">🧠 提取/规划模型:</span>
+          <span class="inline-model-picker" title="默认与写作台主力模型一致；如需单独切换可在此修改">
+            <span style="font-size:11px;color:var(--muted);white-space:nowrap;">🧠 问答模型:</span>
             <select id="wbProviderSelect" class="sync-provider-sel" onchange="onWbProviderChange()"></select>
             <select id="wbModelSelect" class="sync-model-sel" onchange="onWbModelSelectChange()"></select>
-            <button class="btn btn-sm sync-refresh-btn" title="拉取当前提取/规划平台在线模型列表" onclick="fetchModelsForProvider(wbProviderVal, false)">🔄</button>
+            <button class="btn btn-sm sync-refresh-btn" title="拉取当前平台在线模型列表" onclick="fetchModelsForProvider(wbProviderVal, false)">🔄</button>
           </span>
           <select id="wbFocusSelect" style="width:154px;padding:4px 7px;font-size:11.5px;">
             <option value="worldbuild">🧭 全流程世界观访谈</option>
@@ -847,7 +839,7 @@
       <div class="wb-composer" style="display:flex;flex-direction:column;gap:8px;flex:0;">
         <textarea id="wbInput" rows="3" onkeydown="onWbInputKeydown(event)" placeholder="输入你的世界观想法或修改意见..."></textarea>
         <div class="row wb-composer-bar" style="flex:0;">
-          <span class="wb-composer-hint" style="font-size:11.5px;color:var(--muted);">使用上方独立「🧠 架构模型」（不干扰写作台初稿/润色模型），对话按作品自动保存。</span>
+          <span class="wb-composer-hint" style="font-size:11.5px;color:var(--muted);">默认与写作台共用同一主力模型（共享缓存前缀），对话按作品自动保存。</span>
           <button id="wbStopBtn" class="btn btn-danger" style="display:none;flex:0 0 92px;" onclick="stopWorldbuildChat()">⏹️ 停止</button>
           <button id="wbSendBtn" class="btn btn-primary" style="flex:0 0 132px;" onclick="sendWorldbuildChat()">🚀 发送</button>
         </div>
@@ -1427,6 +1419,20 @@
   </div>
 </div>
 
+<!-- TOKEN & CACHE-HIT TELEMETRY MODAL -->
+<div id="usageStatsModal" class="modal-mask" onclick="if(event.target===this)closeUsageStatsModal()">
+  <div class="modal" style="max-width:740px;height:auto;max-height:84vh;">
+    <div class="row" style="justify-content:space-between;flex:0;">
+      <h3 style="margin:0;">⚡ Token 消耗与缓存命中监控（本次运行）</h3>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="btn btn-sm" style="flex:0 0 auto;" onclick="resetUsageStatsSession()">🔄 清零统计</button>
+        <button class="btn btn-sm" style="flex:0 0 auto;" onclick="closeUsageStatsModal()">关闭</button>
+      </div>
+    </div>
+    <div id="usageStatsBody" style="display:flex;flex-direction:column;gap:10px;overflow-y:auto;max-height:64vh;font-size:12.5px;line-height:1.6;"></div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -1434,7 +1440,7 @@ const STORAGE_KEY = "novel_writer_v2_workspace";
 const PROVIDER_DEFAULTS = {
   deepseek: "deepseek-chat",
   minimax: "MiniMax-M2.5",
-  venice: "google-gemma-4-31b-it",
+  venice: "deepseek-v4-1-flash-1017-uncensored",
   openrouter: "deepseek/deepseek-chat",
   qwen: "qwen-plus",
   custom: "qwen2.5:14b"
@@ -1442,7 +1448,7 @@ const PROVIDER_DEFAULTS = {
 const PROVIDER_MODELS = {
   deepseek: ["deepseek-chat", "deepseek-reasoner"],
   minimax: ["MiniMax-M2.5", "MiniMax-M1", "MiniMax-Text-01", "abab6.5s-chat"],
-  venice: ["google-gemma-4-31b-it", "deepseek-v4-1-flash-1017-uncensored", "venice-uncensored", "llama-3.3-70b", "deepseek-r1-671b", "qwen3-235b", "qwen-2.5-qwq-32b", "mistral-31-24b", "dolphin-2.9.2-qwen2-72b"],
+  venice: ["deepseek-v4-1-flash-1017-uncensored", "deepseek-r1-671b", "venice-uncensored", "qwen3-235b", "llama-3.3-70b", "google-gemma-4-31b-it"],
   openrouter: ["deepseek/deepseek-chat", "deepseek/deepseek-r1", "anthropic/claude-3.7-sonnet", "google/gemini-2.5-pro", "openai/gpt-4.1", "qwen/qwen-2.5-72b-instruct", "minimax/minimax-01"],
   qwen: ["qwen-plus", "qwen-max", "qwen-turbo", "qwen-long", "qwq-plus"],
   custom: ["qwen2.5:14b", "qwen2.5:32b", "deepseek-r1:14b", "llama3.1:8b", "gemma3:12b"]
@@ -1460,11 +1466,11 @@ let liveModelsCache = {};
 let liveModelsAttempted = {};
 let customModelsByProvider = {};
 let lastModelByProvider = { ...PROVIDER_DEFAULTS };
-let polishProviderVal = "venice";
-let polishModelVal = "google-gemma-4-31b-it";
-let wbProviderVal = "venice";
-let wbModelVal = "deepseek-v4-1-flash-1017-uncensored";
-let wbModelCustomized = true;
+let polishProviderVal = "deepseek";
+let polishModelVal = "deepseek-chat";
+let wbProviderVal = "deepseek";
+let wbModelVal = "deepseek-chat";
+let wbModelCustomized = false;
 
 let STATE = {
   has_key: false,
@@ -1824,7 +1830,9 @@ function updateAutoLoopIdleModelSummary() {
   const eCfg = getExtractModelParams();
   const wLabel = `${PROVIDER_LABELS[wCfg.provider] || wCfg.provider}/${wCfg.model}`;
   const eLabel = `${PROVIDER_LABELS[eCfg.provider] || eCfg.provider}/${eCfg.model}`;
-  prog.textContent = `当前分工 → ✍️写正文: ${wLabel} ｜ 🧠导演卡/同步记忆/抽检: ${eLabel}`;
+  prog.textContent = (wLabel === eLabel)
+    ? `当前统一模型：${wLabel}（写作 / 规划 / 记忆共一模型直推）`
+    : `当前模型 → ✍️正文: ${wLabel} ｜ 🧠规划/记忆: ${eLabel}`;
 }
 
 function renderWbModelControls() {
@@ -2201,7 +2209,13 @@ function saveWorkspaceDraft() {
       lastSavedChapMeta,
       selectedBookVolume,
       selectedChapOutlineFn,
-      autoLoopMaxFixRounds: document.getElementById("autoLoopMaxFixRounds")?.value ?? "3",
+      autoLoopCheckEvery: document.getElementById("autoLoopCheckEvery")?.value ?? "0",
+      autoLoopMaxFixRounds: document.getElementById("autoLoopMaxFixRounds")?.value ?? "1",
+      mountBible: document.getElementById("chkMountBible")?.checked ?? true,
+      mountOutline: document.getElementById("chkMountOutline")?.checked ?? true,
+      mountVolOutline: document.getElementById("chkMountVolOutline")?.checked ?? true,
+      mountTracker: document.getElementById("chkMountTracker")?.checked ?? true,
+      mountPrev: document.getElementById("chkMountPrev")?.checked ?? true,
       activeBookKey: document.getElementById("globalBookSelect").value
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(snap));
@@ -2378,7 +2392,157 @@ async function apiTracked(path, payload, opts = {}) {
     if (signal) signal.removeEventListener("abort", onExtAbort);
     globalAiDepth = Math.max(0, globalAiDepth - 1);
     hideGlobalAiBar();
+    refreshUsageStatsBadge();
   }
+}
+
+let lastUsageStats = null;
+let usageStatsInFlight = false;
+let usageStatsLastFetchAt = 0;
+
+function safeParseSseData(line) {
+  const raw = String(line || "").slice(5).trim();
+  if (!raw || raw === "[DONE]") return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+const USAGE_STAGE_LABELS = {
+  draft: "直写正文",
+  polish: "二轮润色",
+  chat: "问答策划",
+  check: "防吃书抽检",
+  sync: "同步记忆",
+  outline: "章纲规划",
+  director: "辅助展开",
+  once: "辅助任务"
+};
+
+function formatTokShort(n) {
+  const num = Number(n) || 0;
+  if (num >= 1000000) return (num / 1000000).toFixed(2) + "M";
+  if (num >= 1000) return (num / 1000).toFixed(1) + "k";
+  return String(num);
+}
+
+function renderUsageStatsBadge(stats) {
+  if (!stats) return;
+  lastUsageStats = stats;
+  const p = Number(stats.prompt_tokens) || 0;
+  const c = Number(stats.cached_tokens) || 0;
+  const u = Number(stats.uncached_tokens) || 0;
+  const pct = Number(stats.hit_rate_pct) || 0;
+  const txt = p > 0 ? `⚡ 缓存 ${pct.toFixed(0)}% (${formatTokShort(c)}/${formatTokShort(p)})` : "⚡ 缓存 --";
+  const tip = p > 0
+    ? `总输入 ${p.toLocaleString()} | 缓存命中 ${c.toLocaleString()} (${pct.toFixed(1)}%) | 直接输入 ${u.toLocaleString()}（点击看明细）`
+    : "点击查看本次运行的 Token 消耗与缓存命中率监控";
+  const color = p > 0 ? (pct >= 70 ? "#8ef0cb" : (pct >= 45 ? "#ffd77a" : "#ff9ea6")) : "#8ef0cb";
+  ["usageCachePill", "wbUsageCachePill"].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = txt;
+    el.title = tip;
+    el.style.color = color;
+  });
+  const modal = document.getElementById("usageStatsModal");
+  if (modal && modal.style.display === "flex") renderUsageStatsModalBody(stats);
+}
+
+async function refreshUsageStatsBadge(force = false) {
+  const now = Date.now();
+  if (usageStatsInFlight || (!force && now - usageStatsLastFetchAt < 300)) return;
+  usageStatsInFlight = true;
+  usageStatsLastFetchAt = now;
+  try {
+    const res = await api("/api/usage_stats");
+    if (res && res.stats) renderUsageStatsBadge(res.stats);
+  } catch {} finally {
+    usageStatsInFlight = false;
+  }
+}
+
+function renderUsageStatsModalBody(stats) {
+  const box = document.getElementById("usageStatsBody");
+  if (!box) return;
+  const s = stats || { calls: 0, prompt_tokens: 0, cached_tokens: 0, uncached_tokens: 0, completion_tokens: 0, hit_rate_pct: 0, recent: [] };
+  const p = Number(s.prompt_tokens) || 0;
+  const c = Number(s.cached_tokens) || 0;
+  const u = Number(s.uncached_tokens) || 0;
+  const out = Number(s.completion_tokens) || 0;
+  const pct = Number(s.hit_rate_pct) || 0;
+  const pctColor = pct >= 70 ? "var(--green)" : (pct >= 45 ? "var(--amber)" : "var(--red)");
+  const recent = Array.isArray(s.recent) ? s.recent : [];
+
+  const summaryHtml = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;">
+      <div class="card" style="padding:10px;text-align:center;">
+        <div style="font-size:11px;color:var(--muted);">缓存命中率</div>
+        <div style="font-size:22px;font-weight:800;color:${pctColor};margin-top:2px;">${p > 0 ? pct.toFixed(1) + "%" : "--"}</div>
+      </div>
+      <div class="card" style="padding:10px;text-align:center;">
+        <div style="font-size:11px;color:var(--muted);">缓存输入</div>
+        <div style="font-size:18px;font-weight:700;color:#8ef0cb;margin-top:3px;">${formatTokShort(c)}</div>
+      </div>
+      <div class="card" style="padding:10px;text-align:center;">
+        <div style="font-size:11px;color:var(--muted);">直接输入</div>
+        <div style="font-size:18px;font-weight:700;color:#ffd77a;margin-top:3px;">${formatTokShort(u)}</div>
+      </div>
+      <div class="card" style="padding:10px;text-align:center;">
+        <div style="font-size:11px;color:var(--muted);">总输入 / 总输出</div>
+        <div style="font-size:15px;font-weight:700;margin-top:5px;">${formatTokShort(p)} / ${formatTokShort(out)}</div>
+      </div>
+      <div class="card" style="padding:10px;text-align:center;">
+        <div style="font-size:11px;color:var(--muted);">总调用次数</div>
+        <div style="font-size:18px;font-weight:700;margin-top:3px;">${s.calls || 0} 次</div>
+      </div>
+    </div>
+    <div style="font-size:11.5px;color:var(--muted);">单模型极简直推：写作与问答/规划共享同一主力模型；系统前缀按静态到动态固定排布，连续写章与多轮问答自动复用 KV 前缀缓存。</div>`;
+
+  const rowsHtml = recent.length
+    ? `<table style="width:100%;border-collapse:collapse;font-size:11.5px;">
+        <thead><tr style="border-bottom:1px solid var(--border);text-align:left;color:var(--muted);"><th style="padding:5px;">时间</th><th>阶段</th><th>模型</th><th>总输入</th><th>缓存</th><th>直输</th><th>命中率</th><th>输出</th></tr></thead>
+        <tbody>
+          ${recent.slice(0, 20).map(r => {
+            const rp = Number(r.hit_rate_pct) || 0;
+            const rc = rp >= 70 ? "#8ef0cb" : (rp >= 45 ? "#ffd77a" : "#ff9ea6");
+            return `<tr style="border-bottom:1px solid rgba(255,255,255,0.06);">
+              <td style="padding:5px;">${escapeHtml(r.ts || "")}</td>
+              <td>${escapeHtml(USAGE_STAGE_LABELS[r.stage] || r.stage || "")}</td>
+              <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(r.model || "")}</td>
+              <td>${formatTokShort(r.prompt_tokens)}</td>
+              <td style="color:#8ef0cb;">${formatTokShort(r.cached_tokens)}</td>
+              <td style="color:#ffd77a;">${formatTokShort(r.uncached_tokens)}</td>
+              <td style="color:${rc};font-weight:700;">${rp.toFixed(1)}%</td>
+              <td>${formatTokShort(r.completion_tokens)}</td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>`
+    : `<div style="padding:14px;text-align:center;color:var(--muted);">完成一次问答或写作调用后，此处自动显示模型返回的实时 Token 与缓存命中明细。</div>`;
+  box.innerHTML = summaryHtml + rowsHtml;
+}
+
+async function openUsageStatsModal() {
+  const m = document.getElementById("usageStatsModal");
+  if (!m) return;
+  m.style.display = "flex";
+  renderUsageStatsModalBody(lastUsageStats);
+  await refreshUsageStatsBadge(true);
+}
+
+function closeUsageStatsModal() {
+  const m = document.getElementById("usageStatsModal");
+  if (m) m.style.display = "none";
+}
+
+async function resetUsageStatsSession() {
+  try {
+    const res = await api("/api/usage_stats/reset", {});
+    if (res && res.stats) {
+      renderUsageStatsBadge(res.stats);
+      renderUsageStatsModalBody(res.stats);
+      toast("🔄 本次运行 Token 统计已清零");
+    }
+  } catch (e) { toast("❌ 清零失败：" + e.message); }
 }
 
 function isMobileViewport() {
@@ -2430,6 +2594,7 @@ function allStyles() { return [...STATE.styles.approved, ...STATE.styles.pending
 async function loadState(preservePresetId) {
   STATE = await api("/api/state");
   updateKeyBadge();
+  if (STATE.usage_stats) renderUsageStatsBadge(STATE.usage_stats);
   document.getElementById("pendingCountBadge").textContent = STATE.styles.pending.length;
 
   renderGlobalBooks();
@@ -4226,7 +4391,7 @@ async function aiGenerateSceneCard() {
       mount_prev: document.getElementById("chkMountPrev").checked,
       ...extCfg
     }, {
-      label: `🎬 AI 按当前章纲生成场景导演卡（${extCfg.model}）`,
+      label: `✨ AI 展开本章细纲（${extCfg.model}）`,
       onProgress: (p) => {
         btn.textContent = `⏳ ${p.think_chars > 0 && !p.chars ? `思考${p.think_chars}字` : `已生成${p.chars || 0}字`} (${p.elapsedSec}s)`;
       }
@@ -4247,13 +4412,13 @@ async function aiGenerateSceneCard() {
     }
 
     saveWorkspaceDraft();
-    toast("✨ 已按当前章纲与记忆状态生成本章场景导演卡（已自动拟定章节标题）！");
+    toast("✨ 已按当前章纲展开细节要点（已自动拟定章节标题，直接点生成正文即可）！");
   } catch (e) {
-    if (e.name === "AbortError") toast("⏹️ 已取消导演卡生成");
+    if (e.name === "AbortError") toast("⏹️ 已取消细纲展开");
     else toast("❌ 生成失败：" + e.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = "✨ AI按当前章纲生成导演卡";
+    btn.textContent = "✨ 可选：展开细纲";
   }
 }
 
@@ -4698,8 +4863,11 @@ function resolveMountedCharactersForScene(sceneText = "") {
 }
 
 function buildSystemPrompt() {
+  // Static-first frozen cross-chapter prefix for DeepSeek KV Prefix Cache:
+  // Writer Role -> Style & Anchor -> Sorted Rules -> 00_Bible -> 01_TotalOutline -> Sorted Core Characters
+  // (Chapter-specific 02_Tracker, PrevTail, Minor Chars, Current Chapter Outline go in User prompt!)
   const parts = [
-    "你是一位擅长高张力情感描写与电影级叙事的顶尖中文小说作家。请严格遵循以下文风、铁律与本书设定进行连载创作。\n【章节标题输出规范】：输出小说正文时，首行请以 Markdown 一级标题『# 第XXX章 章节名』输出本章标题（二轮润色时同样保留首行章节标题），空一行后直接进入正文叙事，切勿输出任何题外话或总结说明。\n【角色与状态优先级】：角色卡【恒定底座】决定人物的性格底色、口癖与言行方式；《02_记忆与状态追踪表》决定当前关系水位、位置与处境。若关系随剧情演进，以最新追踪表为准，但言行风格必须服从恒定底座。\n"
+    "你是一位文字老辣、叙事自然流畅的顶尖中文小说作家。请结合本书设定、文风与当前章纲直接展开连载创作。\n【基本规范】：首行以 Markdown 一级标题『# 第XXX章 章节名』输出本章标题，空一行后直接进入正文，不写任何题外话或总结说明；角色言行服从角色卡【恒定底座】，当前处境、关系水位与伤势物品以《02_记忆与状态追踪表》和上章末尾为准。\n"
   ];
   const styleId = document.getElementById("styleSelect").value;
   const st = allStyles().find(s => s.id === styleId);
@@ -4713,76 +4881,97 @@ function buildSystemPrompt() {
     badge.textContent = "";
     badge.className = "badge";
   }
-  const activeCo = ACTIVE_BOOK ? getActiveChapterOutlineObj() : null;
-  const sceneCardVal = (document.getElementById("sceneCardInput")?.value || "").trim();
-  const hasRichDirectorCard = sceneCardVal.length >= 80 && !sceneCardVal.startsWith("⏳ 正在实时生成");
-  const matchSource = `${activeCo?.content || ""}\n${sceneCardVal}`;
-  const { chars: mountedChars } = resolveMountedCharactersForScene(matchSource);
-  if (mountedChars.length) {
-    parts.push("\n=== 本章出场角色卡（手选 + 按章纲/导演卡自动匹配） ===");
-    mountedChars.forEach(c => { if (c.content) parts.push(c.content); });
-  }
   const checkedRules = [...document.querySelectorAll(".rule-chk:checked")].map(e => e.value);
   if (checkedRules.length) {
-    parts.push("\n=== 本章启用铁律分块 ===");
-    checkedRules.forEach(rid => { const r = STATE.rules.find(x => x.id === rid); if (r) parts.push(r.content); });
+    const sortedRules = checkedRules
+      .map(rid => STATE.rules.find(x => x.id === rid))
+      .filter(Boolean)
+      .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || String(a.id).localeCompare(String(b.id)));
+    if (sortedRules.length) {
+      parts.push("\n=== 写作要求 ===");
+      sortedRules.forEach(r => parts.push(r.content));
+    }
   }
   if (ACTIVE_BOOK) {
-    if (document.getElementById("chkMountBible").checked && ACTIVE_BOOK.bible) {
-      parts.push("\n=== 本书《00_设定圣经》 ===\n" + ACTIVE_BOOK.bible);
+    if (document.getElementById("chkMountBible")?.checked && ACTIVE_BOOK.bible && ACTIVE_BOOK.bible.trim()) {
+      parts.push("\n=== 本书《00_设定圣经》 ===\n" + ACTIVE_BOOK.bible.trim());
     }
-    if (document.getElementById("chkMountOutline").checked && ACTIVE_BOOK.outline) {
-      parts.push("\n=== 本书《01_全书轻总纲》 ===\n" + ACTIVE_BOOK.outline);
+    if (document.getElementById("chkMountOutline")?.checked && ACTIVE_BOOK.outline && ACTIVE_BOOK.outline.trim()) {
+      parts.push("\n=== 本书《01_全书总纲与分卷计划》 ===\n" + ACTIVE_BOOK.outline.trim());
     }
-    const activeVol = getActiveVolumeObj();
-    if (document.getElementById("chkMountVolOutline")?.checked) {
-      if (activeCo && activeCo.content) {
-        const nextCo = getNextChapterOutlineObj(activeCo);
-        if (hasRichDirectorCard) {
-          // Director card already digested the chapter outline: avoid dual-blueprint conflict for the prose model!
-          let guardBlock = `\n=== 本章单蓝图执行约束 ===\n当前章纲《${activeCo.title}》已由导演模型完整消化为 User 栏【场景导演卡】，请以【场景导演卡】为唯一行动分镜严格展开正文，不要另起炉灶改动节拍顺序。`;
-          if (nextCo) {
-            guardBlock += `\n【下一章防抢跑边界】：下一章为《${nextCo.title}》，本章必须在收尾定格处停笔，严禁抢跑！`;
-          }
-          parts.push(guardBlock);
-        } else {
-          let coBlock = `\n=== 本章独立细纲《${activeCo.title}》（本章唯一剧情蓝图，仅挂载当前单章，严禁越界） ===\n` + activeCo.content;
-          if (nextCo) {
-            coBlock += `\n\n【下一章防抢跑边界（严禁在本章提前写）】：下一章为《${nextCo.title}》，本章只需把上方本章细纲写透并在章末钩子处定格，绝对禁止抢跑下一章事件！`;
-          }
-          parts.push(coBlock);
-        }
-      } else if (activeVol && activeVol.outline) {
-        parts.push(`\n=== 当前卷《${activeVol.name}》旧版合集卷纲（建议点「📥 旧卷纲→章纲」拆为单章细纲） ===\n` + activeVol.outline);
-      }
-    }
-    if (document.getElementById("chkMountTracker").checked && ACTIVE_BOOK.tracker) {
-      parts.push("\n=== 本书当前《02_记忆与状态追踪表》（严格承接） ===\n" + ACTIVE_BOOK.tracker);
-    }
-    if (document.getElementById("chkMountPrev").checked && ACTIVE_BOOK.last_chapter_tail) {
-      parts.push("\n=== 上一章末尾片段（请无缝顺接对话语气、情绪余波与时间线） ===\n" + ACTIVE_BOOK.last_chapter_tail);
+    const coreChars = (ACTIVE_BOOK.characters || [])
+      .filter(c => c && c.id && c.content && String(c.tier || "core").toLowerCase() !== "minor")
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)))
+      .slice(0, 20);
+    if (coreChars.length) {
+      parts.push(`\n=== 本书核心角色卡（共 ${coreChars.length} 名，按 id 固定顺序） ===`);
+      coreChars.forEach(c => parts.push(c.content.trim()));
     }
   }
   return parts.join("\n\n");
 }
 
+function buildDirectChapterUserPrompt(extraNotes, mountedCo) {
+  const uParts = [];
+  if (ACTIVE_BOOK) {
+    if (document.getElementById("chkMountTracker")?.checked && ACTIVE_BOOK.tracker && ACTIVE_BOOK.tracker.trim()) {
+      uParts.push("=== 本书当前《02_记忆与状态追踪表》（开篇承接基准） ===\n" + ACTIVE_BOOK.tracker.trim());
+    }
+    if (document.getElementById("chkMountPrev")?.checked && ACTIVE_BOOK.last_chapter_tail && ACTIVE_BOOK.last_chapter_tail.trim()) {
+      uParts.push("=== 上一章末尾片段（无缝顺接语气、节奏与动作余波） ===\n" + ACTIVE_BOOK.last_chapter_tail.trim());
+    }
+    const matchSource = `${mountedCo?.content || ""}\n${extraNotes || ""}`;
+    const { chars: matchedChars } = resolveMountedCharactersForScene(matchSource);
+    const minorChars = matchedChars
+      .filter(c => c && c.content && String(c.tier || "core").toLowerCase() === "minor")
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    if (minorChars.length) {
+      uParts.push("=== 本章额外出场配角卡 ===\n" + minorChars.map(c => c.content.trim()).join("\n\n"));
+    }
+    const activeVol = getActiveVolumeObj();
+    if (document.getElementById("chkMountVolOutline")?.checked) {
+      if (mountedCo && mountedCo.content) {
+        const nextCo = getNextChapterOutlineObj(mountedCo);
+        let coBlock = `=== 本章独立细纲《${mountedCo.title}》 ===\n` + mountedCo.content.trim();
+        if (nextCo) {
+          coBlock += `\n\n【下一章边界】：下一章为《${nextCo.title}》，写完本章内容即止，不要提前写到下一章。`;
+        }
+        uParts.push(coBlock);
+      } else if (activeVol && activeVol.outline && activeVol.outline.trim()) {
+        uParts.push(`=== 当前卷《${activeVol.name}》细纲 ===\n` + activeVol.outline.trim());
+      }
+    }
+  }
+  const cleanNotes = String(extraNotes || "").trim();
+  if (cleanNotes) {
+    uParts.push("=== 作者本章补充要求 / 构思 ===\n" + cleanNotes);
+  }
+  const titleHint = mountedCo ? mountedCo.title.replace(/_/g, " ") : ((document.getElementById("saveChapFilename")?.value || "").trim().replace(/_/g, " "));
+  const headingCue = (titleHint && !/^第\d+章\s*$/.test(titleHint))
+    ? `首行输出「# ${titleHint}」`
+    : "首行输出「# 第XXX章 四到八字章名」";
+  uParts.push(`请直接展开创作本章完整小说正文（${headingCue}，自然流畅推进，切勿抢跑下一章）。`);
+  return uParts.join("\n\n");
+}
+
 function renderPromptPreview() {
-  const txt = buildSystemPrompt();
-  document.getElementById("promptPreview").textContent = txt;
-  const estTok = estimateTokens(txt);
+  const sysTxt = buildSystemPrompt();
+  const activeCo = ACTIVE_BOOK ? getActiveChapterOutlineObj() : null;
+  const extraNotes = (document.getElementById("sceneCardInput")?.value || "").trim();
+  const usrTxt = buildDirectChapterUserPrompt(extraNotes, activeCo);
+  const fullPreview = `【System（跨章缓存前缀 · ${sysTxt.length} 字）】\n${sysTxt}\n\n================\n【User（本章动态输入 · ${usrTxt.length} 字）】\n${usrTxt}`;
+  document.getElementById("promptPreview").textContent = fullPreview;
+  const estTok = estimateTokens(sysTxt + "\n" + usrTxt);
   const pct = ((estTok / 128000) * 100).toFixed(1);
   const cls = estTok > 90000 ? "ctx-danger" : (estTok > 40000 ? "ctx-warn" : "ctx-ok");
-  const activeCo = getActiveChapterOutlineObj();
-  const sceneCardVal = (document.getElementById("sceneCardInput")?.value || "").trim();
-  const hasRichDirectorCard = sceneCardVal.length >= 80 && !sceneCardVal.startsWith("⏳ 正在实时生成");
-  const { chars: mountedChars, autoAdded } = resolveMountedCharactersForScene(`${activeCo?.content || ""}\n${sceneCardVal}`);
+  const { chars: mountedChars, autoAdded } = resolveMountedCharactersForScene(`${activeCo?.content || ""}\n${extraNotes}`);
   const baseMode = (ACTIVE_BOOK && activeCo && document.getElementById("chkMountVolOutline")?.checked)
-    ? (hasRichDirectorCard ? `导演卡单蓝图(已消化《${activeCo.title.slice(0, 10)}》)` : `设定+当前章纲(${activeCo.title.slice(0, 12)})+记忆`)
-    : "纯设定+记忆状态";
+    ? `直读章纲(${activeCo.title.slice(0, 12)})`
+    : "直读设定+记忆";
   const charTag = mountedChars.length ? ` · 角色${mountedChars.length}名${autoAdded > 0 ? `(自动+${autoAdded})` : ""}` : "";
-  const modeTag = (document.getElementById("chkMountPrev").checked ? `${baseMode}+上章尾` : baseMode) + charTag;
+  const modeTag = (document.getElementById("chkMountPrev")?.checked ? `${baseMode}+上章尾` : baseMode) + charTag;
   const el = document.getElementById("promptCharCount");
-  el.innerHTML = `${txt.length} 字 · <span class="${cls}">约 ${(estTok / 1000).toFixed(1)}k / 128k tokens (${pct}%)</span> · ${modeTag}`;
+  el.innerHTML = `${sysTxt.length + usrTxt.length} 字 · <span class="${cls}">约 ${(estTok / 1000).toFixed(1)}k / 128k tokens (${pct}%)</span> · ${modeTag}`;
   updateStudioCharHitBadges();
 }
 
@@ -4831,18 +5020,19 @@ function stopStream() {
 }
 
 async function runStream(polishOnly, opts = {}) {
-  const { silent = false, skipAutoAdvance = false, forceSkipPolish = false } = opts;
-  let sceneCard = document.getElementById("sceneCardInput").value.trim();
+  const { silent = false, skipAutoAdvance = false, forceSkipPolish = false, extraIdea = "" } = opts;
+  const rawInput = document.getElementById("sceneCardInput").value.trim();
+  const combinedNotes = [rawInput, String(extraIdea || "").trim()].filter(Boolean).join("\n\n");
   const mountedCo = (!polishOnly && ACTIVE_BOOK && document.getElementById("chkMountVolOutline")?.checked)
     ? getActiveChapterOutlineObj()
     : null;
-  if (!polishOnly && !sceneCard && mountedCo && mountedCo.content) {
-    sceneCard = `请严格按照 System Prompt 中挂载的本章独立细纲《${mountedCo.title}》与《02_记忆与状态追踪表》，直接展开创作本章完整小说正文（首行输出「# ${mountedCo.title.replace(/_/g, " ")}」，目标字数 1800~2600 字，切勿抢跑下一章）。`;
+  const activeVolObj = ACTIVE_BOOK ? getActiveVolumeObj() : null;
+  const hasAnyOutline = !!(mountedCo && mountedCo.content) || !!(activeVolObj && activeVolObj.outline && activeVolObj.outline.trim());
+  if (!polishOnly && !combinedNotes && !hasAnyOutline) {
+    if (!silent) toast("请先在左侧选定当前章纲，或在中间框输入本章构思！");
+    return { ok: false, aborted: false, error: "本章构思与当前章纲均为空", text: "" };
   }
-  if (!polishOnly && !sceneCard) {
-    if (!silent) toast("请先填写场景导演卡，或在上方挂载「当前章纲」！");
-    return { ok: false, aborted: false, error: "场景导演卡与当前章纲均为空", text: "" };
-  }
+  const userPromptPayload = polishOnly ? "" : buildDirectChapterUserPrompt(combinedNotes, mountedCo);
   if (polishOnly && !lastResult.draft) {
     if (!silent) toast("还没有初稿，请先生成或从书库载入一章！");
     return { ok: false, aborted: false, error: "没有初稿", text: "" };
@@ -4921,7 +5111,8 @@ async function runStream(polishOnly, opts = {}) {
     if (line.startsWith("event:")) {
       state.curEvent = line.slice(6).trim();
     } else if (line.startsWith("data:")) {
-      const data = JSON.parse(line.slice(5).trim());
+      const data = safeParseSseData(line);
+      if (!data) return;
       if (state.curEvent === "stage") {
         streamGotFirstDelta = false;
         streamStageLabel = (data.stage === "draft" ? "📝 [阶段 1/2] " : "✨ [阶段 2/2] ") + data.message;
@@ -4990,7 +5181,7 @@ async function runStream(polishOnly, opts = {}) {
   let streamOutcome = { ok: false, aborted: false, error: "", text: "" };
   try {
     const useSepPolish = document.getElementById("chkSeparatePolishModel").checked;
-    const { chars: guardChars } = resolveMountedCharactersForScene(`${mountedCo?.content || ""}\n${sceneCard}`);
+    const { chars: guardChars } = resolveMountedCharactersForScene(`${mountedCo?.content || ""}\n${combinedNotes}`);
     const factGuard = guardChars.map(c => c.content).filter(Boolean).join("\n\n");
     const resp = await fetch("/api/generate_stream", {
       method: "POST",
@@ -5001,7 +5192,7 @@ async function runStream(polishOnly, opts = {}) {
         api_base: document.getElementById("customApiBase").value.trim(),
         api_key: document.getElementById("customApiKey").value.trim(),
         system_prompt: buildSystemPrompt(),
-        scene_card: sceneCard,
+        scene_card: userPromptPayload,
         polish_only: polishOnly,
         existing_draft: lastResult.draft,
         enable_polish: !!pol,
@@ -5012,7 +5203,7 @@ async function runStream(polishOnly, opts = {}) {
         polish_model: useSepPolish ? polishModelVal : "",
         polish_api_base: useSepPolish ? document.getElementById("polishCustomApiBase").value.trim() : "",
         polish_api_key: useSepPolish ? document.getElementById("polishCustomApiKey").value.trim() : "",
-        draft_temp: parseFloat(document.getElementById("draftTemp").value) || 0.75,
+        draft_temp: parseFloat(document.getElementById("draftTemp").value) || 0.85,
         polish_temp: parseFloat(document.getElementById("polishTemp").value) || 0.55
       })
     });
@@ -5070,6 +5261,7 @@ async function runStream(polishOnly, opts = {}) {
     genBtn.disabled = false;
     repBtn.disabled = false;
     stopBtn.style.display = "none";
+    refreshUsageStatsBadge(true);
   }
   return streamOutcome;
 }
@@ -5272,11 +5464,11 @@ function detectSevereBibleConflict(reportText, includeOoc = false) {
 }
 
 const AL_STEP_BASE_LABELS = {
-  1: "① 生成导演卡",
-  2: "② 流式写正文",
+  1: "① 对齐章纲",
+  2: "② 直写正文",
   3: "③ 防吃书抽检",
   4: "④ 落盘入卷",
-  5: "⑤ 同步追踪表"
+  5: "⑤ 同步记忆"
 };
 let autoLoopBannerTimer = null;
 let autoLoopStepStartedAt = 0;
@@ -5436,7 +5628,8 @@ async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, 
       const line = rawLine.trimEnd();
       if (line.startsWith("event:")) curEvent = line.slice(6).trim();
       else if (line.startsWith("data:")) {
-        const data = JSON.parse(line.slice(5).trim());
+        const data = safeParseSseData(line);
+        if (!data) return;
         if (curEvent === "thinking") {
           const msg = `🧠 抽检深度推理中（已思考 ${data.chars} 字）...`;
           updateAutoLoopBannerDetail(`步骤 3/5：${msg}`);
@@ -5475,6 +5668,7 @@ async function runBibleCheckForAutoLoop(bookId, volume, filename, chapterTitle, 
     clearInterval(bcTimer);
     globalAiDepth = Math.max(0, globalAiDepth - 1);
     hideGlobalAiBar();
+    refreshUsageStatsBadge(true);
   }
 }
 
@@ -5509,12 +5703,11 @@ async function startAutoLoop() {
   if (!activeVol) return toast("当前作品还没有分卷目录，请先新建分卷！");
 
   const totalChaps = Math.max(1, Math.min(30, parseInt(document.getElementById("autoLoopCount").value, 10) || 3));
+  const rawCheckEvery = parseInt(document.getElementById("autoLoopCheckEvery")?.value ?? "0", 10);
+  const checkEvery = Number.isNaN(rawCheckEvery) ? 0 : Math.max(0, Math.min(10, rawCheckEvery));
   const rawMaxFix = parseInt(document.getElementById("autoLoopMaxFixRounds")?.value, 10);
-  const maxFixRounds = Number.isNaN(rawMaxFix) ? 3 : Math.max(0, Math.min(10, rawMaxFix));
+  const maxFixRounds = Number.isNaN(rawMaxFix) ? 1 : Math.max(0, Math.min(5, rawMaxFix));
   if (document.getElementById("autoLoopMaxFixRounds")) document.getElementById("autoLoopMaxFixRounds").value = String(maxFixRounds);
-  // Fixed golden loop policy: check every chapter, auto-fix both severe retcons & OOC/missing beats (up to maxFixRounds cycles), pause if still severe, skip destructive stage-2 polish!
-  const checkEvery = 1;
-  const useCurrentFirst = true;
   const autoFixProse = maxFixRounds > 0;
   const fixOoc = true;
   const pauseOnSevere = true;
@@ -5558,8 +5751,11 @@ async function startAutoLoop() {
   const eCfgBoot = getExtractModelParams();
   const bootStyleObj = allStyles().find(s => s.id === document.getElementById("styleSelect")?.value);
   const bootRuleCnt = document.querySelectorAll(".rule-chk:checked").length;
-  appendAutoLoopLog(`🚀 启动连载：《${ACTIVE_BOOK.meta.title}》/「${activeVol}」· 计划 ${totalChaps} 章 | 吃书最多修 ${maxFixRounds} 轮 | 文风：${bootStyleObj ? bootStyleObj.name : "默认"} | 铁律：${bootRuleCnt} 条`);
-  appendAutoLoopLog(`🔌 双模型分工 → ✍️正文/精修: ${wCfgBoot.model} ｜ 🧠导演/抽检/记忆: ${eCfgBoot.model}`);
+  const checkDesc = checkEvery > 0 ? `每 ${checkEvery} 章抽检（最多修 ${maxFixRounds} 轮）` : "跳过抽检（极速直推）";
+  appendAutoLoopLog(`🚀 启动直推连载：《${ACTIVE_BOOK.meta.title}》/「${activeVol}」· 计划 ${totalChaps} 章 | ${checkDesc} | 文风：${bootStyleObj ? bootStyleObj.name : "默认"} | 铁律：${bootRuleCnt} 条`);
+  appendAutoLoopLog(wCfgBoot.model === eCfgBoot.model
+    ? `🧠 统一模型：${wCfgBoot.provider}/${wCfgBoot.model}（写作 / 规划 / 记忆同模型直推）`
+    : `🔌 模型配置 → ✍️正文: ${wCfgBoot.model} ｜ 🧠规划/记忆: ${eCfgBoot.model}`);
 
   try {
     // Pre-flight health check: warn on missing chapter gaps & auto-catch-up any unsynced chapters on disk!
@@ -5643,66 +5839,25 @@ async function startAutoLoop() {
       }
 
       const pendingPrefix = activeCo ? activeCo.title : numPrefix.replace(/_$/, "");
-      updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${pendingPrefix}`, `步骤 1/5：准备场景导演卡...`);
-      updateAutoLoopOverallProgress(idx, totalChaps, 0.05);
-
-      // Step 1: Scene Director Card (routed to Extraction/Planning Model, reading ONLY activeCo + Memory)
+      // Step 1: Align Chapter Outline directly (ZERO intermediate Scene Director Card conversion!)
       setAutoLoopStepState(1, "active");
-      let cardSuggestedTitle = "";
-      const existingCard = document.getElementById("sceneCardInput").value.trim();
-      if (idx === 1 && useCurrentFirst && existingCard.length >= 20) {
-        setAutoLoopStatus(chTag, `🎬 ${chTag}：沿用当前已有场景导演卡`);
-        updateAutoLoopBannerDetail(`步骤 1/5：沿用已有场景导演卡 (${existingCard.length} 字)`);
-        mirrorAutoLoopToRightPanel(`🤖 自动循环 [${chTag}] ① 沿用已有导演卡，准备流式写章...`, `${existingCard.length} 字`);
-        appendAutoLoopLog(`[${chTag}] 1/5 沿用当前已有场景导演卡 (${existingCard.length} 字)${activeCo ? ` · 挂载章纲《${activeCo.title}》` : ""}`);
+      updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${pendingPrefix}`, `步骤 1/5：对齐本章细纲，直接进入写作...`);
+      updateAutoLoopOverallProgress(idx, totalChaps, 0.08);
+      if (idx > 1) {
+        // Clear previous chapter's optional scratch notes for subsequent chapters
+        document.getElementById("sceneCardInput").value = "";
+      }
+      if (activeCo) {
+        appendAutoLoopLog(`[${chTag}] ① 已直挂章纲《${activeCo.title}》（跳过导演卡中转，直接成文）`);
       } else {
-        const step1Cfg = getExtractModelParams();
-        const coLabel = activeCo ? `章纲《${activeCo.title}》` : "当前卷设定";
-        setAutoLoopStatus(chTag, `🎬 ${chTag}：AI(${step1Cfg.model})按${coLabel}与最新记忆表生成导演卡...`);
-        updateAutoLoopBannerDetail(`步骤 1/5：🎬 提取/规划模型(${step1Cfg.model})按${coLabel}生成场景导演卡...`);
-        mirrorAutoLoopToRightPanel(`🤖 自动循环 [${chTag}] ① 正在生成场景导演卡（实时进度见顶部栏）...`, "0 字");
-        appendAutoLoopLog(`[${chTag}] 1/5 AI(${step1Cfg.model}) 按${coLabel}+记忆表生成场景导演卡...`);
-        const cardRes = await apiTracked("/api/projects/gen_scene_card", {
-          book_id: ACTIVE_BOOK.id,
-          volume: curVol,
-          chapter_outline_filename: activeCo ? activeCo.filename : "",
-          chapter_num: nextChapNum,
-          idea: loopIdea || `严格按当前挂载的本章独立细纲与最新记忆追踪表推进第 ${nextChapNum} 章（自动连载第 ${idx}/${totalChaps} 轮）`,
-          character_ids: checkedChars,
-          mount_bible: document.getElementById("chkMountBible").checked,
-          mount_outline: true,
-          mount_vol_outline: mountChapOutline,
-          mount_tracker: document.getElementById("chkMountTracker").checked,
-          mount_prev: document.getElementById("chkMountPrev").checked,
-          ...step1Cfg
-        }, {
-          label: `🤖 自动连载 [${chTag}] ① AI 生成场景导演卡`,
-          signal: autoLoopAbortCtrl.signal,
-          onProgress: (p) => {
-            const msg = `步骤 1/5：🎬 导演卡 ${p.stage || "生成中..."} (${p.metricsText})`;
-            updateAutoLoopBannerDetail(msg);
-            mirrorAutoLoopToRightPanel(`🤖 [${chTag}] ① 导演卡：${p.stage || "生成中..."} (${p.elapsedSec}s)`, p.metricsText);
-            if (p.preview) {
-              document.getElementById("sceneCardInput").value = `⏳ 正在实时生成本章导演卡（已输出 ${p.chars || 0} 字，耗时 ${p.elapsedSec}s）...\n\n...${p.preview}`;
-            }
-          }
-        });
-        cardSuggestedTitle = cleanChapterSubtitleJs(cardRes.suggested_title || "");
-        document.getElementById("sceneCardInput").value = cardRes.scene_card || "";
-        renderPromptPreview();
-        saveWorkspaceDraft();
-        const dirCharsStr = Array.isArray(cardRes.mounted_characters) && cardRes.mounted_characters.length
-          ? cardRes.mounted_characters.map(n => getCharBaseNameJs(n) || n).join("、")
-          : "无";
-        appendAutoLoopLog(`[${chTag}] ① 导演卡就绪 (${(cardRes.scene_card || "").length}字${cardSuggestedTitle ? ` · 《${cardSuggestedTitle}》` : ""}) | 👤 导演角色卡：${dirCharsStr}`);
+        appendAutoLoopLog(`[${chTag}] ① 按当前卷设定与记忆追踪表直接推进第 ${nextChapNum} 章`);
       }
       setAutoLoopStepState(1, "done");
-      updateAutoLoopOverallProgress(idx, totalChaps, 0.2);
+      updateAutoLoopOverallProgress(idx, totalChaps, 0.15);
       if (autoLoopStopRequested) { haltedReason = "手动停止"; break; }
 
-      // Compute unique next chapter filename (prefer cardSuggestedTitle -> extracted card title -> active chapter outline title)
-      let titleSuffix = cardSuggestedTitle
-        || extractChapterSuffixFromCard(document.getElementById("sceneCardInput").value, activeCo ? activeCo.title : "", "");
+      // Compute unique next chapter filename directly from active chapter outline title
+      let titleSuffix = activeCo ? cleanChapterSubtitleJs(activeCo.title) : "";
       let targetFilename = numPrefix + (titleSuffix || "拟题中");
       if (titleSuffix && isFilenameAlreadyInBook(ACTIVE_BOOK, curVol, targetFilename)) {
         targetFilename = `${numPrefix}${titleSuffix}_${Date.now().toString().slice(-4)}`;
@@ -5710,17 +5865,18 @@ async function startAutoLoop() {
       document.getElementById("saveChapFilename").value = targetFilename;
       lastSavedChapMeta = { bookId: "", volume: "", filename: "" };
 
-      // Step 2: Stream Draft (+ Optional Polish)
+      // Step 2: Direct Stream Draft (reads Bible + Total Outline + Current Chapter Outline + Tracker + Chars + Prev Tail directly!)
       setAutoLoopStepState(2, "active");
-      updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${targetFilename}`, `步骤 2/5：✍️ 流式生成正文中...`);
-      setAutoLoopStatus(chTag, `✍️ ${chTag}：流式生成「${targetFilename}」中...`);
+      updateAutoLoopBannerHeader(`🤖 自动连载中 · ${chTag}`, "running", `📂 ${curVol} / 📄 ${targetFilename}`, `步骤 2/5：✍️ 同模型直读章纲流式写正文中...`);
+      setAutoLoopStatus(chTag, `✍️ ${chTag}：直读章纲流式写「${targetFilename}」中...`);
       const proseCharsSummary = formatMountedCharsSummaryForLog(`${activeCo?.content || ""}\n${document.getElementById("sceneCardInput").value || ""}`);
-      appendAutoLoopLog(`[${chTag}] ② 写正文「${targetFilename}」| 👤 正文角色卡：${proseCharsSummary}`);
+      appendAutoLoopLog(`[${chTag}] ② 直写正文「${targetFilename}」| 👤 角色卡：${proseCharsSummary}`);
       const genRes = await runStream(false, {
         silent: true,
         skipAutoAdvance: true,
         forceSkipPolish: true,
-        progressTitle: `🤖 自动连载 [${chTag}] ② 写正文：${targetFilename}`
+        extraIdea: loopIdea,
+        progressTitle: `🤖 自动连载 [${chTag}] ② 直写正文：${targetFilename}`
       });
       // Re-lock buttons that runStream's finally re-enabled
       lockIds.forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
@@ -6061,20 +6217,16 @@ function switchOutTab(tab) {
   }
 }
 
-function copyPrompt() { navigator.clipboard.writeText(buildSystemPrompt()); toast("已复制完整 System Prompt"); }
+function copyPrompt() {
+  const previewEl = document.getElementById("promptPreview");
+  const txt = (previewEl && previewEl.textContent.trim()) || buildSystemPrompt();
+  navigator.clipboard.writeText(txt);
+  toast("已复制完整 Prompt（System + User）");
+}
 function copyOutput() {
   const txt = outTab === "draft" ? lastResult.draft : (lastResult.final || lastResult.draft || "");
   navigator.clipboard.writeText(txt);
   toast("已复制正文");
-}
-
-function fillSampleCard(type) {
-  const samples = {
-    infinite: "【题材】：无限流规则怪谈\n【场景导演卡】：\n1. 诡异副本《红月疗养院》304病房深夜11:50，规则第三条规定：午夜巡查期间严禁超过一秒肢体接触，违者处决。天花板绿光机械眼每3分钟扫一圈，衣柜与床头夹角有45秒盲区。\n2. 门外响起铁链拖地声与隔壁惨叫。\n3. 绿光移开瞬间，陈汐光脚跨坐上陈纵大腿，陈纵一手按怀表默数45秒、一手扣住她后颈深吻；门外护士长敲响探视窗、绿光剩3秒扫回时极限分开装睡。\n4. 字数约1600字。",
-    apocalypse: "【题材】：冰河末世庇护所·战损反客为主\n【场景导演卡】：\n1. 室外零下五十度暴风雪，地下防空安全屋烧着橘红炭火，旧世界法律道德全毁。\n2. 陈纵为护妹妹左肩被畸变兽划开深口，刚退烧虚弱靠在狼皮毯上。\n3. 陈汐边发抖边用酒精棉利落清创，随后直接跨坐上他的腰、按住他右肩：‘旧世界都死了，今晚你动不了了，乖乖听我的好不好？’随后主动主导了一场带着泪意与偏执的深吻。\n4. 字数约1600字。"
-  };
-  document.getElementById("sceneCardInput").value = samples[type];
-  saveWorkspaceDraft();
 }
 
 // --- STYLES / RULES / CHARACTERS / POLISHERS MANAGERS ---
@@ -7041,7 +7193,8 @@ async function sendWorldbuildChat() {
       const line = rawLine.trimEnd();
       if (line.startsWith("event:")) curEvent = line.slice(6).trim();
       else if (line.startsWith("data:")) {
-        const data = JSON.parse(line.slice(5).trim());
+        const data = safeParseSseData(line);
+        if (!data) return;
         if (curEvent === "stage") {
           statusText.textContent = "🧭 " + data.message;
         } else if (curEvent === "thinking") {
@@ -7066,6 +7219,7 @@ async function sendWorldbuildChat() {
           if (data.save_error) toast("⚠️ 对话历史未保存：" + data.save_error);
           liveChars.textContent = (wbMessages[assistantIdx].content || "").length + " 字";
           renderWorldbuildSessionList();
+          refreshUsageStatsBadge(true);
         } else if (curEvent === "error") {
           throw new Error(data.error);
         }
@@ -7427,7 +7581,8 @@ async function runBibleCheck(mode, overrideMeta = null) {
       const line = rawLine.trimEnd();
       if (line.startsWith("event:")) curEvent = line.slice(6).trim();
       else if (line.startsWith("data:")) {
-        const data = JSON.parse(line.slice(5).trim());
+        const data = safeParseSseData(line);
+        if (!data) return;
         if (curEvent === "stage") {
           statusText.textContent = "🛡️ " + data.message;
         } else if (curEvent === "thinking") {
@@ -7445,6 +7600,7 @@ async function runBibleCheck(mode, overrideMeta = null) {
           if (!ACTIVE_BOOK.archived) {
             renderBibleFixBar();
           }
+          refreshUsageStatsBadge(true);
           toast("🛡️ 圣经检查完成！");
         } else if (curEvent === "error") {
           throw new Error(data.error);
@@ -7566,13 +7722,34 @@ loadState().then(async () => {
     renderWorldbuildChapterSelect();
   }
 
-  // Restore user's unsaved work (sceneCard/draft/book selection/API overrides) while enforcing the locked golden dual-model pipeline defaults!
+  // Restore user workspace state cleanly (no forced Gemma 4 / dual-model lock!)
+  const ready = STATE.providers_ready || {};
+  let bootProvider = (ready.deepseek || !ready.venice) ? "deepseek" : "venice";
+  let bootModel = PROVIDER_DEFAULTS[bootProvider] || "deepseek-chat";
+
   if (saved) {
     if (saved.customModelsByProvider && typeof saved.customModelsByProvider === "object") {
       customModelsByProvider = saved.customModelsByProvider;
     }
     if (saved.lastModelByProvider && typeof saved.lastModelByProvider === "object") {
       lastModelByProvider = { ...PROVIDER_DEFAULTS, ...saved.lastModelByProvider };
+    }
+    // Migrate cleanly away from legacy Gemma 4 lock or unconfigured provider when DeepSeek/another provider is ready
+    if (saved.provider && document.querySelector(`#providerSelect option[value="${saved.provider}"]`)) {
+      const savedModel = String(saved.model || "").trim();
+      const savedReady = (saved.provider === "custom") || !!ready[saved.provider];
+      const bootReady = !!ready[bootProvider];
+      const isLegacyMismatch = (saved.provider === "venice" && (savedModel === "google-gemma-4-31b-it" || savedModel === "deepseek-chat"));
+      if (!isLegacyMismatch && (savedReady || !bootReady)) {
+        bootProvider = saved.provider;
+        bootModel = savedModel || PROVIDER_DEFAULTS[bootProvider] || "deepseek-chat";
+      }
+    }
+    if (saved.draftTemp && !Number.isNaN(parseFloat(saved.draftTemp))) {
+      document.getElementById("draftTemp").value = saved.draftTemp;
+    }
+    if (saved.polishTemp && !Number.isNaN(parseFloat(saved.polishTemp))) {
+      document.getElementById("polishTemp").value = saved.polishTemp;
     }
     if (saved.wbCustomApiBase) {
       document.getElementById("wbCustomApiBase").value = saved.wbCustomApiBase;
@@ -7581,10 +7758,21 @@ loadState().then(async () => {
     }
     if (saved.sceneCard) document.getElementById("sceneCardInput").value = saved.sceneCard;
     if (saved.saveChapFilename) document.getElementById("saveChapFilename").value = saved.saveChapFilename;
+    if (saved.autoLoopCheckEvery !== undefined && document.getElementById("autoLoopCheckEvery")) {
+      const ce = String(saved.autoLoopCheckEvery);
+      if ([...document.getElementById("autoLoopCheckEvery").options].some(o => o.value === ce)) {
+        document.getElementById("autoLoopCheckEvery").value = ce;
+      }
+    }
     if (saved.autoLoopMaxFixRounds !== undefined && document.getElementById("autoLoopMaxFixRounds")) {
       const r = parseInt(saved.autoLoopMaxFixRounds, 10);
-      if (!Number.isNaN(r)) document.getElementById("autoLoopMaxFixRounds").value = String(Math.max(0, Math.min(10, r)));
+      if (!Number.isNaN(r)) document.getElementById("autoLoopMaxFixRounds").value = String(Math.max(0, Math.min(5, r)));
     }
+    if (typeof saved.mountBible === "boolean") document.getElementById("chkMountBible").checked = saved.mountBible;
+    if (typeof saved.mountOutline === "boolean") document.getElementById("chkMountOutline").checked = saved.mountOutline;
+    if (typeof saved.mountVolOutline === "boolean") document.getElementById("chkMountVolOutline").checked = saved.mountVolOutline;
+    if (typeof saved.mountTracker === "boolean") document.getElementById("chkMountTracker").checked = saved.mountTracker;
+    if (typeof saved.mountPrev === "boolean") document.getElementById("chkMountPrev").checked = saved.mountPrev;
     if (saved.selectedBookVolume && ACTIVE_BOOK && ACTIVE_BOOK.volumes?.some(v => v.name === saved.selectedBookVolume)) {
       syncVolumeSelectors(saved.selectedBookVolume);
       renderBookVolOutlineEditor();
@@ -7605,33 +7793,22 @@ loadState().then(async () => {
       switchOutTab("final");
     }
   }
-  // Enforce locked golden pipeline defaults on boot (Venice: Gemma 4 prose @ T=0.75, DeepSeek v4.1 Flash brain, stage-2 polish off)
-  document.getElementById("chkMountBible").checked = true;
-  document.getElementById("chkMountOutline").checked = false;
-  document.getElementById("chkMountVolOutline").checked = true;
-  document.getElementById("chkMountTracker").checked = true;
-  document.getElementById("chkMountPrev").checked = true;
-  document.getElementById("draftTemp").value = 0.75;
-  document.getElementById("polishTemp").value = 0.55;
+
+  // Unified single-model defaults: Writing & Planning/QA/Memory share the SAME model unless user explicitly splits them!
   document.getElementById("polisherSelect").value = "";
   document.getElementById("chkSeparatePolishModel").checked = false;
-  polishProviderVal = "venice";
-  polishModelVal = "google-gemma-4-31b-it";
-  wbProviderVal = "venice";
-  wbModelVal = "deepseek-v4-1-flash-1017-uncensored";
-  wbModelCustomized = true;
-  document.getElementById("providerSelect").value = "venice";
-  setActiveModel("google-gemma-4-31b-it", "venice");
+  wbModelCustomized = false;
+  polishProviderVal = bootProvider;
+  polishModelVal = bootModel;
+  wbProviderVal = bootProvider;
+  wbModelVal = bootModel;
+  document.getElementById("providerSelect").value = bootProvider;
+  setActiveModel(bootModel, bootProvider);
+  updateKeyBadge();
   renderWbModelControls();
   renderPromptPreview();
   syncWorldbuildHeader();
   maybeAutoFetchModels(document.getElementById("providerSelect").value);
-  if (wbModelCustomized) {
-    maybeAutoFetchModels(wbProviderVal);
-  }
-  if (document.getElementById("chkSeparatePolishModel").checked) {
-    maybeAutoFetchModels(polishProviderVal);
-  }
 
   if (STATE.styles.approved.length) selectStyle(STATE.styles.approved[0].id, "approved");
   else if (STATE.styles.pending.length) selectStyle(STATE.styles.pending[0].id, "pending");
